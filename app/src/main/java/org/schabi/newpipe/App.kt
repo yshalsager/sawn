@@ -100,6 +100,7 @@ open class App :
             return
         }
 
+        org.schabi.newpipe.player.musicless.MusiclessDefaults.apply(this)
         org.schabi.newpipe.player.musicless.MusiclessFiles.cleanOrphans(this)
         val safeModeActive = CrashRecoveryManager.prepareStartup(this)
 
