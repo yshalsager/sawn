@@ -47,6 +47,7 @@ import org.schabi.newpipe.settings.export.TakeoutImportWorker;
 import org.schabi.newpipe.streams.io.NoFileManagerSafeGuard;
 import org.schabi.newpipe.streams.io.StoredFileHelper;
 import org.schabi.newpipe.util.NavigationHelper;
+import org.schabi.newpipe.util.musicless.HijriDates;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -364,7 +365,9 @@ public class BackupRestoreSettingsFragment extends BasePreferenceFragment {
                 ? getString(R.string.automatic_backup_failed)
                 : timestamp == 0 ? getString(R.string.automatic_backup_waiting)
                 : getString(R.string.automatic_backup_last_success,
-                        java.text.DateFormat.getDateTimeInstance().format(new Date(timestamp))));
+                        HijriDates.withHijri(requireContext(), timestamp,
+                                java.text.DateFormat.getDateTimeInstance()
+                                        .format(new Date(timestamp)))));
     }
 
     private void requestExportPathResult(final ActivityResult result) {

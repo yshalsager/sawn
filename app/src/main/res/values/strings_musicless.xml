@@ -43,4 +43,5 @@
     <string name="islamic_content_salehaf">Saleh Al Sheikh — Official lectures, sermons and recorded fatwas.</string>
     <string name="islamic_content_shkhudheir">Abdul Karim Al Khudheir — Official lesson series and recorded fatwas.</string>
     <string name="islamic_content_sunnahwadeha">Sunnah Wadeha — Archived lessons and book explanations by topic.</string>
+    <string name="musicless_show_hijri_date">Show Hijri date</string>
 </resources>

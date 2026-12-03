@@ -24,6 +24,7 @@ import org.schabi.newpipe.util.ContentBlockingHelper;
 import org.schabi.newpipe.util.ContentBlockingHelper.Entry;
 import org.schabi.newpipe.util.ServiceHelper;
 import org.schabi.newpipe.util.RegexFilterRules;
+import org.schabi.newpipe.util.musicless.HijriDates;
 
 import java.text.DateFormat;
 import java.util.Date;
@@ -249,7 +250,8 @@ public final class ContentBlockingSettingsFragment extends BasePreferenceFragmen
                         R.string.aislist_status_format,
                         status.getBlockCount(),
                         status.getWarnCount(),
-                        updatedAt));
+                        HijriDates.withHijri(requireContext(), status.getUpdatedAtMillis(),
+                                updatedAt)));
     }
 
     private void saveEntries(final boolean videos, @NonNull final List<Entry> entries) {

@@ -23,6 +23,7 @@ import org.schabi.newpipe.extractor.stream.Description
 import org.schabi.newpipe.player.playqueue.PlayQueueItem
 import org.schabi.newpipe.transcript.TranscriptDialog
 import org.schabi.newpipe.util.Localization
+import org.schabi.newpipe.util.musicless.HijriDates
 import us.shandian.giga.get.FinishedMission
 
 class LocalMediaDescriptionFragment : BaseDescriptionFragment() {
@@ -62,7 +63,7 @@ class LocalMediaDescriptionFragment : BaseDescriptionFragment() {
             binding.detailDescriptionView.visibility = View.VISIBLE
         }
         val uploadDate = DownloadPlayback.parsedUploadDate(download)
-            ?.let(Localization::formatDate)
+            ?.let { Localization.formatDate(requireContext(), it) }
             ?: DownloadPlayback.uploadDate(download)
         if (uploadDate != null) {
             binding.detailUploadDateView.text = getString(R.string.upload_date_text, uploadDate)
@@ -129,8 +130,10 @@ class LocalMediaDescriptionFragment : BaseDescriptionFragment() {
                 layout,
                 false,
                 R.string.local_media_metadata_captured_on,
-                DateFormat.getDateInstance(DateFormat.MEDIUM).format(
-                    Date(metadata.capturedAtMillis)
+                HijriDates.withHijri(
+                    requireContext(),
+                    metadata.capturedAtMillis,
+                    DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(metadata.capturedAtMillis))
                 )
             )
         }
