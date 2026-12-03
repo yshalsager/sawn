@@ -138,7 +138,7 @@ object PluginManager {
         )
 
     fun compatibilityError(entry: PluginRepository.Entry): String? = runCatching {
-        PluginInstallPolicy.requireCompatible(entry, BuildConfig.VERSION_CODE, Build.VERSION.SDK_INT)
+        PluginInstallPolicy.requireCompatible(entry, BuildConfig.UPSTREAM_VERSION_CODE, Build.VERSION.SDK_INT)
     }.exceptionOrNull()?.let { it.message ?: "Incompatible plugin" }
 
     @JvmStatic
@@ -410,7 +410,7 @@ object PluginManager {
                     requestedApi,
                     e,
                     BuildConfig.VERSION_NAME,
-                    BuildConfig.VERSION_CODE,
+                    BuildConfig.UPSTREAM_VERSION_CODE,
                     Build.VERSION.SDK_INT
                 )
                 Log.e(TAG, failure.report ?: failure.summary)
@@ -427,7 +427,7 @@ object PluginManager {
         PluginPackage.verify(file, plugin.sha256, plugin.signature, plugin.publicKey)
         val manifest = PluginPackage.readManifest(file)
         onManifest(manifest)
-        PluginInstallPolicy.requireCompatible(manifest, plugin.sha256, BuildConfig.VERSION_CODE, Build.VERSION.SDK_INT)
+        PluginInstallPolicy.requireCompatible(manifest, plugin.sha256, BuildConfig.UPSTREAM_VERSION_CODE, Build.VERSION.SDK_INT)
         if (manifest.pluginId != plugin.pluginId || manifest.name != plugin.name ||
             manifest.versionCode != plugin.versionCode || manifest.host != plugin.host
         ) {
@@ -455,7 +455,7 @@ object PluginManager {
             object : WizeStreamPluginContext {
                 override fun getPluginId(): String = manifest.pluginId
                 override fun getPreferences(): PluginPreferences = prefs
-                override fun getHostVersionCode(): Int = BuildConfig.VERSION_CODE
+                override fun getHostVersionCode(): Int = BuildConfig.UPSTREAM_VERSION_CODE
                 override fun getHostVersionName(): String = BuildConfig.VERSION_NAME
                 override fun getProfileId(): String = prefs.profileId
             }
@@ -557,7 +557,7 @@ object PluginManager {
         builtInServiceName(entry.pluginId, entry.name)?.let {
             throw PluginException(context.getString(R.string.plugin_already_builtin, it))
         }
-        PluginInstallPolicy.requireCompatible(entry, BuildConfig.VERSION_CODE, Build.VERSION.SDK_INT)
+        PluginInstallPolicy.requireCompatible(entry, BuildConfig.UPSTREAM_VERSION_CODE, Build.VERSION.SDK_INT)
         PluginInstallPolicy.checkPublisher(trustedPublisher(context, entry.pluginId), entry.publicKey)
         val bytes = download(entry.packageUrl, MAX_PACKAGE_SIZE)
         val consentGuard: (() -> Unit)? = sourceRevision?.let { expected ->
@@ -620,7 +620,7 @@ object PluginManager {
             throw PluginException("The update does not match the installed plugin and publisher")
         }
         PluginInstallPolicy.checkPublisher(trustedPublisher(context, baseline.pluginId), entry.publicKey)
-        PluginInstallPolicy.requireCompatible(entry, BuildConfig.VERSION_CODE, Build.VERSION.SDK_INT)
+        PluginInstallPolicy.requireCompatible(entry, BuildConfig.UPSTREAM_VERSION_CODE, Build.VERSION.SDK_INT)
     }
 
     /** Also used by instrumentation tests with signed fixture bytes; never executes a package. */
@@ -656,7 +656,7 @@ object PluginManager {
         if (!isEnabled(context)) throw PluginException("Plugins are disabled")
         updateGuard?.invoke()
         PluginInstallPolicy.requireHttps(entry.packageUrl)
-        PluginInstallPolicy.requireCompatible(entry, BuildConfig.VERSION_CODE, Build.VERSION.SDK_INT)
+        PluginInstallPolicy.requireCompatible(entry, BuildConfig.UPSTREAM_VERSION_CODE, Build.VERSION.SDK_INT)
         val existing = checkedInstalled(context).firstOrNull { it.pluginId == entry.pluginId }
         PluginInstallPolicy.checkPublisher(trustedPublisher(context, entry.pluginId) ?: existing?.publicKey, entry.publicKey)
         if (existing != null && entry.versionCode <= existing.versionCode) {
@@ -673,7 +673,7 @@ object PluginManager {
             PluginPackage.verify(temporary, entry.sha256, entry.signature, entry.publicKey)
             val manifest = PluginPackage.readManifest(temporary)
             PluginInstallPolicy.checkManifest(entry, manifest, builtIns())
-            PluginInstallPolicy.requireCompatible(manifest, entry.sha256, BuildConfig.VERSION_CODE, Build.VERSION.SDK_INT)
+            PluginInstallPolicy.requireCompatible(manifest, entry.sha256, BuildConfig.UPSTREAM_VERSION_CODE, Build.VERSION.SDK_INT)
             if (!PluginPackage.hasDex(temporary)) throw PluginException("Package has no Android code")
             val id = serviceIdFor(manifest)
             val conflict = getInstalled(context).firstOrNull {

@@ -8,9 +8,10 @@ import java.time.Instant
 import java.time.format.DateTimeParseException
 import org.schabi.newpipe.BuildConfig
 import org.schabi.newpipe.DownloaderImpl
+import org.schabi.newpipe.player.musicless.MusiclessUpdates
 
 object WizeStreamUpdateRepository {
-    const val RELEASES_URL = "https://api.github.com/repos/wizdom13/WizeStream/releases"
+    const val RELEASES_URL = MusiclessUpdates.RELEASES_URL
     private const val MAX_CHANGELOG_RELEASES = 20
 
     enum class VersionComparison {
@@ -65,7 +66,7 @@ object WizeStreamUpdateRepository {
 
     fun formatChangelog(releases: List<Release>, emptyText: String): String {
         val visibleReleases = releases
-            .filter { !it.draft }
+            .filter { !it.draft && !it.prerelease }
             .sortedByDescending { parsePublishedAt(it.publishedAt) }
             .take(MAX_CHANGELOG_RELEASES)
         if (visibleReleases.isEmpty()) {
@@ -143,24 +144,7 @@ object WizeStreamUpdateRepository {
         assets: JsonArray,
         version: String,
         supportedAbis: List<String>
-    ): JsonObject? {
-        // x86_64 systems can also advertise translated ARM ABIs. Keep updates native,
-        // leaving the release-page fallback available if that build is missing.
-        val suffix = when {
-            "x86_64" in supportedAbis -> "_x86_64"
-            "arm64-v8a" in supportedAbis || "armeabi-v7a" in supportedAbis -> ""
-            else -> return null
-        }
-        val releaseVersion = version.trim().removePrefix("v").removePrefix("V")
-        // The unsuffixed asset is the ARM build, including older single-APK releases.
-        // Unknown names do not establish compatibility and must not become updates.
-        val expectedName = "wizestream_v$releaseVersion$suffix.apk"
-        return assets
-            .filterIsInstance<JsonObject>()
-            .firstOrNull { asset ->
-                asset.getString("name", "")?.equals(expectedName, ignoreCase = true) == true
-            }
-    }
+    ): JsonObject? = MusiclessUpdates.selectApk(assets, version, supportedAbis)
 
     private data class SemanticVersion(
         val major: Int,
@@ -220,7 +204,7 @@ object WizeStreamUpdateRepository {
 
         companion object {
             private val LEGACY_VERSION_REGEX =
-                Regex("^v?(\\d+)\\.(\\d+)\\.(\\d+)-m(\\d+)$")
+                MusiclessUpdates.revisionPattern
             private val VERSION_REGEX = Regex(
                 "^v?(\\d+)\\.(\\d+)\\.(\\d+)" +
                     "(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?" +

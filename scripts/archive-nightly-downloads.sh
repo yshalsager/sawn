@@ -22,7 +22,8 @@ jq -s \
   --slurpfile archive "$archive_file" \
   '($archive[0].assets // {}) as $saved
   | (add
-     | [.[].assets[]?
+     | [.[] | select(.tag_name | startswith("nightly-")) | .assets[]?
+        # Keep every ABI split and the unsuffixed ARM universal, including legacy names.
         | select(.name | ascii_downcase | endswith(".apk"))
         | {key: (.id | tostring), value: {name: .name, downloads: .download_count}}]
      | from_entries) as $current

@@ -6,7 +6,7 @@ set -euo pipefail
 version="${1:?Provide the installed build version or commit label}"
 output_root="${2:?Provide an evidence output directory}"
 rounds="${3:-12}"
-package="org.wisso.newpipematerial"
+package="${APP_ID:-org.wisso.newpipematerial}"
 
 if [[ ! "$rounds" =~ ^[1-9][0-9]*$ ]] || ((rounds > 40)); then
     echo "Rounds must be between 1 and 40." >&2
