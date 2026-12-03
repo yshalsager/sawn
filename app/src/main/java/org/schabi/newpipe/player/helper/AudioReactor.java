@@ -35,13 +35,16 @@ public class AudioReactor implements AudioManager.OnAudioFocusChangeListener, An
 
     private final AudioFocusRequestCompat request;
     private final Consumer<Float> volumeMultiplierConsumer;
+    private final Consumer<Boolean> playWhenReadyConsumer;
     private ValueAnimator audioAnimator;
 
     public AudioReactor(@NonNull final Context context,
                         @NonNull final ExoPlayer player,
-                        @NonNull final Consumer<Float> volumeMultiplierConsumer) {
+                        @NonNull final Consumer<Float> volumeMultiplierConsumer,
+                        @NonNull final Consumer<Boolean> playWhenReadyConsumer) {
         this.player = player;
         this.volumeMultiplierConsumer = volumeMultiplierConsumer;
+        this.playWhenReadyConsumer = playWhenReadyConsumer;
         this.context = context;
         this.audioManager = ContextCompat.getSystemService(context, AudioManager.class);
         player.addAnalyticsListener(this);
@@ -112,14 +115,14 @@ public class AudioReactor implements AudioManager.OnAudioFocusChangeListener, An
         animateAudio(DUCK_AUDIO_TO, 1.0f);
 
         if (PlayerHelper.isResumeAfterAudioFocusGain(context)) {
-            player.play();
+            playWhenReadyConsumer.accept(true);
         }
     }
 
     private void onAudioFocusLoss() {
         Log.d(TAG, "onAudioFocusLoss() called");
         cancelAudioAnimation();
-        player.pause();
+        playWhenReadyConsumer.accept(false);
     }
 
     private void onAudioFocusLossCanDuck() {

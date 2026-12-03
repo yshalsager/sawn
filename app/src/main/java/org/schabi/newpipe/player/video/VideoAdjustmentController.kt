@@ -34,16 +34,18 @@ class VideoAdjustmentController(
     var hdr = false
         private set
     private var engine: ExoPlayer? = null
+    private var suppressed = false
     private val listeners = mutableSetOf<Runnable>()
 
     /** Must run before prepare; a never-enabled player does not create a GL effects pipeline. */
-    fun attach(player: ExoPlayer) {
+    fun attach(player: ExoPlayer, coverOn: Boolean = false) {
         engine = player
+        suppressed = coverOn // Cover owns EGL; never create Media3's effects pipeline while it is on.
         pipelineActive = false
         effectsPipelinePrepared = false
         hdr = false
         player.addAnalyticsListener(this)
-        if (state.enabled) {
+        if (state.enabled && !suppressed) {
             try {
                 player.setVideoEffects(effects(state))
                 pipelineActive = true
@@ -72,7 +74,7 @@ class VideoAdjustmentController(
         if (state.enabled && !previous.enabled) failed = false
         save(state)
         val player = engine
-        if (player != null) {
+        if (player != null && !suppressed) {
             when {
                 state.enabled && !pipelineActive && !effectsPipelinePrepared -> {
                     // A player created without effects needs one rebuild so the GL pipeline is

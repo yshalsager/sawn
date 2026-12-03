@@ -32,6 +32,7 @@ public class SeekbarPreviewThumbnailHolder {
     private final BitmapLoader loader;
     private Context context;
     private Frameset frameset;
+    private Frameset exactCropFrameset;
     private List<Frameset> fallbackFramesets = List.of();
     private int activeFramesetIndex;
     private Disposable request;
@@ -68,6 +69,11 @@ public class SeekbarPreviewThumbnailHolder {
                 frameset = fallbackFramesets.get(0);
             }
         }
+    }
+
+    @Nullable
+    public Frameset getExactCropFrameset() {
+        return exactCropFrameset;
     }
 
     private static boolean isValid(final Frameset value) {
@@ -150,6 +156,7 @@ public class SeekbarPreviewThumbnailHolder {
 
     @Nullable
     private Bitmap crop(@Nullable final Bitmap bitmap, final int position) {
+        exactCropFrameset = null;
         if (bitmap == null || bitmap.isRecycled()
                 || bitmap.getWidth() < frameset.getFrameWidth()
                 || bitmap.getHeight() < frameset.getFrameHeight()) {
@@ -158,6 +165,7 @@ public class SeekbarPreviewThumbnailHolder {
         final int[] bounds = boundsAt(position);
         final int left = Math.min(bounds[1], bitmap.getWidth() - frameset.getFrameWidth());
         final int top = Math.min(bounds[2], bitmap.getHeight() - frameset.getFrameHeight());
+        exactCropFrameset = left == bounds[1] && top == bounds[2] ? frameset : null;
         final Bitmap result = Bitmap.createBitmap(bitmap, left, top,
                 frameset.getFrameWidth(), frameset.getFrameHeight());
         // The UI recycles its crop. Never give it a bitmap owned by Coil or this cache.
@@ -177,6 +185,7 @@ public class SeekbarPreviewThumbnailHolder {
     public void clear() {
         cancelRequest();
         frameset = null;
+        exactCropFrameset = null;
         fallbackFramesets = List.of();
         activeFramesetIndex = 0;
         context = null;

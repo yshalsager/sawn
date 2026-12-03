@@ -66,7 +66,7 @@ class InvidiousMediaErrorTest {
         PlayerErrorController(player, dispatcher, mock(VideoPlaybackResolver::class.java)).onPlayerError(error)
         shadowOf(Looper.getMainLooper()).idle()
 
-        verify(engine).pause()
+        verify(player).requestPlayWhenReady(false)
         verify(player).changeState(Player.STATE_PAUSED)
         verify(queue, never()).error()
         verify(player, never()).reloadPlayQueueManager()
@@ -94,7 +94,7 @@ class InvidiousMediaErrorTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         verify(queue).error()
-        verify(engine, never()).pause()
+        verify(player, never()).requestPlayWhenReady(false)
         verify(dispatcher).notifyPlayerError(error, false)
         assertEquals(context.getString(R.string.error_report_notification_toast), ShadowToast.getTextOfLatestToast())
     }

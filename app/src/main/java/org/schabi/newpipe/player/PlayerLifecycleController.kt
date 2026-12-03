@@ -21,6 +21,7 @@ import org.schabi.newpipe.extractor.stream.StreamType
 import org.schabi.newpipe.player.helper.AudioReactor
 import org.schabi.newpipe.player.helper.LoadController
 import org.schabi.newpipe.player.helper.PlayerHelper
+import org.schabi.newpipe.player.musicless.MusiclessPrefs
 import org.schabi.newpipe.player.playback.MediaSourceManager
 import org.schabi.newpipe.player.playqueue.PlayQueue
 import org.schabi.newpipe.player.resolver.PlaybackResolver
@@ -121,7 +122,7 @@ internal class PlayerLifecycleController(
 
         val queue = player.playQueue ?: return
         val previous = player.getExoPlayer() ?: return
-        val playOnReady = previous.playWhenReady
+        val playOnReady = player.playWhenReady
         val parameters = previous.playbackParameters
         val repeatMode = previous.repeatMode
         val shuffle = previous.shuffleModeEnabled
@@ -232,6 +233,9 @@ internal class PlayerLifecycleController(
         }
         val loadController = LoadController(org.schabi.newpipe.player.helper.PlaybackBufferSettings.createLoadControl(context))
         val exoPlayer = ExoPlayer.Builder(context, renderFactory)
+            .apply {
+                if (MusiclessPrefs.isOn(context)) setStuckPlayingDetectionTimeoutMs(MusiclessPrefs.STUCK_PLAYING_TIMEOUT_MS)
+            }
             .setTrackSelector(trackSelector)
             .setBandwidthMeter(player.getBandwidthMeterForLifecycle())
             .setLoadControl(loadController)
@@ -241,7 +245,7 @@ internal class PlayerLifecycleController(
         player.setTrackSelectorForLifecycle(trackSelector)
         player.setLoadControllerForLifecycle(loadController)
         player.setExoPlayerForLifecycle(exoPlayer)
-        player.videoAdjustments.attach(exoPlayer)
+        player.videoAdjustments.attach(exoPlayer, org.schabi.newpipe.player.modesty.ModestyFilter.isOn(context))
         player.playbackInformation.attach(exoPlayer)
         player.abRepeat.attach(exoPlayer)
         player.subtitleTiming.setOffset(0)
@@ -260,12 +264,12 @@ internal class PlayerLifecycleController(
                 }
             )
         }
-        exoPlayer.playWhenReady = playOnReady
+        player.requestPlayWhenReady(playOnReady)
         exoPlayer.setSeekParameters(PlayerHelper.getSeekParameters(context))
         exoPlayer.setWakeMode(C.WAKE_MODE_NETWORK)
         exoPlayer.setHandleAudioBecomingNoisy(true)
         audioController.attachAudioSession(exoPlayer.audioSessionId)
-        player.setAudioReactorForLifecycle(AudioReactor(context, exoPlayer, audioController.volume::setFocusMultiplier))
+        player.setAudioReactorForLifecycle(AudioReactor(context, exoPlayer, audioController.volume::setFocusMultiplier, player::requestPlayWhenReady))
         broadcastController.register()
         player.UIs().call(PlayerUi::initPlayer)
         player.updateAudioTunneling()

@@ -90,6 +90,7 @@ object FCastManager {
 
     @JvmStatic
     fun showDevicePicker(context: Context, info: StreamInfo, localPlayer: Player?) {
+        if (org.schabi.newpipe.player.musicless.ProtectedPlayback.refuseHandoff(context)) return
         if (!isAvailable() && !canSendToTv(context, info) && !canSendToHomeAudio(context)) return
         val session = activeSession
         if (session != null) {
@@ -247,7 +248,7 @@ object FCastManager {
             )
             device.connect(
                 ApplicationInfo(
-                    "WizeStream",
+                    context.getString(R.string.app_name),
                     BuildConfig.VERSION_NAME,
                     "${Build.MANUFACTURER} ${Build.MODEL}"
                 ),
@@ -288,7 +289,11 @@ object FCastManager {
                     actions += FixedRow(context.getString(playPauseLabel)) {
                         if (activeSession === session && session.startup.isConnected) {
                             runCatching {
-                                if (session.startup.state == CastSession.State.PLAYING) session.device.pausePlayback() else session.device.resumePlayback()
+                                if (session.startup.state == CastSession.State.PLAYING) {
+                                    session.device.pausePlayback()
+                                } else if (!org.schabi.newpipe.player.musicless.ProtectedPlayback.refuseHandoff(context)) {
+                                    session.device.resumePlayback()
+                                }
                             }.onFailure { error -> failSession(session) { state -> session.diagnostics.commandFailed(error, state) } }
                         }
                     }
@@ -297,7 +302,7 @@ object FCastManager {
                 actions += FixedRow(context.getString(R.string.change_tv)) {
                     if (activeSession === session) {
                         finishSession(session)
-                        showAvailableDevices(context, info, localPlayer)
+                        showDevicePicker(context, info, localPlayer)
                     }
                 }
                 actions.addAll(homeAudioRows(context, info))
@@ -361,6 +366,10 @@ object FCastManager {
             override fun connectionStateChanged(state: DeviceConnectionState) = dispatch {
                 when (state) {
                     is DeviceConnectionState.Connected -> if (startup.connected()) {
+                        if (org.schabi.newpipe.player.musicless.ProtectedPlayback.refuseHandoff(context)) {
+                            finishSession(session)
+                            return@dispatch
+                        }
                         showToast(context, context.getString(R.string.cast_loading, deviceInfo.name))
                         diagnostics.beginLoad()
                         runCatching {

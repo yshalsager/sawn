@@ -71,7 +71,7 @@ class PlaybackNetworkErrorReportTest {
         doAnswer {
             playWhenReady = false
             null
-        }.`when`(engine).pause()
+        }.`when`(player).requestPlayWhenReady(false)
         val immediate = Schedulers.trampoline()
         mockStatic(Schedulers::class.java).use { schedulers ->
             schedulers.`when`<io.reactivex.rxjava3.core.Scheduler> { Schedulers.io() }.thenReturn(immediate)
@@ -85,7 +85,7 @@ class PlaybackNetworkErrorReportTest {
                     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(12))
 
                     extractor.verify({ ExtractorHelper.getStreamInfo(info.serviceId, info.url, true) }, org.mockito.Mockito.times(3))
-                    verify(engine).pause()
+                    verify(player).requestPlayWhenReady(false)
                     verify(player, never()).reloadPlayQueueManager()
                     val notification = shadowOf(notifications).allNotifications.single()
                     val intent = shadowOf(notification.contentIntent).savedIntent

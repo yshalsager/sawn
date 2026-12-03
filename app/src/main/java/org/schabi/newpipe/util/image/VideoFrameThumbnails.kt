@@ -143,7 +143,12 @@ internal class ThumbnailFrameBinding(
         }
         fallback()
         val position = position()
-        if (closed || !target.isAttachedToWindow || position == ThumbnailFramePosition.ORIGINAL || !ImageStrategy.shouldLoadImages()) return
+        // Cover people: custom frames bypass the covered Coil path, so keep the covered fallback.
+        if (closed || !target.isAttachedToWindow || position == ThumbnailFramePosition.ORIGINAL || !ImageStrategy.shouldLoadImages() ||
+            org.schabi.newpipe.player.modesty.ModestyFilter.isOn(context)
+        ) {
+            return
+        }
         val token = generation
         val key = ThumbnailFrameKey(boundProfile, source, position)
         val start = Runnable {

@@ -165,14 +165,14 @@ public final class InvidiousStreamExtractor extends StreamExtractor {
             if (!type.startsWith("video/")) {
                 continue;
             }
-            result.add(new VideoStream.Builder()
+            result.add(InvidiousMetadata.indexedVideo(new VideoStream.Builder()
                     .setId(format.getString("itag", "invidious"))
                     .setContent(api.localUrl(format.getString("url", "")), true)
                     .setMediaFormat(type.startsWith("video/webm") ? MediaFormat.WEBM
                             : MediaFormat.MPEG_4)
                     .setResolution(format.getString("qualityLabel", format.getString("resolution",
                             "unknown")))
-                    .setIsVideoOnly(videoOnly)
+                    .setIsVideoOnly(videoOnly), format)
                     .build());
         }
         return result;

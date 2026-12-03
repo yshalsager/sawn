@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="protected_playback_on_phone">Protected playback is available on this device only.</string>
+    <string name="remove_music_key" translatable="false">remove_music</string>
+    <string name="musicless_requires_android7">Music removal requires Android 7 or newer.</string>
+    <string name="remove_music">Remove music</string>
+    <string name="remove_music_summary">Keep voices, including singing. Processed on this device; adds playback latency.</string>
+    <string name="musicless_downloading">Downloading voice models… %1$d%%</string>
+    <string name="musicless_download_size">Downloads voice models (about 36 MB). Playback waits until they are ready.</string>
+    <string name="musicless_preparing">Preparing voices…</string>
+    <string name="musicless_removing">Removing music</string>
+    <string name="musicless_failed">Couldn\'t remove the music</string>
+</resources>

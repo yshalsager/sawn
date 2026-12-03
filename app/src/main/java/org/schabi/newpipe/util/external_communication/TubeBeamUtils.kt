@@ -20,6 +20,7 @@ object TubeBeamUtils {
     @JvmStatic
     @JvmOverloads
     fun sendToTv(context: Context, streamUrl: String, positionMillis: Long? = null): Boolean {
+        if (org.schabi.newpipe.player.musicless.ProtectedPlayback.refuseHandoff(context)) return false
         return try {
             context.startActivity(buildIntent(context, withPosition(streamUrl, positionMillis)))
             true

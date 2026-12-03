@@ -606,7 +606,7 @@ class PlayerLiveHttpRecoveryTest {
         verify(fixture.player, times(3)).reloadPlayQueueManager()
         verify(fixture.resolver, never()).preferHlsForLiveStream(anyString())
         verify(fixture.queue, never()).unsetRecovery(0)
-        verify(fixture.engine).pause()
+        verify(fixture.player).requestPlayWhenReady(false)
         verify(fixture.player).changeState(Player.STATE_PAUSED)
         fixture.controller.resetRecovery()
     }
@@ -650,7 +650,7 @@ class PlayerLiveHttpRecoveryTest {
             }
 
             verify(fixture.player, times(3)).reloadPlayQueueManager()
-            verify(fixture.engine).pause()
+            verify(fixture.player).requestPlayWhenReady(false)
             verify(fixture.player).changeState(Player.STATE_PAUSED)
             verify(fixture.resolver, never()).preferHlsForLiveStream(anyString())
             verify(fixture.queue, never()).unsetRecovery(0)

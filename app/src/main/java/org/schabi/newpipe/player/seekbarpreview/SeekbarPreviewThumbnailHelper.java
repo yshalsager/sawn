@@ -7,9 +7,11 @@ import android.widget.ImageView;
 import androidx.annotation.IntDef;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.media3.exoplayer.ExoPlayer;
 import androidx.preference.PreferenceManager;
 
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.extractor.stream.Frameset;
 
 import java.lang.annotation.Retention;
 import java.util.function.IntSupplier;
@@ -61,10 +63,13 @@ public final class SeekbarPreviewThumbnailHelper {
 
     public static void tryResizeAndSetSeekbarPreviewThumbnail(
             @NonNull final Context context,
+            @Nullable final ExoPlayer engine, @Nullable final Frameset frameset, final int position,
             @Nullable final Bitmap previewThumbnail,
             @NonNull final ImageView currentSeekbarPreviewThumbnail,
             @NonNull final IntSupplier baseViewWidthSupplier) {
-        SeekbarPreviewPresenter.show(context, previewThumbnail,
+        final Bitmap allowed = org.schabi.newpipe.player.modesty.ModestySeekPreview
+                .cover(context, previewThumbnail, engine, frameset, position);
+        SeekbarPreviewPresenter.show(context, allowed,
                 currentSeekbarPreviewThumbnail, baseViewWidthSupplier);
     }
 }

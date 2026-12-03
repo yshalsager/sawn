@@ -179,7 +179,11 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         setupFromView();
         player.getCurrentStreamInfo().ifPresent(danmakuController::onMetadataChanged);
         player.getCurrentStreamInfo().ifPresent(replayHeatmapController::onMetadataChanged);
+        musicless = new org.schabi.newpipe.player.musicless.MusiclessVideoUiHooks(player, binding);
+        musicless.attach();
     }
+
+    private final org.schabi.newpipe.player.musicless.MusiclessVideoUiHooks musicless;
 
     public void setupFromView() {
         org.schabi.newpipe.util.AppFonts.observe(binding.getRoot());
@@ -470,12 +474,15 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         dualCaptionController.detachPlayer();
         replayHeatmapController.clear();
         seekbarPreviewThumbnailHolder.cancelRequest();
+        binding.currentSeekbarPreviewThumbnail.setImageDrawable(null);
+        binding.currentSeekbarPreviewThumbnail.setVisibility(View.GONE);
         super.destroyPlayer();
         clearVideoSurface();
     }
 
     @Override
     public void destroy() {
+        musicless.detach();
         dismissPopupMenus();
         binding.abRepeatButton.clear();
         binding.playbackInformationPanel.clear();
@@ -679,7 +686,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         chapterController.onProgressChanged(binding, progress);
         seekbarPreviewThumbnailHolder.requestBitmapAt(progress, bitmap -> {
             SeekbarPreviewThumbnailHelper.tryResizeAndSetSeekbarPreviewThumbnail(
-                    player.getContext(), bitmap, binding.currentSeekbarPreviewThumbnail,
+                    player.getContext(), player.getExoPlayer(),
+                    seekbarPreviewThumbnailHolder.getExactCropFrameset(), progress,
+                    bitmap, binding.currentSeekbarPreviewThumbnail,
                     binding.subtitleView::getWidth);
             adjustSeekbarPreviewContainer();
         });
@@ -745,7 +754,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         player.seekTo(seekBar.getProgress());
         SeekHistoryUi.update(binding, player);
         if (player.getExoPlayer().getDuration() == seekBar.getProgress()) {
-            player.getExoPlayer().play();
+            player.requestPlayWhenReady(true);
         }
         binding.playbackCurrentTime.setText(getTimeString(seekBar.getProgress()));
         chapterController.hideTitle(binding);
@@ -947,6 +956,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         applyPlayerSeekBarColor();
 
         binding.loadingPanel.setVisibility(View.GONE);
+        musicless.update();
 
         animate(binding.currentDisplaySeek, false, 200, AnimationType.SCALE_AND_ALPHA);
         chapterController.hideTitle(binding);
@@ -963,6 +973,10 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         binding.getRoot().setKeepScreenOn(true);
     }
 
+    public void updatePlaybackHold() {
+        musicless.update();
+    }
+
     @Override
     public void onBuffering() {
         super.onBuffering();
@@ -970,6 +984,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         danmakuController.suspendForBuffering();
         binding.loadingPanel.setBackgroundColor(Color.TRANSPARENT);
         binding.loadingPanel.setVisibility(View.VISIBLE);
+        musicless.update();
         binding.getRoot().setKeepScreenOn(true);
     }
 
@@ -985,6 +1000,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         if (!playerGestureListener.isDoubleTapping()) {
             showControls(400);
             binding.loadingPanel.setVisibility(View.GONE);
+            musicless.update();
 
             animate(binding.playPauseButton, false, 80, AnimationType.SCALE_AND_ALPHA, 0,
                     () -> {

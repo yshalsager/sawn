@@ -391,6 +391,8 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
             httpURLConnection = this.connection;
             responseCode = httpURLConnection.getResponseCode();
             responseMessage = httpURLConnection.getResponseMessage();
+            org.schabi.newpipe.player.modesty.DashRanges.checkResponse(
+                    dataSpecParameter, httpURLConnection, responseCode, rangeParameterEnabled);
         } catch (final IOException e) {
             closeConnectionQuietly();
             throw HttpDataSourceException.createForIOException(e, dataSpec,

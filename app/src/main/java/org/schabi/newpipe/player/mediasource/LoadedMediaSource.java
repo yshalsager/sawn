@@ -7,6 +7,7 @@ import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.WrappingMediaSource;
 
 import org.schabi.newpipe.player.mediaitem.MediaItemTag;
+import org.schabi.newpipe.player.musicless.MusiclessSource;
 import org.schabi.newpipe.player.playqueue.PlayQueueItem;
 
 public class LoadedMediaSource extends WrappingMediaSource implements ManagedMediaSource {
@@ -36,7 +37,8 @@ public class LoadedMediaSource extends WrappingMediaSource implements ManagedMed
         this.stream = stream;
         this.expireTimestamp = expireTimestamp;
 
-        this.mediaItem = tag.withExtras(this).asMediaItem();
+        this.mediaItem = MusiclessSource.mark(tag.withExtras(this).asMediaItem(),
+                MusiclessSource.isVoicesOnly(source.getMediaItem()));
     }
 
     public PlayQueueItem getStream() {

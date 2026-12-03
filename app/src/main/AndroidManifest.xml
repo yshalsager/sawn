@@ -3,7 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:installLocation="auto">
 
-    <uses-sdk tools:overrideLibrary="org.fcast.sender_sdk" />
+    <!-- MusiclessPrefs and both controls gate ORT (API 24+) without dropping API 23 playback. -->
+    <uses-sdk tools:overrideLibrary="org.fcast.sender_sdk,ai.onnxruntime" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -51,6 +52,7 @@
 
     <application
         android:name=".App"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:allowBackup="true"
         android:fullBackupContent="@xml/local_recommendation_backup_rules"
         android:dataExtractionRules="@xml/local_recommendation_extraction_rules"
@@ -63,6 +65,9 @@
         android:supportsRtl="true"
         android:theme="@style/OpeningTheme"
         tools:ignore="AllowBackup">
+
+        <!-- ORT is opt-in and unsupported on API 23; never initialize it at process startup. -->
+        <provider android:name="ai.onnxruntime.TelemetryInitializer" tools:node="remove" />
 
         <meta-data
             android:name="com.google.android.gms.car.application"

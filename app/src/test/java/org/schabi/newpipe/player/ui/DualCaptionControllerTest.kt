@@ -86,6 +86,21 @@ class DualCaptionControllerTest {
     }
 
     @Test
+    fun enablingCoverRemovesAnAlreadyDisplayedBitmapCue() {
+        val prefs = org.schabi.newpipe.player.modesty.ModestyFilter.prefs(context)
+        val controller = controller { RecordingSubtitle() }
+        val picture = Cue.Builder().setBitmap(android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)).build()
+        try {
+            controller.renderPrimary(listOf(primaryCue, picture))
+            assertEquals(2, primaryCues.size)
+            prefs.edit().putBoolean("cover_nsfw", true).commit()
+            assertEquals(listOf(primaryCue.text), primaryCues.map { it.text })
+        } finally {
+            prefs.edit().clear().commit()
+        }
+    }
+
+    @Test
     fun changingPrimaryLanguageSuppressesAndRestoresTheSelectedSecondary() {
         val parsed = RecordingSubtitle()
         var loads = 0

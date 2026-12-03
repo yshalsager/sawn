@@ -43,7 +43,7 @@ internal class PlayerTransportController(
             player.reloadPlayQueueManager()
         }
 
-        player.exoPlayer.play()
+        player.requestPlayWhenReady(true)
         player.saveStreamProgressState()
     }
 
@@ -51,9 +51,9 @@ internal class PlayerTransportController(
         if (Player.DEBUG) {
             Log.d(Player.TAG, "pause() called")
         }
-        val engine = player.getExoPlayer() ?: return
+        if (player.exoPlayerIsNull()) return
         player.audioReactor?.abandonAudioFocus()
-        engine.pause()
+        player.requestPlayWhenReady(false)
         player.saveStreamProgressState()
     }
 

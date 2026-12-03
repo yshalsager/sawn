@@ -18,6 +18,9 @@ import androidx.media3.exoplayer.text.TextRenderer;
 import androidx.media3.exoplayer.video.VideoRendererEventListener;
 
 import org.schabi.newpipe.player.visualizer.VisualizerAudioProcessor;
+import org.schabi.newpipe.player.musicless.MusiclessAudioSink;
+import org.schabi.newpipe.player.musicless.MusiclessAudioProcessor;
+import org.schabi.newpipe.player.musicless.MusiclessPrefs;
 import org.schabi.newpipe.player.equalizer.AudioDynamicsProcessor;
 
 import java.util.ArrayList;
@@ -119,12 +122,14 @@ public final class CustomRenderersFactory extends DefaultRenderersFactory {
     protected AudioSink buildAudioSink(final Context context,
                                        final boolean enableFloatOutput,
                                        final boolean enableAudioOutputPlaybackParams) {
-        return new DefaultAudioSink.Builder(context)
+        final AudioSink sink = new DefaultAudioSink.Builder(context)
                 // Custom processors use the PCM16 path, including live preference changes.
                 .setEnableFloatOutput(false)
                 .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
                 .setAudioProcessors(new AudioProcessor[] {
                     audioDynamicsProcessor, visualizerAudioProcessor})
                 .build();
+        return MusiclessPrefs.isOn(context)
+                ? new MusiclessAudioSink(sink, new MusiclessAudioProcessor(context)) : sink;
     }
 }

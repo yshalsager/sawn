@@ -28,7 +28,7 @@ import androidx.media3.exoplayer.video.PlaceholderSurface;
  * -> exoplayer fix suggestion link
  * https://github.com/google/ExoPlayer/issues/2703#issuecomment-300599981
  */
-public final class SurfaceHolderCallback implements SurfaceHolder.Callback {
+public class SurfaceHolderCallback implements SurfaceHolder.Callback {
 
     private final Context context;
     private final Player player;
@@ -64,7 +64,7 @@ public final class SurfaceHolderCallback implements SurfaceHolder.Callback {
         return sdkInt < Build.VERSION_CODES.TIRAMISU;
     }
 
-    private void bindVideoSurface(final SurfaceHolder holder) {
+    protected void bindVideoSurface(final SurfaceHolder holder) {
         if (!released) {
             player.setVideoSurface(holder.getSurface());
             final Rect frame = holder.getSurfaceFrame();

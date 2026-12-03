@@ -154,7 +154,7 @@ class PlayerVideoSurface internal constructor(
             state.useSensorRotation = false
         }
         binding.projectionButton.visibility = if (eligible && enabled) View.VISIBLE else View.GONE
-        val useSphere = eligible && enabled && state.isSpherical()
+        val useSphere = eligible && enabled && state.isSpherical() && !org.schabi.newpipe.player.modesty.ModestyFilter.isOn(host.context)
         binding.projectionButton.isActivated = useSphere
         binding.resizeTextView.isEnabled = !useSphere
         if (engine == null) return
@@ -175,7 +175,7 @@ class PlayerVideoSurface internal constructor(
         } else if (!useSphere && (spherical != null || flatCallback == null)) {
             clearOutput()
             binding.surfaceView.visibility = View.VISIBLE
-            flatCallback = SurfaceHolderCallback(host.context, engine).also {
+            flatCallback = org.schabi.newpipe.player.modesty.ModestySurface.create(host.context, engine!!, binding.surfaceView).also {
                 binding.surfaceView.holder.addCallback(it)
                 it.rebindVideoSurfaceIfValid(binding.surfaceView.holder)
             }
