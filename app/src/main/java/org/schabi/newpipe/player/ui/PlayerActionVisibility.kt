@@ -35,7 +35,9 @@ object PlayerActionVisibility {
         Action("sponsor", R.string.sb_contribute_title, R.id.sponsorBlockContributeButton),
         Action("equalizer", R.string.equalizer, R.id.equalizerButton),
         Action("boost", R.string.volume_boost, R.id.volumeBoostButton),
+        Action("remove_music", R.string.remove_music, R.id.removeMusicButton),
         Action("adjust", R.string.video_adjustments, R.id.videoAdjustmentsButton),
+        Action("cover_people", R.string.modesty_people, R.id.coverPeopleButton),
         Action("lock", R.string.player_touch_lock, R.id.touchLockButton),
         Action("listen", R.string.enter_listen_mode, R.id.listenModeButton)
     )
