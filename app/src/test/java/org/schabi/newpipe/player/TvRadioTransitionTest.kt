@@ -130,6 +130,8 @@ class TvRadioTransitionTest {
         activityController = Robolectric.buildActivity(AppCompatActivity::class.java)
         activity = activityController.get().apply { setTheme(R.style.DarkTheme) }
         activityController.setup().visible()
+        // Fork default: Remove music on would hold playback until its models download.
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(activity).edit().putBoolean(activity.getString(R.string.remove_music_key), false).commit()
         val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
         images = ImageLoader.Builder(activity)
             .mainCoroutineContext(Dispatchers.Unconfined)
