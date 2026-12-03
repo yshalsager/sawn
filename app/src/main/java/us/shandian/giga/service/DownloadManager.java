@@ -137,6 +137,7 @@ public class DownloadManager {
     }
 
     private void loadPendingMissions(Context ctx) {
+        org.schabi.newpipe.player.musicless.MusiclessFiles.restoreCancellationRecords(mPendingMissionsDir);
         File[] subs = mPendingMissionsDir.listFiles();
 
         if (subs == null) {
@@ -155,7 +156,8 @@ public class DownloadManager {
 
         for (File sub : subs) {
             if (!sub.isFile()) continue;
-            if (sub.getName().equals(".tmp")) continue;
+            if (sub.getName().equals(".tmp") || sub.getName().endsWith(".bak")
+                    || sub.getName().endsWith(".new")) continue;
 
             DownloadMission mis = Utility.readFromFile(sub);
             if (mis == null) {
@@ -195,16 +197,20 @@ public class DownloadManager {
                 exists = false;
             }
 
-            if (mis.isPsRunning()) {
-                if (mis.psAlgorithm.worksOnSameFile) {
-                    // Incomplete post-processing results in a corrupted download file
-                    if (exists && mis.storage.isDirect() && !mis.storage.delete())
-                        Log.w(TAG, "Unable to delete incomplete download file: " + sub.getPath());
-                }
+            if (org.schabi.newpipe.player.musicless.MusiclessFiles.recoverCancellation(mis, sub)) continue;
 
-                mis.psState = 0;
-                mis.errCode = DownloadMission.ERROR_POSTPROCESSING_STOPPED;
-            } else if (!exists) {
+            if (mis.isPsRunning()) {
+                if (!org.schabi.newpipe.player.musicless.MusiclessDownload.recoverInterrupted(mis)) {
+                    if (mis.psAlgorithm.worksOnSameFile) {
+                        // Incomplete post-processing results in a corrupted download file
+                        if (exists && mis.storage.isDirect() && !mis.storage.delete())
+                            Log.w(TAG, "Unable to delete incomplete download file: " + sub.getPath());
+                    }
+
+                    mis.psState = 0;
+                    mis.errCode = DownloadMission.ERROR_POSTPROCESSING_STOPPED;
+                }
+            } else if (!exists && !org.schabi.newpipe.player.musicless.MusiclessDownload.wasCancelled(mis.psAlgorithm)) {
                 tryRecover(mis);
                 // Keep the mission even if recovery fails - don't reset to ERROR_PROGRESS_LOST
                 // This allows user to see the failed download and potentially retry
@@ -215,7 +221,8 @@ public class DownloadManager {
 
             if (mis.psAlgorithm != null) {
                 mis.psAlgorithm.cleanupTemporalDir();
-                mis.psAlgorithm.setTemporalDir(tempDir);
+                mis.psAlgorithm.setTemporalDir(org.schabi.newpipe.player.musicless.MusiclessDownload
+                        .isMusicless(mis.psAlgorithm) ? ctx.getCacheDir() : tempDir);
             }
 
             mis.metadata = sub;
@@ -236,6 +243,10 @@ public class DownloadManager {
      */
     void startMission(DownloadMission mission) {
         synchronized (this) {
+            if (org.schabi.newpipe.player.musicless.MusiclessFiles.isCleaning(mission.storage)) {
+                Log.w(TAG, "Previous musicless download is still stopping");
+                return;
+            }
             mission.timestamp = System.currentTimeMillis();
             mission.mHandler = mHandler;
             mission.maxRetry = mPrefMaxRetry;
@@ -279,6 +290,7 @@ public class DownloadManager {
 
 
     public void resumeMission(DownloadMission mission) {
+        if (org.schabi.newpipe.player.musicless.MusiclessFiles.isCleaning(mission.storage)) return;
         if (!mission.running && !mission.enqueued) mission.setEnqueued(true);
         if (!VpnDownloadPolicy.canStart(mission,
                 org.schabi.newpipe.network.VpnNetworkPolicy.isBlocked())) return;
@@ -349,12 +361,22 @@ public class DownloadManager {
                 mFinishedMissionStore.deleteMission(mission);
             }
 
-            mission.storage = null;
-            mission.delete();
+            if (mission instanceof DownloadMission dm
+                    && org.schabi.newpipe.player.musicless.MusiclessDownload.isUnprocessed(dm)) {
+                dm.cancel(false);
+            } else {
+                mission.storage = null;
+                mission.delete();
+            }
         }
     }
 
     public void tryRecover(DownloadMission mission) {
+        if (!org.schabi.newpipe.player.musicless.MusiclessDownloadDestination.canWrite(mission)) return;
+        if (org.schabi.newpipe.player.musicless.MusiclessDownload.isMusicless(mission.psAlgorithm)) {
+            if (mission.psState != 2) mission.storage.create();
+            return;
+        }
         StoredDirectoryHelper mainStorage = getMainStorage(mission.storage.getTag());
 
         if (!mission.storage.isInvalid() && mission.storage.create()) return;
@@ -601,6 +623,9 @@ public class DownloadManager {
 
     public MissionState checkForExistingMission(StoredFileHelper storage) {
         synchronized (this) {
+            if (org.schabi.newpipe.player.musicless.MusiclessFiles.isCleaning(storage)) {
+                return MissionState.PendingRunning;
+            }
             DownloadMission pending = getPendingMission(storage);
 
             if (pending == null) {

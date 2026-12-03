@@ -63,9 +63,19 @@ final class BulkDownloadMissionFactory {
         }
 
         final String title = numberedTitle(info.getName(), position, total, addNumberPrefix);
+        final boolean musicless = org.schabi.newpipe.player.musicless.MusiclessPrefs.isOn(context);
+        final boolean audio = selection.kind == 'a';
         final String filename = FilenameUtils.createFilename(context, title)
-                + "." + selection.suffix;
-        final StoredFileHelper storage = directory.createUniqueFile(filename, selection.mimeType);
+                + (musicless ? " (voices)." + (audio ? "m4a" : "mp4") : "." + selection.suffix);
+        final StoredFileHelper storage;
+        try {
+            storage = musicless
+                    ? org.schabi.newpipe.player.musicless.MusiclessDownloadDestination.stage(
+                            context, directory, filename)
+                    : directory.createUniqueFile(filename, selection.mimeType);
+        } catch (final java.io.IOException error) {
+            throw new IllegalStateException("Unable to stage " + filename, error);
+        }
         if (storage == null || !storage.canWrite()) {
             throw new IllegalStateException("Unable to create " + filename);
         }
@@ -87,7 +97,7 @@ final class BulkDownloadMissionFactory {
                 selection.secondaryStream == null
                         ? DownloadRequestHeaders.capture(selection.primaryStream)
                         : DownloadRequestHeaders.capture(selection.primaryStream,
-                                selection.secondaryStream));
+                                selection.secondaryStream), musicless);
     }
 
     @NonNull

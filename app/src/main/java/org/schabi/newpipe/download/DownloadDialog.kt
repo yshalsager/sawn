@@ -103,6 +103,11 @@ class DownloadDialog() :
 
     @State
     @JvmField
+    var musiclessDownload = false
+    private var musiclessOptions: org.schabi.newpipe.player.musicless.MusiclessDownloadOptions? = null
+
+    @State
+    @JvmField
     var filenameTmp: String? = null
 
     @State
@@ -264,7 +269,9 @@ class DownloadDialog() :
         dialogBinding.audioTrackSpinner.onItemSelectedListener = this
         dialogBinding.audioOutputFormatSpinner.onItemSelectedListener = this
         dialogBinding.mp3BitrateSpinner.onItemSelectedListener = this
+        musiclessOptions = org.schabi.newpipe.player.musicless.MusiclessDownloadOptions(view)
         dialogBinding.videoAudioGroup.setOnCheckedChangeListener(this)
+        musiclessOptions?.update()
 
         newOptionsController().setupOutputSpinners(
             selectedAudioOutputIndex,
@@ -346,6 +353,7 @@ class DownloadDialog() :
     override fun onDestroyView() {
         streamSizeLoader?.clear()
         _dialogBinding = null
+        musiclessOptions = null
         super.onDestroyView()
     }
 
@@ -435,11 +443,13 @@ class DownloadDialog() :
             dialogContext,
             downloadManager,
             DownloadReadyListener(::continueSelectedDownload),
-            DownloadFailureListener(::showFailedDialog)
+            DownloadFailureListener(::showFailedDialog),
+            processedCopy()
         )
     }
 
     override fun onCheckedChanged(group: RadioGroup, checkedId: Int) {
+        musiclessOptions?.update()
         if (DEBUG) {
             Log.d(TAG, "onCheckedChanged() called with: group = [$group], checkedId = [$checkedId]")
         }
@@ -667,6 +677,7 @@ class DownloadDialog() :
     }
 
     private fun prepareSelectedDownload() {
+        musiclessDownload = org.schabi.newpipe.player.musicless.MusiclessPrefs.isOn(dialogContext)
         val mainStorage: StoredDirectoryHelper?
         var outputPlan: DownloadOutputPlan
         val selectedMediaType: String
@@ -682,7 +693,7 @@ class DownloadDialog() :
                     audioStreamsAdapter.getItem(selectedAudioIndex).format,
                     getWrappedAudioStreams().getSizeInBytes(selectedAudioIndex),
                     streamInfo.duration,
-                    isMp3OutputSelected(),
+                    isMp3OutputSelected() && !musiclessDownload && musiclessOptions?.skipSilence != true,
                     getSelectedMp3Bitrate()
                 )
             }
@@ -722,6 +733,7 @@ class DownloadDialog() :
                 outputPlan.estimatedSize
             )
         }
+        outputPlan = org.schabi.newpipe.player.musicless.MusiclessDownloadOptions.outputPlan(checkedButton, musiclessDownload, outputPlan, musiclessOptions?.skipSilence == true)
         filenameTmp = outputPlan.filename
         mimeTmp = outputPlan.mimeType
 
@@ -733,9 +745,9 @@ class DownloadDialog() :
             ConfiguredDownloadTargetListener(::checkSelectedDownload)
         ).prepare(
             checkedButton == R.id.audio_button,
-            mainStorage,
+            mainStorage.takeUnless { processedCopy() && askForSavePath },
             outputPlan,
-            askForSavePath && !(checkedButton == R.id.video_button && companionCaptionIndex >= 0 && selectedSegments.isEmpty())
+            askForSavePath && !processedCopy() && !(checkedButton == R.id.video_button && companionCaptionIndex >= 0 && selectedSegments.isEmpty())
         )
         if (!usedConfiguredStorage) {
             return
@@ -762,10 +774,16 @@ class DownloadDialog() :
             manager,
             DownloadReadyListener(::continueSelectedDownload),
             DownloadFailureListener(::showFailedDialog)
-        ).check(mainStorage, targetFile, filename, mime)
+        ).check(mainStorage, targetFile, filename, mime, processedCopy())
     }
 
+    private fun processedCopy(): Boolean = org.schabi.newpipe.player.musicless.MusiclessDownloadOptions.processedCopy(dialogBinding.videoAudioGroup.checkedRadioButtonId, musiclessDownload, musiclessOptions?.skipSilence == true)
+
     private fun continueSelectedDownload(storage: StoredFileHelper, directory: StoredDirectoryHelper?) {
+        if (org.schabi.newpipe.player.musicless.MusiclessFiles.isCleaning(storage)) {
+            showFailedDialog(R.string.download_already_running)
+            return
+        }
         if (!storage.canWrite()) {
             showFailedDialog(R.string.permission_denied)
             return
@@ -776,7 +794,7 @@ class DownloadDialog() :
             R.id.audio_button -> DownloadMissionRequestFactory.forAudio(
                 audioStreamsAdapter.getItem(selectedAudioIndex),
                 getMuxedAudioFallbackSource(),
-                isMp3OutputSelected(),
+                isMp3OutputSelected() && !musiclessDownload && musiclessOptions?.skipSilence != true,
                 getSelectedMp3Bitrate(),
                 threads
             )
@@ -804,7 +822,7 @@ class DownloadDialog() :
 
         val hlsSelected = request.postprocessingName == Postprocessing.ALGORITHM_HLS_TO_MP4
         val selectedRanges = if (hlsSelected) "" else selectedSegments
-        val companion = if (!hlsSelected && request.kind == 'v' && selectedRanges.isEmpty() && companionCaptionIndex >= 0) {
+        val companion = if (!processedCopy() && !hlsSelected && request.kind == 'v' && selectedRanges.isEmpty() && companionCaptionIndex >= 0) {
             try {
                 CompanionCaption.prepare(
                     dialogContext,
@@ -822,7 +840,7 @@ class DownloadDialog() :
         }
 
         try {
-            if (storage.length() > 0) {
+            if (!processedCopy() && storage.length() > 0) {
                 storage.truncate()
             }
         } catch (exception: IOException) {
@@ -874,10 +892,16 @@ class DownloadDialog() :
             request.threads,
             streamInfo,
             if (selectedRanges.isNotEmpty() && request.kind != 's') Postprocessing.ALGORITHM_SEGMENTS else request.postprocessingName,
-            if (selectedRanges.isNotEmpty() && request.kind != 's') arrayOf(selectedRanges, request.postprocessingName.orEmpty()) + request.postprocessingArguments.orEmpty() else request.postprocessingArguments,
+            org.schabi.newpipe.player.musicless.MusiclessDownload.arguments(
+                if (selectedRanges.isNotEmpty() && request.kind != 's') arrayOf(selectedRanges, request.postprocessingName.orEmpty()) + request.postprocessingArguments.orEmpty() else request.postprocessingArguments,
+                request.kind,
+                musiclessDownload,
+                musiclessOptions?.skipSilence == true
+            ),
             request.nearLength,
             request.recoveryInfo,
-            request.requestHeaders
+            request.requestHeaders,
+            musiclessDownload
         )
     }
 

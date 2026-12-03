@@ -57,7 +57,6 @@ import java.util.List;
 import java.util.Objects;
 
 import us.shandian.giga.get.DownloadMission;
-import us.shandian.giga.get.HlsDownloadMission;
 import us.shandian.giga.get.MissionRecoveryInfo;
 import us.shandian.giga.postprocessing.Postprocessing;
 import us.shandian.giga.service.DownloadManager.NetworkState;
@@ -415,9 +414,21 @@ public class DownloadManagerService extends Service {
                                     ArrayList<MissionRecoveryInfo> recoveryInfo,
                                     Boolean automaticWifiOnly, String automaticProfile,
                                     ArrayList<HashMap<String, String>> requestHeaders) {
+        startMission(context, urls, storage, kind, threads, streamInfo, psName, psArgs,
+                nearLength, recoveryInfo, automaticWifiOnly, automaticProfile, requestHeaders,
+                org.schabi.newpipe.player.musicless.MusiclessPrefs.isOn(context));
+    }
+
+    public static void startMission(Context context, String[] urls, StoredFileHelper storage,
+                                    char kind, int threads, StreamInfo streamInfo, String psName,
+                                    String[] psArgs, long nearLength,
+                                    ArrayList<MissionRecoveryInfo> recoveryInfo,
+                                    Boolean automaticWifiOnly, String automaticProfile,
+                                    ArrayList<HashMap<String, String>> requestHeaders,
+                                    boolean musicless) {
         context.startService(missionIntent(context, urls, storage, kind, threads, streamInfo,
                 psName, psArgs, nearLength, recoveryInfo, automaticWifiOnly, automaticProfile,
-                requestHeaders));
+                requestHeaders, musicless));
     }
 
     private static Intent missionIntent(Context context, String[] urls, StoredFileHelper storage,
@@ -425,7 +436,8 @@ public class DownloadManagerService extends Service {
                                         String[] psArgs, long nearLength,
                                         ArrayList<MissionRecoveryInfo> recoveryInfo,
                                         Boolean automaticWifiOnly, String automaticProfile,
-                                        ArrayList<HashMap<String, String>> requestHeaders) {
+                                        ArrayList<HashMap<String, String>> requestHeaders,
+                                        boolean musicless) {
         return new Intent(context, DownloadManagerService.class)
                 .setAction(Intent.ACTION_RUN)
                 .putExtra("automatic_download", automaticWifiOnly != null)
@@ -434,6 +446,7 @@ public class DownloadManagerService extends Service {
                 .putExtra(EXTRA_URLS, urls)
                 .putExtra(EXTRA_KIND, kind)
                 .putExtra(EXTRA_THREADS, threads)
+                .putExtra(org.schabi.newpipe.player.musicless.MusiclessDownload.EXTRA, musicless)
                 .putExtra(EXTRA_POSTPROCESSING_NAME, psName)
                 .putExtra(EXTRA_POSTPROCESSING_ARGS, psArgs)
                 .putExtra(EXTRA_NEAR_LENGTH, nearLength)
@@ -468,17 +481,9 @@ public class DownloadManagerService extends Service {
             throw new RuntimeException(e);// this never should happen
         }
 
-        Postprocessing ps;
-        if (psName == null)
-            ps = null;
-        else
-            ps = Postprocessing.getAlgorithm(psName, psArgs, streamInfo);
-
-        final DownloadMission mission = Postprocessing.ALGORITHM_HLS_TO_MP4.equals(psName)
-                ? new HlsDownloadMission(urls, storage, kind, ps)
-                : new DownloadMission(urls, storage, kind, ps);
-        mission.artworkRequest = org.schabi.newpipe.download.artwork.DownloadArtworkRequest.create(
-                this, kind, storage.getName(), streamInfo);
+        final DownloadMission mission = org.schabi.newpipe.player.musicless.MusiclessDownloadServiceHooks.createMission(this, intent, urls, storage, kind, psName, psArgs, streamInfo);
+        if (mission == null) return;
+        final Postprocessing ps = mission.psAlgorithm;
         if (intent.getBooleanExtra("automatic_download", false)
                 && mManager.hasMissionForSource(streamInfo.getUrl(), kind)) {
             storage.delete();
@@ -486,7 +491,8 @@ public class DownloadManagerService extends Service {
         }
         mission.requiresUnmeteredNetwork = intent.getBooleanExtra("automatic_wifi_only", false);
         mission.threadCount = threads;
-        mission.source = streamInfo.getUrl();
+        mission.source = org.schabi.newpipe.player.musicless.MusiclessDownload.sourceIdentity(
+                streamInfo.getUrl(), kind, ps);
         mission.title = Objects.toString(streamInfo.getName(), "");
         mission.uploader = Objects.toString(streamInfo.getUploaderName(), "");
         mission.description = streamInfo.getDescription() == null
@@ -520,7 +526,8 @@ public class DownloadManagerService extends Service {
                 intent.getSerializableExtra(EXTRA_REQUEST_HEADERS));
 
         if (ps != null)
-            ps.setTemporalDir(DownloadManager.pickAvailableTemporalDir(this));
+            ps.setTemporalDir(org.schabi.newpipe.player.musicless.MusiclessDownload.isMusicless(ps)
+                    ? getCacheDir() : DownloadManager.pickAvailableTemporalDir(this));
 
         handleConnectivityState(true);// first check the actual network status
 
@@ -656,9 +663,19 @@ public class DownloadManagerService extends Service {
                                  StreamInfo streamInfo, String psName, String[] psArgs,
                                  long nearLength, ArrayList<MissionRecoveryInfo> recoveryInfo,
                                  ArrayList<HashMap<String, String>> requestHeaders) {
+            return startMission(urls, storage, kind, threads, streamInfo, psName, psArgs, nearLength,
+                    recoveryInfo, requestHeaders, org.schabi.newpipe.player.musicless.MusiclessPrefs
+                            .isOn(DownloadManagerService.this));
+        }
+
+        public boolean startMission(String[] urls, StoredFileHelper storage, char kind, int threads,
+                                 StreamInfo streamInfo, String psName, String[] psArgs,
+                                 long nearLength, ArrayList<MissionRecoveryInfo> recoveryInfo,
+                                 ArrayList<HashMap<String, String>> requestHeaders,
+                                 boolean musicless) {
             final Intent intent = missionIntent(DownloadManagerService.this, urls, storage,
                     kind, threads, streamInfo, psName, psArgs, nearLength, recoveryInfo,
-                    null, null, requestHeaders);
+                    null, null, requestHeaders, musicless);
             final Handler handler = mHandler;
             return DownloadServiceSubmission.post(DownloadManagerService.this, handler,
                     () -> mHandler == handler,

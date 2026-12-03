@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import org.schabi.newpipe.App
 import org.schabi.newpipe.download.DownloadSegments
+import org.schabi.newpipe.player.musicless.MusiclessDownload
 import org.schabi.newpipe.streams.io.SharpStream
 import org.schabi.newpipe.streams.io.StoredFileHelper
 import us.shandian.giga.get.DownloadMission
@@ -66,7 +67,7 @@ internal class SegmentPostprocessing : Postprocessing(false, false, ALGORITHM_SE
                 ).setRemoveVideo(target.kind == 'a').build()
             }
             val sequence = if (target.kind == 'a') EditedMediaItemSequence.withAudioFrom(edits) else EditedMediaItemSequence.withAudioAndVideoFrom(edits)
-            export(Composition.Builder(sequence).build(), output)
+            export(Composition.Builder(sequence).build(), input, output)
             throwIfCancellationRequested()
             // A failed final write requires a fresh download, as with in-place muxing.
             worksOnSameFile = true
@@ -91,7 +92,14 @@ internal class SegmentPostprocessing : Postprocessing(false, false, ALGORITHM_SE
         }
     }
 
-    private fun export(composition: Composition, output: File) {
+    private fun export(composition: Composition, input: File, output: File) {
+        val builder = if (MusiclessDownload.isMusicless(mission.psAlgorithm)) {
+            val edits = composition.sequences[0].editedMediaItems
+            val transcodeVideo = mission.kind != 'a' && (edits.size > 1 || edits[0].mediaItem.clippingConfiguration.startPositionMs > 0)
+            MusiclessDownload.exportBuilder(App.instance, input, MusiclessDownload.streamAudioBitrate(streamInfo, mission.urls, mission.recoveryInfo), transcodeVideo)
+        } else {
+            Transformer.Builder(App.instance).setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
+        }
         val thread = HandlerThread("segment-export").apply { start() }
         val handler = Handler(thread.looper)
         val done = CountDownLatch(1)
@@ -99,8 +107,7 @@ internal class SegmentPostprocessing : Postprocessing(false, false, ALGORITHM_SE
         var transformer: Transformer? = null
         handler.post {
             try {
-                transformer = Transformer.Builder(App.instance).setLooper(thread.looper)
-                    .setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
+                transformer = builder.setLooper(thread.looper)
                     .addListener(object : Transformer.Listener {
                         override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                             done.countDown()

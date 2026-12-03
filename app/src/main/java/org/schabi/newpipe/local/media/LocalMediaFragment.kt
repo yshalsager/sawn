@@ -36,7 +36,6 @@ import io.reactivex.rxjava3.core.Single
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.schedulers.Schedulers
 import java.util.Locale
-import java.util.Optional
 import org.schabi.newpipe.R
 import org.schabi.newpipe.database.stream.model.StreamEntity
 import org.schabi.newpipe.download.DownloadActivity
@@ -840,17 +839,17 @@ class LocalMediaFragment : Fragment() {
     private fun showActions(item: LocalMediaItem) {
         val context = requireContext().applicationContext
         disposables.add(
-            Single.fromCallable { Optional.ofNullable(DownloadPlayback.find(context, item.contentUri)) }
+            org.schabi.newpipe.player.musicless.MusiclessPhoneService.lookup(context, item)
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(
-                    { download -> if (view != null && isAdded) showActions(item, download.orElse(null)) },
-                    { if (view != null && isAdded) showActions(item, null) }
+                    { (download, voicesOnly) -> if (view != null && isAdded) showActions(item, download.orElse(null), voicesOnly) },
+                    { if (view != null && isAdded) showActions(item, null, true) }
                 )
         )
     }
 
-    private fun showActions(item: LocalMediaItem, download: FinishedMission?) {
+    private fun showActions(item: LocalMediaItem, download: FinishedMission?, voicesOnly: Boolean) {
         val context = requireContext()
         val queueItem = item.toPlayQueueItem()
         val learning = LearningContentManager.getInstance(context)
@@ -864,6 +863,7 @@ class LocalMediaFragment : Fragment() {
             R.string.copy_video_title,
             R.string.local_media_ignore_item
         )
+        if (!voicesOnly && org.schabi.newpipe.player.musicless.MusiclessPrefs.isSupported()) actions += R.string.musicless_save
         if (item.isVideo) {
             actions.add(2, R.string.open_in_popup_mode)
         }
@@ -883,6 +883,8 @@ class LocalMediaFragment : Fragment() {
             .setItems(actions.map(::getString).toTypedArray()) { _, which ->
                 val queue = LocalMediaPlayQueue(listOf(queueItem), 0)
                 when (actions[which]) {
+                    R.string.musicless_save -> org.schabi.newpipe.player.musicless.MusiclessPhoneService.show(context, item)
+
                     R.string.play -> play(item)
 
                     R.string.open_in_popup_mode -> NavigationHelper.playOnPopupPlayer(context, queue, true)

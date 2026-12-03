@@ -53,7 +53,7 @@ open class HlsDownloadMission(urls: Array<String>, storage: StoredFileHelper, ki
             super.start()
             return
         }
-        if (hasInvalidStorage()) {
+        if (hasInvalidStorage() || !org.schabi.newpipe.player.musicless.MusiclessDownloadDestination.canWrite(this)) {
             notifyError(ERROR_FILE_CREATION, null)
             return
         }

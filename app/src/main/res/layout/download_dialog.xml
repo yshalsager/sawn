@@ -86,12 +86,18 @@
                 android:text="@string/caption_setting_title" />
         </RadioGroup>
 
+        <include
+            layout="@layout/musicless_download_options"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_below="@id/video_audio_group" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/companion_caption"
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_below="@id/video_audio_group"
+            android:layout_below="@id/musicless_skip_silence"
             android:layout_marginHorizontal="20dp"
             android:text="@string/companion_caption_title"
             android:visibility="gone" />

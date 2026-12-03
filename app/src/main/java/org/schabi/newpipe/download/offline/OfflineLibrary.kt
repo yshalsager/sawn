@@ -54,6 +54,13 @@ object OfflineLibrary {
         ).apply()
     }
 
+    internal fun movePending(context: Context, from: String, to: String) = synchronized(lock) {
+        val prefs = prefs(context)
+        val raw = prefs.getString("pending:$from", null) ?: return@synchronized
+        val record = JSONObject(raw).put("uri", to)
+        prefs.edit().remove("pending:$from").putString("pending:$to", record.toString()).apply()
+    }
+
     @JvmStatic fun completed(context: Context, mission: FinishedMission) = synchronized(lock) {
         val uri = mission.storage?.uri?.toString() ?: return@synchronized
         val prefs = prefs(context)
