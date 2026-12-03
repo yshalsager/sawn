@@ -91,7 +91,7 @@ class SponsorBlockContributionsTest {
         requireNotNull(request.body).writeTo(buffer)
         val json = JsonParser.`object`().from(buffer.readUtf8())
         assertEquals(USER, json.getString("userID"))
-        assertEquals("WizeStream", json.getString("userAgent"))
+        assertEquals("Sawn", json.getString("userAgent"))
         assertEquals(100.0, json.getDouble("videoDuration"), 0.0)
         val segment = json.getArray("segments").getObject(0)
         assertEquals("skip", segment.getString("actionType"))

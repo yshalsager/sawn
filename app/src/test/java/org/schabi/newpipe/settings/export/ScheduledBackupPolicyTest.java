@@ -24,9 +24,10 @@ public class ScheduledBackupPolicyTest {
 
     @Test
     public void retentionRecognizesOnlyAutomaticBackupFiles() {
-        assertTrue(ScheduledBackupWorker.isManagedBackup("WizeStreamAuto-20260912_120030123.zip"));
-        assertFalse(ScheduledBackupWorker.isManagedBackup("WizeStreamData-20260912_120030.zip"));
-        assertFalse(ScheduledBackupWorker.isManagedBackup("WizeStreamAuto-important.zip"));
+        assertTrue(ScheduledBackupWorker.isManagedBackup("SawnAuto-20260912_120030123.zip"));
+        assertFalse(ScheduledBackupWorker.isManagedBackup("WizeStreamAuto-20260912_120030123.zip"));
+        assertFalse(ScheduledBackupWorker.isManagedBackup("SawnData-20260912_120030.zip"));
+        assertFalse(ScheduledBackupWorker.isManagedBackup("SawnAuto-important.zip"));
         assertFalse(ScheduledBackupWorker.isManagedBackup(null));
     }
 
@@ -38,11 +39,11 @@ public class ScheduledBackupPolicyTest {
             files[index] = mock(DocumentFile.class);
             when(files[index].isFile()).thenReturn(true);
             when(files[index].getName())
-                    .thenReturn("WizeStreamAuto-20260912_12000000" + index + ".zip");
+                    .thenReturn("SawnAuto-20260912_12000000" + index + ".zip");
         }
         files[9] = mock(DocumentFile.class);
         when(files[9].isFile()).thenReturn(true);
-        when(files[9].getName()).thenReturn("WizeStreamData-manual-backup.zip");
+        when(files[9].getName()).thenReturn("SawnData-manual-backup.zip");
         when(directory.listFiles()).thenReturn(files);
 
         ScheduledBackupWorker.pruneBackups(directory);

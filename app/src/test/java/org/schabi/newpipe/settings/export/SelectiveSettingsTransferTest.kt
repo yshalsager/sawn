@@ -34,11 +34,11 @@ class SelectiveSettingsTransferTest {
         try {
             Locale.setDefault(Locale.forLanguageTag("ar-LB"))
             assertEquals(
-                "WizeStream-SelectedSettings-19700101_020000000.json",
+                "Sawn-SelectedSettings-19700101_020000000.json",
                 SelectiveSettingsTransfer.suggestedFileName(Date(0), TimeZone.getTimeZone("GMT+02:00"))
             )
             assertEquals(
-                "WizeStream-SelectedSettings-19700101_000000001.json",
+                "Sawn-SelectedSettings-19700101_000000001.json",
                 SelectiveSettingsTransfer.suggestedFileName(Date(1), TimeZone.getTimeZone("UTC"))
             )
         } finally {

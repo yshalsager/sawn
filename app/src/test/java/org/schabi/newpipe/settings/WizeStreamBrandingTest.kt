@@ -56,29 +56,36 @@ class WizeStreamBrandingTest {
     }
 
     @Test
-    fun `about links use WizeStream destinations`() {
-        val document = newDocumentBuilder()
-            .parse(resourcesDirectory.resolve("values/donottranslate.xml").toFile())
-        val values = document.getElementsByTagName("string")
-        val strings = buildMap {
-            for (index in 0 until values.length) {
-                val string = values.item(index) as Element
-                put(string.getAttribute("name"), string.textContent)
-            }
-        }
+    fun `about links use Sawn destinations`() {
+        val shared = readStrings(resourcesDirectory.resolve("values/donottranslate.xml"))
+        val fork = readStrings(
+            resourcesDirectory.resolve("../../musicless/res/values/sawn_attribution.xml")
+        )
 
         assertEquals(
-            "https://wizestream.org",
-            strings["website_url"]
+            "https://github.com/yshalsager/sawn",
+            shared["github_url"]
         )
         assertEquals(
-            "https://github.com/wizdom13/WizeStream/blob/pipe/PRIVACY.md",
-            strings["privacy_policy_url"]
+            "https://github.com/yshalsager",
+            fork["sawn_developer_url"]
         )
         assertEquals(
-            "https://wizestream.org/faq.html",
-            strings["faq_url"]
+            "https://github.com/yshalsager/sawn/blob/pipe/PRIVACY.md",
+            shared["privacy_policy_url"]
         )
+        assertEquals(
+            "https://github.com/yshalsager/sawn/blob/pipe/docs/faq.md",
+            fork["faq_url"]
+        )
+    }
+
+    private fun readStrings(path: Path): Map<String, String> {
+        val values = newDocumentBuilder().parse(path.toFile()).getElementsByTagName("string")
+        return (0 until values.length).associate { index ->
+            val string = values.item(index) as Element
+            string.getAttribute("name") to string.textContent
+        }
     }
 
     private fun newDocumentBuilder() = DocumentBuilderFactory.newInstance().apply {

@@ -34,7 +34,7 @@ public class BrandingResourcesTest {
                 firstAttribute(adaptiveIcon, "foreground", "drawable"));
         assertEquals("@drawable/ic_launcher_material_monochrome",
                 firstAttribute(adaptiveIcon, "monochrome", "drawable"));
-        assertEquals("#C32025", findColorValue("wizestream_brand_red"));
+        assertEquals("#0E6B52", findColorValue("wizestream_brand_red"));
         assertEquals("@color/wizestream_brand_red", findColorValue("ic_launcher_background"));
     }
 

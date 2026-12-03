@@ -23,7 +23,7 @@ internal object SelectiveSettingsTransfer {
 
     fun suggestedFileName(now: Date = Date(), timeZone: TimeZone = TimeZone.getDefault()): String {
         val date = SimpleDateFormat("yyyyMMdd_HHmmssSSS", Locale.ROOT).apply { this.timeZone = timeZone }.format(now)
-        return "WizeStream-SelectedSettings-$date.json"
+        return "Sawn-SelectedSettings-$date.json"
     }
 
     fun allowedIds(context: Context): List<PortableSettingId> {

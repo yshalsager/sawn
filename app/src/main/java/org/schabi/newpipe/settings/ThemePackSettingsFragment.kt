@@ -90,7 +90,7 @@ class ThemePackSettingsFragment : BasePreferenceFragment() {
         findPreference<Preference>("theme_pack_export")!!.setOnPreferenceClickListener {
             try {
                 exportText = ThemePacks.export(requireContext()).encode()
-                exportFile.launch("WizeStream-theme.json")
+                exportFile.launch("Sawn-theme.json")
             } catch (_: Exception) {
                 exportText = null
                 failure()
@@ -222,7 +222,7 @@ class ThemePackSettingsFragment : BasePreferenceFragment() {
                     for ((_, assetId) in pack.icons) {
                         row.addView(
                             android.widget.ImageView(palette).apply {
-                                setImageBitmap(pack.assets.getValue(assetId).bitmap)
+                                setImageDrawable(org.schabi.newpipe.player.modesty.ModestyPictureAsset.drawable(context, pack.assets.getValue(assetId).bitmap))
                                 imageTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.resolveColorFromAttr(palette, com.google.android.material.R.attr.colorOnSurface))
                                 importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
                             },

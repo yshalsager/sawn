@@ -1,3 +1,8 @@
+> **[صَوْن / Sawn](https://github.com/yshalsager/sawn)** is a WizeStream fork with on-device music removal.
+> Download from [Sawn releases](https://github.com/yshalsager/sawn/releases). Versions use `<upstream>-sawn.<build>` (e.g. `1.59.0-sawn.1`).
+> APKs: `sawn_v<ver>.apk` (ARM universal), `sawn_v<ver>_arm64-v8a.apk`, `sawn_v<ver>_armeabi-v7a.apk`, or `sawn_v<ver>_x86_64.apk`.
+> See the [Sawn documentation](docs/musicless/README.md). The upstream README follows.
+
 <p align="center"><a href="https://github.com/wizdom13/WizeStream"><img src="assets/wizestream_logo_round.svg" width="150" alt="WizeStream icon"></a></p>
 
 <h1 align="center">WizeStream</h1>

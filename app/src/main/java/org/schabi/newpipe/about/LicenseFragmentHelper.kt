@@ -15,7 +15,11 @@ import org.schabi.newpipe.util.ThemeHelper
  */
 fun getFormattedLicense(context: Context, license: License): String {
     try {
-        return context.assets.open(license.filename).bufferedReader().use { it.readText() }
+        val text = context.assets.open(license.filename).bufferedReader().use { it.readText() }
+        if (license.filename.startsWith("musicless/") || license.filename.startsWith("modesty/")) {
+            return org.schabi.newpipe.player.musicless.MusiclessAbout.formatLicense(context, text)
+        }
+        return text
             // split the HTML file and insert the stylesheet into the HEAD of the file
             .replace("</head>", "<style>${getLicenseStylesheet(context)}</style></head>")
     } catch (e: IOException) {

@@ -45,7 +45,7 @@ public final class ScheduledBackupWorker extends Worker {
     }
 
     public static boolean isManagedBackup(final String name) {
-        return name != null && name.matches("WizeStreamAuto-\\d{8}_\\d{9}\\.zip");
+        return name != null && name.matches("SawnAuto-\\d{8}_\\d{9}\\.zip");
     }
 
     public static void schedule(final Context context) {
@@ -90,7 +90,7 @@ public final class ScheduledBackupWorker extends Worker {
             if (isStopped()) {
                 return Result.success();
             }
-            final String name = "WizeStreamAuto-"
+            final String name = "SawnAuto-"
                     + new SimpleDateFormat("yyyyMMdd_HHmmssSSS", Locale.US).format(new Date())
                     + ".zip";
             output = directory.createFile("application/zip", name);

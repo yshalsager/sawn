@@ -45,6 +45,7 @@ import org.schabi.newpipe.sync.DeviceSyncSummary
 import org.schabi.newpipe.sync.StructuredPreferenceCategory
 import org.schabi.newpipe.sync.SyncAppVersion
 import org.schabi.newpipe.sync.TrustedPeer
+import org.schabi.newpipe.util.musicless.HijriDates
 
 class DeviceSyncSettingsFragment : BasePreferenceFragment() {
     private val scanPairingCode = registerForActivityResult(ScanContract()) { result ->
@@ -534,7 +535,8 @@ class DeviceSyncSettingsFragment : BasePreferenceFragment() {
                 if (index > 0) {
                     append("\n\n--------------------------------\n\n")
                 }
-                appendBold(dateFormat.format(entry.timestampEpochMillis))
+                val timestamp = entry.timestampEpochMillis
+                appendBold(HijriDates.withHijri(requireContext(), timestamp, dateFormat.format(timestamp)))
                 append(" · ")
                 entry.setup?.let { setup ->
                     append(setup.displayText(requireContext()))

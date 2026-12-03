@@ -102,7 +102,7 @@ class RadioPlaylistTransferUiTest {
             val launched = requireNotNull(picker)
             assertEquals(Intent.ACTION_CREATE_DOCUMENT, launched.intent.action)
             assertEquals("audio/x-scpls", launched.intent.type)
-            assertEquals("WizeStream-radio.pls", launched.intent.getStringExtra(Intent.EXTRA_TITLE))
+            assertEquals("Sawn-radio.pls", launched.intent.getStringExtra(Intent.EXTRA_TITLE))
             host.recreate()
             val restored = host.get().supportFragmentManager.findFragmentById(R.id.fragment_holder) as TransferFragment
             val restoredModel = ViewModelProvider(restored)[RadioPlaylistTransferModel::class.java]

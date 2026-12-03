@@ -81,8 +81,8 @@ class LearningPlaylistNotesDialog : DialogFragment() {
             .setItems(labels) { _, index ->
                 exportNoteId = noteId
                 when (index) {
-                    0 -> textExport.launch("WizeStream-playlist-notes.txt")
-                    1 -> csvExport.launch("WizeStream-playlist-notes.csv")
+                    0 -> textExport.launch("Sawn-playlist-notes.txt")
+                    1 -> csvExport.launch("Sawn-playlist-notes.csv")
                     else -> confirmDelete(noteId)
                 }
             }.show()
