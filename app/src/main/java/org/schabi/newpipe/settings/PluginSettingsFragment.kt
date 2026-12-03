@@ -341,7 +341,7 @@ class PluginSettingsFragment : BasePreferenceFragment() {
                     } ?: if (local) getString(R.string.plugins_local_repository_summary) else url
                     isEnabled = !busy
                     setOnPreferenceClickListener {
-                        if (url == PluginManager.BUILTIN_REPOSITORY) {
+                        if (url in PluginManager.builtinRepositories) {
                             return@setOnPreferenceClickListener true
                         }
                         MaterialAlertDialogBuilder(context)
@@ -485,7 +485,7 @@ class PluginSettingsFragment : BasePreferenceFragment() {
         repositories.flatMap { (url, result) ->
             result.getOrNull()?.plugins.orEmpty().map { url to it }
         },
-        BuildConfig.VERSION_CODE,
+        BuildConfig.UPSTREAM_VERSION_CODE,
         Build.VERSION.SDK_INT
     )
 

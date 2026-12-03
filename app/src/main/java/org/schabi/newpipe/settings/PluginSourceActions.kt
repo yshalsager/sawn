@@ -305,7 +305,7 @@ internal class PluginSourceActions(
             }) { onChanged() }
         }
         // The built-in identity is the exact catalog URL, never the untrusted display name.
-        if (source == PluginManager.BUILTIN_REPOSITORY) {
+        if (source in PluginManager.builtinRepositories) {
             accept()
             return
         }

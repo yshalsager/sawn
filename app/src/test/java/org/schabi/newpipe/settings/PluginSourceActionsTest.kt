@@ -587,7 +587,7 @@ class PluginSourceActionsTest {
         val error = latestDialog()
         assertTrue(message(error).contains("Document permission expired"))
         assertTrue(fixture.localInstalls.isEmpty())
-        assertEquals(listOf(PluginManager.BUILTIN_REPOSITORY), PluginManager.getRepositories(context))
+        assertEquals(PluginManager.builtinRepositories, PluginManager.getRepositories(context))
         click(error, AlertDialog.BUTTON_POSITIVE)
         assertFalse(error.isShowing)
 
@@ -778,7 +778,7 @@ class PluginSourceActionsTest {
         preferences.edit().putBoolean(context.getString(R.string.plugins_enabled_key), false).commit()
         click(warning, AlertDialog.BUTTON_POSITIVE)
         drain()
-        assertEquals(listOf(PluginManager.BUILTIN_REPOSITORY), PluginManager.getRepositories(context))
+        assertEquals(PluginManager.builtinRepositories, PluginManager.getRepositories(context))
 
         preferences.edit().putBoolean(context.getString(R.string.plugins_enabled_key), true).commit()
         actions.chooseLocalPackage()
@@ -809,7 +809,7 @@ class PluginSourceActionsTest {
         assertFalse(warning.isShowing)
         click(warning, AlertDialog.BUTTON_POSITIVE)
         drain()
-        assertEquals(listOf(PluginManager.BUILTIN_REPOSITORY), PluginManager.getRepositories(context))
+        assertEquals(PluginManager.builtinRepositories, PluginManager.getRepositories(context))
         assertEquals(0, fixture.changed)
     }
 

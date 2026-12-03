@@ -39,6 +39,7 @@ import org.schabi.newpipe.extractor.plugin.PluginPreferences
 import org.schabi.newpipe.extractor.plugin.PluginRepository
 import org.schabi.newpipe.extractor.plugin.WizeStreamPluginApi
 import org.schabi.newpipe.extractor.plugin.WizeStreamPluginContext
+import org.schabi.newpipe.plugin.musicless.MusiclessPluginCatalog
 import org.schabi.newpipe.profiles.KidsMode
 import org.schabi.newpipe.profiles.ProfileManager
 
@@ -60,6 +61,8 @@ object PluginManager {
         "https://raw.githubusercontent.com/wizdom13/WizeStream-Plugins/main/index.json"
     const val AWESOME_REPOSITORY =
         "https://raw.githubusercontent.com/InfinityLoop1308/awesome-pipepipe-plugins/main/index.json"
+
+    val builtinRepositories = listOf(BUILTIN_REPOSITORY, MusiclessPluginCatalog.REPOSITORY)
 
     data class InstalledPlugin(
         val pluginId: String,
@@ -186,7 +189,7 @@ object PluginManager {
     }
 
     fun trustedPublisher(context: Context, pluginId: String): String? = try {
-        trustedPublishers(context).getString(pluginId, null)
+        trustedPublishers(context).getString(pluginId, MusiclessPluginCatalog.publisherPin(pluginId))
     } catch (e: Exception) {
         // An unreadable pin must never be treated as a new, untrusted first installation.
         Log.e(TAG, "Cannot read trusted plugin publishers", e)
@@ -314,7 +317,7 @@ object PluginManager {
     }
 
     @JvmStatic
-    fun getRepositories(context: Context): List<String> = (listOf(BUILTIN_REPOSITORY) + userRepositories(context)).distinct()
+    fun getRepositories(context: Context): List<String> = (builtinRepositories + userRepositories(context)).distinct()
 
     private fun userRepositories(context: Context): List<String> = runCatching {
         val array = JsonParser.array().from(state(context).getString(KEY_REPOSITORIES, "[]"))
@@ -325,7 +328,7 @@ object PluginManager {
     fun addRepository(context: Context, url: String) = synchronized(mutationLock) {
         requireManagementAccess(context)
         val canonical = PluginLocalSources.requireRemoteUrl(url.trim())
-        val updated = (userRepositories(context) + canonical).distinct().filter { it != BUILTIN_REPOSITORY }
+        val updated = (userRepositories(context) + canonical).distinct().filterNot { it in builtinRepositories }
         if (!isEnabled(context)) throw PluginException("Plugins are disabled")
         val preferences = state(context)
         val editor = preferences.edit().putString(KEY_REPOSITORIES, JsonWriter.string(JsonArray(updated)))
@@ -337,6 +340,7 @@ object PluginManager {
     fun removeRepository(context: Context, url: String) = synchronized(mutationLock) {
         requireManagementAccess(context)
         val source = PluginLocalSources.requireSource(url)
+        if (source in builtinRepositories) return@synchronized
         val updated = userRepositories(context).filter {
             if (isLocalRepository(it) || isLocalRepository(source)) {
                 it != source
@@ -409,7 +413,7 @@ object PluginManager {
                     requestedApi,
                     e,
                     BuildConfig.VERSION_NAME,
-                    BuildConfig.UPSTREAM_VERSION_CODE,
+                    BuildConfig.VERSION_CODE,
                     Build.VERSION.SDK_INT
                 )
                 Log.e(TAG, failure.report ?: failure.summary)
@@ -422,6 +426,7 @@ object PluginManager {
     private fun load(context: Context, plugin: InstalledPlugin, onManifest: (PluginManifest) -> Unit) {
         val file = File(pluginDir(context), plugin.fileName)
         if (!file.isFile) throw PluginException("Package file missing")
+        MusiclessPluginCatalog.checkPublisher(plugin.repositoryUrl, plugin.pluginId, plugin.publicKey)
         PluginInstallPolicy.checkPublisher(trustedPublisher(context, plugin.pluginId), plugin.publicKey)
         PluginPackage.verify(file, plugin.sha256, plugin.signature, plugin.publicKey)
         val manifest = PluginPackage.readManifest(file)
@@ -557,6 +562,7 @@ object PluginManager {
             throw PluginException(context.getString(R.string.plugin_already_builtin, it))
         }
         PluginInstallPolicy.requireCompatible(entry, BuildConfig.UPSTREAM_VERSION_CODE, Build.VERSION.SDK_INT)
+        MusiclessPluginCatalog.checkPublisher(source, entry.pluginId, entry.publicKey)
         PluginInstallPolicy.checkPublisher(trustedPublisher(context, entry.pluginId), entry.publicKey)
         val bytes = download(entry.packageUrl, MAX_PACKAGE_SIZE)
         val consentGuard: (() -> Unit)? = sourceRevision?.let { expected ->
@@ -657,6 +663,7 @@ object PluginManager {
         PluginInstallPolicy.requireHttps(entry.packageUrl)
         PluginInstallPolicy.requireCompatible(entry, BuildConfig.UPSTREAM_VERSION_CODE, Build.VERSION.SDK_INT)
         val existing = checkedInstalled(context).firstOrNull { it.pluginId == entry.pluginId }
+        MusiclessPluginCatalog.checkPublisher(source, entry.pluginId, entry.publicKey)
         PluginInstallPolicy.checkPublisher(trustedPublisher(context, entry.pluginId) ?: existing?.publicKey, entry.publicKey)
         if (existing != null && entry.versionCode <= existing.versionCode) {
             throw PluginException("Only a newer plugin version can replace the installed version")

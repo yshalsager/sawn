@@ -61,6 +61,7 @@ import org.schabi.newpipe.local.subscription.item.GroupsHeader
 import org.schabi.newpipe.local.subscription.item.ImportSubscriptionsHintPlaceholderItem
 import org.schabi.newpipe.local.subscription.item.SearchNoResultsPlaceholderItem
 import org.schabi.newpipe.local.subscription.item.SubscriptionChannelsHeader
+import org.schabi.newpipe.plugin.musicless.IslamicContentCard
 import org.schabi.newpipe.profiles.ProfileManager
 import org.schabi.newpipe.util.GridLayoutManagerHelper
 import org.schabi.newpipe.util.NavigationHelper
@@ -90,6 +91,7 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
     private lateinit var feedGroupsSection: Section
     private var feedGroupsCollapsed = false
     private val subscriptionsSection = Section()
+    private val islamicContent by lazy { IslamicContentCard(this) }
     private lateinit var subscriptionsHeader: SubscriptionChannelsHeader
     private lateinit var subscriptionsContainer: SubscriptionChannelsSection
     private var contextualSearchQuery = ""
@@ -669,6 +671,8 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
         if (selectedServiceId !in setOf(SubscriptionServiceFilter.ALL_SERVICES, SubscriptionServiceFilter.FOLLOW_SELECTED)) {
             subscriptionsContainer.revealChannels()
         }
+        islamicContent.attach()
+        groupAdapter.add(islamicContent.section)
         groupAdapter.add(subscriptionsContainer)
         updateServiceFilterHeader()
     }
@@ -691,10 +695,11 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
     }
 
     private fun updateChannelPlaceholder() {
+        val filtered = ContextualSearchHelper.isActive(contextualSearchQuery) ||
+            selectedServiceId !in setOf(SubscriptionServiceFilter.ALL_SERVICES, SubscriptionServiceFilter.FOLLOW_SELECTED)
+        islamicContent.setBrowsing(!filtered)
         subscriptionsSection.setPlaceholder(
-            if (ContextualSearchHelper.isActive(contextualSearchQuery) ||
-                selectedServiceId !in setOf(SubscriptionServiceFilter.ALL_SERVICES, SubscriptionServiceFilter.FOLLOW_SELECTED)
-            ) {
+            if (filtered) {
                 SearchNoResultsPlaceholderItem()
             } else {
                 ImportSubscriptionsHintPlaceholderItem()
@@ -850,6 +855,7 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
 
     override fun handleResult(result: SubscriptionState) {
         super.handleResult(result)
+        islamicContent.setEmpty((result as? SubscriptionState.LoadedState)?.serviceIds?.isEmpty() == true)
 
         when (result) {
             is SubscriptionState.LoadedState -> {

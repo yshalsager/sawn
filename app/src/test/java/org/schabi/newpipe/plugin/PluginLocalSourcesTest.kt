@@ -26,6 +26,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -41,6 +42,7 @@ import org.schabi.newpipe.extractor.plugin.PluginPackage
 import org.schabi.newpipe.extractor.plugin.PluginRepository
 import org.schabi.newpipe.profiles.KidsMode
 import org.schabi.newpipe.profiles.ProfileManager
+import org.schabi.newpipe.settings.PluginSettingsFragment
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
@@ -73,13 +75,13 @@ class PluginLocalSourcesTest {
         val document = File(context.cacheDir, "selected-index.json").apply { writeText(fixture.index) }
         val catalog = document.inputStream().use { PluginManager.prepareLocalCatalog(it, "Selected index") }
         assertTrue(document.delete())
-        assertEquals(listOf(PluginManager.BUILTIN_REPOSITORY), PluginManager.getRepositories(context))
+        assertEquals(PluginManager.builtinRepositories, PluginManager.getRepositories(context))
         assertEquals("Fixture catalog", catalog.name)
         assertTrue(PluginManager.isLocalRepository(catalog.source))
         PluginManager.addRepository(context, REMOTE)
         assertEquals(catalog.source, PluginManager.addLocalRepository(context, catalog))
         PluginManager.addLocalRepository(context, catalog)
-        assertEquals(listOf(PluginManager.BUILTIN_REPOSITORY, REMOTE, catalog.source), PluginManager.getRepositories(context))
+        assertEquals(PluginManager.builtinRepositories + listOf(REMOTE, catalog.source), PluginManager.getRepositories(context))
 
         val reloaded = PluginManager.fetchRepository(ContextWrapper(context), catalog.source)
         assertEquals(catalog.name, reloaded.name)
@@ -87,7 +89,7 @@ class PluginLocalSourcesTest {
         assertEquals(fixture.entry.sha256, reloaded.plugins.single().sha256)
         assertTrue(PluginManager.requiresLocalPackage(catalog.source, reloaded.plugins.single()))
         PluginManager.removeRepository(context, catalog.source)
-        assertEquals(listOf(PluginManager.BUILTIN_REPOSITORY, REMOTE), PluginManager.getRepositories(context))
+        assertEquals(PluginManager.builtinRepositories + REMOTE, PluginManager.getRepositories(context))
         assertTrue(File(context.filesDir, "plugin-repositories").listFiles().orEmpty().isEmpty())
     }
 
@@ -129,7 +131,7 @@ class PluginLocalSourcesTest {
         }
         assertTrue(File(context.cacheDir, "plugin-imports").listFiles().orEmpty().isEmpty())
         // Installing one selected file does not also subscribe to its companion catalog.
-        assertEquals(listOf(PluginManager.BUILTIN_REPOSITORY), PluginManager.getRepositories(context))
+        assertEquals(PluginManager.builtinRepositories, PluginManager.getRepositories(context))
     }
 
     @Test
@@ -142,7 +144,7 @@ class PluginLocalSourcesTest {
         assertEquals(2, installed.versionCode)
         assertEquals(REMOTE, installed.repositoryUrl)
         assertEquals(first.entry.publicKey, installed.publicKey)
-        assertEquals(listOf(PluginManager.BUILTIN_REPOSITORY), PluginManager.getRepositories(context))
+        assertEquals(PluginManager.builtinRepositories, PluginManager.getRepositories(context))
     }
 
     @Test
@@ -179,6 +181,34 @@ class PluginLocalSourcesTest {
     }
 
     @Test
+    fun pluginRequirementsUseTheUpstreamCodeRatherThanTheForkInstallCode() {
+        val current = fixture(manifestValues = mapOf("minHostVersionCode" to BuildConfig.UPSTREAM_VERSION_CODE))
+        assertNull(PluginManager.compatibilityError(current.entry))
+        install(current)
+        val before = state.all
+        val nextUpstreamCode = BuildConfig.UPSTREAM_VERSION_CODE + 1_000
+        assertTrue(BuildConfig.VERSION_CODE > nextUpstreamCode)
+        val future = fixture(version = 2, manifestValues = mapOf("minHostVersionCode" to nextUpstreamCode))
+        assertNotNull(PluginManager.compatibilityError(future.entry))
+        assertThrows(PluginException::class.java) { install(future) }
+        assertEquals(before, state.all)
+
+        val catalog = JsonObject().apply {
+            put("formatVersion", 1)
+            put("name", "Fixture catalog")
+            put("plugins", JsonArray(listOf(future.metadata, current.metadata)))
+        }
+        val repository = PluginRepository.parse(REMOTE, JsonWriter.string(catalog))
+        val screen = PluginSettingsFragment()
+        PluginSettingsFragment::class.java.getDeclaredField("repositories").apply { isAccessible = true }
+            .set(screen, mapOf(REMOTE to Result.success(repository)))
+        @Suppress("UNCHECKED_CAST")
+        val selected = PluginSettingsFragment::class.java.getDeclaredMethod("availableEntries").apply { isAccessible = true }
+            .invoke(screen) as List<Pair<String, PluginRepository.Entry>>
+        assertEquals(current.entry.versionCode, selected.single().second.versionCode)
+    }
+
+    @Test
     fun invalidSignaturesMetadataBuiltInsAndRequirementsCannotCreateAnInstallationOrPublisherPin() {
         val invalid = listOf(
             fixture().also { it.metadata["signature"] = "invalid signature" },
@@ -186,7 +216,7 @@ class PluginLocalSourcesTest {
             fixture().also { it.metadata["package"] = "http://publisher.example/plugin.ppp" },
             fixture(name = "YouTube"),
             fixture(manifestValues = mapOf("legacyServiceId" to 10)),
-            fixture(manifestValues = mapOf("minHostVersionCode" to BuildConfig.VERSION_CODE + 1)),
+            fixture(manifestValues = mapOf("minHostVersionCode" to BuildConfig.UPSTREAM_VERSION_CODE + 1)),
             fixture(manifestValues = mapOf("minAndroidSdk" to 35)),
             fixture(manifestValues = mapOf("requiredCapabilities" to JsonArray(listOf("unknown-capability"))))
         )
@@ -233,7 +263,7 @@ class PluginLocalSourcesTest {
         assertThrows(PluginException::class.java) { PluginManager.prepareLocalPackage(context, byteArrayOf(1, 2, 3).inputStream()) }
         assertThrows(PluginException::class.java) { PluginManager.prepareLocalPackage(context, fixture(includeDex = false).bytes.inputStream()) }
         assertTrue(File(context.cacheDir, "plugin-imports").listFiles().orEmpty().isEmpty())
-        assertEquals(listOf(PluginManager.BUILTIN_REPOSITORY), PluginManager.getRepositories(context))
+        assertEquals(PluginManager.builtinRepositories, PluginManager.getRepositories(context))
     }
 
     @Test
@@ -259,7 +289,7 @@ class PluginLocalSourcesTest {
             }
         }
         assertThrows(IllegalStateException::class.java) { PluginManager.addLocalRepository(failing, catalog) }
-        assertEquals(listOf(PluginManager.BUILTIN_REPOSITORY), PluginManager.getRepositories(context))
+        assertEquals(PluginManager.builtinRepositories, PluginManager.getRepositories(context))
         assertTrue(File(context.filesDir, "plugin-repositories").listFiles().orEmpty().isEmpty())
     }
 

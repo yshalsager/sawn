@@ -65,14 +65,14 @@ class PluginUpdateSourcesTest {
         val installed = install(fixture())
         assertTrue(PluginManager.getDirectUpdateSources(context).isEmpty())
         assertEquals(
-            listOf(PluginManager.BUILTIN_REPOSITORY),
+            PluginManager.builtinRepositories,
             PluginManager.getApprovedUpdateSources(context, installed).map { it.source.catalogUrl }
         )
         val catalog = fixture(id = "org.example.updates.local").index.byteInputStream().use { PluginManager.prepareLocalCatalog(it) }
         PluginManager.addLocalRepository(context, catalog)
         PluginManager.addRepository(context, OTHER)
         assertEquals(
-            listOf(PluginManager.BUILTIN_REPOSITORY, OTHER),
+            PluginManager.builtinRepositories + OTHER,
             PluginManager.getApprovedUpdateSources(context, installed).map { it.source.catalogUrl }
         )
         assertThrows(PluginException::class.java) {
@@ -176,7 +176,7 @@ class PluginUpdateSourcesTest {
         PluginManager.removeRepository(context, rolling)
         assertTrue(PluginManager.getDirectUpdateSources(context).isEmpty())
         assertFalse(PluginManager.isUpdateSourceApproved(context, installed, old))
-        assertEquals(listOf(PluginManager.BUILTIN_REPOSITORY), PluginManager.getApprovedUpdateSources(context, installed).map { it.source.catalogUrl })
+        assertEquals(PluginManager.builtinRepositories, PluginManager.getApprovedUpdateSources(context, installed).map { it.source.catalogUrl })
     }
 
     @Test
