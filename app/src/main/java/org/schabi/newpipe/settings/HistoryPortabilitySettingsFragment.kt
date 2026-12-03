@@ -58,12 +58,12 @@ class HistoryPortabilitySettingsFragment : BasePreferenceFragment() {
         addFilters()
         findPreference<Preference>("history_export_json")!!.setOnPreferenceClickListener {
             captureSelection()
-            jsonExport.launch("WizeStream-history.json")
+            jsonExport.launch("Sawn-history.json")
             true
         }
         findPreference<Preference>("history_export_csv")!!.setOnPreferenceClickListener {
             captureSelection()
-            csvExport.launch("WizeStream-history.csv")
+            csvExport.launch("Sawn-history.csv")
             true
         }
         findPreference<Preference>("history_import_json")!!.setOnPreferenceClickListener {

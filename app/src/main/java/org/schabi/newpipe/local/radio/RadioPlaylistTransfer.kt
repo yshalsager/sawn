@@ -146,7 +146,7 @@ internal class RadioPlaylistTransfer(private val fragment: Fragment, private val
             is RadioPlaylistTransferState.PickExport -> {
                 model.exportPickerLaunched()
                 try {
-                    exportFiles.getValue(state.request.format).launch("WizeStream-radio.${state.request.format.extension}")
+                    exportFiles.getValue(state.request.format).launch("Sawn-radio.${state.request.format.extension}")
                 } catch (_: ActivityNotFoundException) {
                     model.pickerFailed()
                 } catch (_: SecurityException) {

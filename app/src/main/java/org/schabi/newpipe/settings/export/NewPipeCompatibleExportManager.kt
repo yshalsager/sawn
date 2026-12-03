@@ -81,7 +81,7 @@ class NewPipeCompatibleExportManager internal constructor(
         profileId: String = ProfileManager.DEFAULT_PROFILE_ID
     ): ExportResult {
         check(Files.isRegularFile(sourceDatabase)) {
-            "The WizeStream database is not available"
+            "The Sawn database is not available"
         }
         destinationPath.deleteIfExists()
 

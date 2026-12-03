@@ -18,6 +18,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import org.schabi.newpipe.R
+import org.schabi.newpipe.util.musicless.HijriDates
 
 /** Owns unconfirmed feed visibility changes, including a restored date picker. */
 class FeedVisibilityDialog : DialogFragment() {
@@ -96,7 +97,9 @@ class FeedVisibilityDialog : DialogFragment() {
 
     private fun updateDateControls() {
         val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-        dateButton?.text = selectedDate?.let { getString(R.string.feed_date_filter_selected, it.format(formatter)) }
+        dateButton?.text = selectedDate?.let {
+            getString(R.string.feed_date_filter_selected, HijriDates.withHijri(requireContext(), it, it.format(formatter)))
+        }
             ?: getString(R.string.feed_date_filter)
         clearButton?.isVisible = selectedDate != null
     }

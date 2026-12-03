@@ -111,7 +111,7 @@ class SubscriptionsImportExportHelper(
         exportFormat = format
         val date = SimpleDateFormat("yyyyMMddHHmm", Locale.ENGLISH).format(Date())
         val podcasts = format == SubscriptionExportWorker.Format.OPML
-        val exportName = if (podcasts) "wizestream_podcasts_$date.opml" else "wizestream_subscriptions_$date.json"
+        val exportName = if (podcasts) "sawn_podcasts_$date.opml" else "sawn_subscriptions_$date.json"
 
         NoFileManagerSafeGuard.launchSafe(
             requestExportLauncher,

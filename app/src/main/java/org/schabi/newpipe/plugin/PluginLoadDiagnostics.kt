@@ -30,7 +30,7 @@ internal object PluginLoadDiagnostics {
         }
         val summary = causes.last().substringAfterLastTypePackage()
         val report = buildString {
-            appendLine("WizeStream plugin startup")
+            appendLine("Sawn plugin startup")
             appendLine("Plugin: ${label(plugin.pluginId)}")
             appendLine("Plugin version: ${label(plugin.versionName)} (${plugin.versionCode})")
             appendLine("Plugin host: ${label(plugin.host)}")

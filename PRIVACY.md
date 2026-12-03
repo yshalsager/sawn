@@ -1,14 +1,14 @@
-# WizeStream Privacy Policy
+# Sawn Privacy Policy
 
-Last updated: September 21, 2026
+Sawn is an independently maintained WizeStream fork. The policy below is adapted from WizeStream and describes the inherited features; references to the WizeStream website describe the upstream site, not Sawn’s GitHub releases. Sawn does not require an account and does not include advertising, analytics, or tracking SDKs.
 
-WizeStream is an independently maintained, open-source Android streaming application. It does not require a WizeStream account and does not include advertising, analytics, or tracking SDKs.
+Music removal runs on the device. When needed, Sawn downloads its audio models from the `yshalsager/newtube-musicless` GitHub releases. Sawn does not send audio to the model host for processing.
 
 ## Network requests
 
 WizeStream connects directly to the media services you choose to use. Those services and your network provider can receive ordinary connection information such as your IP address, request details, and cookies required for the selected service. Their own privacy policies apply to that activity.
 
-When update checks are enabled or manually requested, WizeStream contacts the GitHub Releases API for `wizdom13/WizeStream`. The app does not add a WizeStream account identifier or advertising identifier to those requests.
+When update checks are enabled or manually requested, Sawn contacts the GitHub Releases API for `yshalsager/sawn`. The app does not add an account or advertising identifier to those requests.
 
 AiSList content filtering is optional and disabled by default. When enabled or manually refreshed,
 WizeStream downloads the public high-confidence blocklist and medium-confidence warnlist directly
@@ -134,6 +134,6 @@ review and disclose those hosting practices before public launch.
 
 ## Changes and contact
 
-Policy changes are published in this repository. For privacy questions, use the WizeStream repository's issue form without including sensitive personal information.
+Policy changes are published in this repository. For privacy questions, use the [Sawn issue form](https://github.com/yshalsager/sawn/issues/new/choose) without including sensitive personal information.
 
-WizeStream is based on NewPipe but is not affiliated with, sponsored by, or endorsed by the official NewPipe project, TeamNewPipe, or NewPipe e.V. This policy applies to WizeStream; upstream projects maintain their own policies.
+This policy applies to Sawn. WizeStream and NewPipe maintain their own policies.

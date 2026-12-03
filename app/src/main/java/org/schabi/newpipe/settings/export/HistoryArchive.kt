@@ -50,7 +50,7 @@ internal object HistoryArchiveCodec {
         val bytes = input.readBytesLimited()
         val text = bytes.toString(Charsets.UTF_8)
         val root = json.parseToJsonElement(text)
-        require(root is JsonObject && root["format"]?.jsonPrimitive?.content == "wizestream-history" && root.containsKey("version")) { "Not a WizeStream history archive" }
+        require(root is JsonObject && root["format"]?.jsonPrimitive?.content == "wizestream-history" && root.containsKey("version")) { "Not a Sawn history archive" }
         return json.decodeFromString<HistoryArchive>(text).also(::validate)
     }
 

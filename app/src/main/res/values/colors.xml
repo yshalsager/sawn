@@ -4,8 +4,8 @@
     <color name="contrastColor">@color/black</color>
     <color name="defaultIconTint">@color/black</color>
 
-    <color name="wizestream_brand_red">#C32025</color>
-    <color name="wizestream_brand_container">#F9DEDC</color>
+    <color name="wizestream_brand_red">#0E6B52</color>
+    <color name="wizestream_brand_container">#CFEDE3</color>
     <color name="ic_launcher_background">@color/wizestream_brand_red</color>
 
     <color name="placeholder_background">#999999</color>

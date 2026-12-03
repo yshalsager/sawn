@@ -29,7 +29,7 @@ internal class RssSearchExtractor(service: StreamingService, handler: SearchQuer
     override fun onFetchPage(downloader: Downloader) {
         val request = Request.newBuilder().get(endpoint).followRedirects(false)
             .automaticLocalizationHeader(false)
-            .headers(mapOf("Accept" to listOf("application/json"), "User-Agent" to listOf("WizeStream (https://github.com/wizdom13/WizeStream)")))
+            .headers(mapOf("Accept" to listOf("application/json"), "User-Agent" to listOf("Sawn (https://github.com/yshalsager/sawn)")))
             .build()
         val response = try {
             downloader.getStreaming(request, REQUEST_TIMEOUT_MS)

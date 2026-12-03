@@ -1,3 +1,8 @@
+abstract class GenerateSawnResources extends Exec {
+    @OutputDirectory
+    abstract DirectoryProperty getResourceDirectory()
+}
+
 // AGP's splits DSL is build-wide; leave debug-only and connected-test invocations unchanged.
 def releaseAbi = providers.gradleProperty('releaseAbi').orElse('arm').get()
 def splitArmApks = releaseAbi == 'arm' && gradle.startParameter.taskNames.any { qualifiedName ->
@@ -17,6 +22,18 @@ android {
 
 androidComponents {
     onVariants(selector().all()) { variant ->
+        def generator = rootProject.file('scripts/generate-sawn-res.py')
+        def mainRes = file('src/main/res')
+        def forkRes = file('src/musicless/res')
+        def output = layout.buildDirectory.dir("generated/sawnRes/${variant.name}")
+        def branding = tasks.register("generate${variant.name.capitalize()}SawnResources", GenerateSawnResources) {
+            inputs.file(generator).withPathSensitivity(PathSensitivity.RELATIVE)
+            inputs.files(fileTree(mainRes) { include 'values*/*.xml' }).withPathSensitivity(PathSensitivity.RELATIVE)
+            inputs.dir(forkRes).withPathSensitivity(PathSensitivity.RELATIVE)
+            resourceDirectory.set(output)
+            commandLine 'python3', generator, mainRes, forkRes, output.get().asFile, variant.buildType
+        }
+        variant.sources.res.addGeneratedSourceDirectory(branding) { it.resourceDirectory }
         if (variant.buildType in ['release', 'nightly']) {
             variant.packaging.jniLibs.useLegacyPackaging.set(true)
             if (releaseAbi == 'arm') {

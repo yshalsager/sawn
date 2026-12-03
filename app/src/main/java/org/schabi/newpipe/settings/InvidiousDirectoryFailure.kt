@@ -77,7 +77,7 @@ object InvidiousDirectoryFailure {
             else -> "OTHER" to context.getString(R.string.invidious_directory_load_failed)
         }
         val report = buildString {
-            appendLine("WizeStream Invidious directory")
+            appendLine("Sawn Invidious directory")
             appendLine("URL: ${InvidiousInstanceDirectory.DIRECTORY_URL}")
             appendLine("App: ${BuildConfig.VERSION_NAME}")
             appendLine("Android SDK: ${Build.VERSION.SDK_INT}")

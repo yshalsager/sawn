@@ -232,7 +232,7 @@ public class BackupRestoreSettingsFragment extends BasePreferenceFragment {
             NoFileManagerSafeGuard.launchSafe(
                     requestExportPathLauncher,
                     StoredFileHelper.getNewSystemPicker(requireContext(),
-                            "WizeStreamData-" + exportDateFormat.format(new Date()) + ".zip",
+                            "SawnData-" + exportDateFormat.format(new Date()) + ".zip",
                             ZIP_MIME_TYPE, getImportExportDataUri()),
                     TAG,
                     getContext()
@@ -303,7 +303,7 @@ public class BackupRestoreSettingsFragment extends BasePreferenceFragment {
                     NoFileManagerSafeGuard.launchSafe(
                             requestTasteExportPathLauncher,
                             StoredFileHelper.getNewSystemPicker(requireContext(),
-                                    "WizeStreamTaste-"
+                                    "SawnTaste-"
                                             + exportDateFormat.format(new Date()) + ".json",
                                     JSON_MIME_TYPE, getImportExportDataUri()),
                             TAG,

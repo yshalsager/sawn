@@ -308,6 +308,6 @@ class ErrorActivity : AppCompatActivity() {
         private const val ERROR_EMAIL_ADDRESS = "wizdom13@gmail.com"
         private const val ERROR_EMAIL_SUBJECT = "Exception in "
 
-        private const val ERROR_GITHUB_ISSUE_URL = "https://github.com/wizdom13/WizeStream/issues/new/choose"
+        private const val ERROR_GITHUB_ISSUE_URL = "https://github.com/yshalsager/sawn/issues/new/choose"
     }
 }

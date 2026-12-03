@@ -87,7 +87,8 @@ class AboutActivity : AppCompatActivity() {
                 aboutStarGithubLink.setOnClickListener {
                     GitHubStarPromptController.openRepository(requireContext())
                 }
-                aboutWebsiteLink.openLink(R.string.website_url)
+                aboutDeveloperLink.openLink(R.string.sawn_developer_url)
+                aboutProjectLink.openLink(R.string.github_url)
                 aboutPrivacyPolicyLink.openLink(R.string.privacy_policy_url)
                 CommunityReviews.destination(requireContext())
                     ?.let {
@@ -138,6 +139,8 @@ class AboutActivity : AppCompatActivity() {
          * List of all software components.
          */
         private val SOFTWARE_COMPONENTS = arrayListOf(
+            *org.schabi.newpipe.player.musicless.MusiclessAbout.components,
+            *org.schabi.newpipe.player.modesty.ModestyAbout.components,
             SoftwareComponent(
                 "RE2/J",
                 "2009",

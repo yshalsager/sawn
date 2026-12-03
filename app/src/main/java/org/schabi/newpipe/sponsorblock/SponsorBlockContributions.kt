@@ -101,7 +101,7 @@ internal object SponsorBlockContributions {
         val payload = JsonObject().apply {
             put("videoID", videoId)
             put("userID", userId)
-            put("userAgent", "WizeStream")
+            put("userAgent", "Sawn")
             put("videoDuration", draft.duration)
             put("segments", JsonArray().apply { add(segment) })
         }

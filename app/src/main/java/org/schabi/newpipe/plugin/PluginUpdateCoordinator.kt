@@ -264,7 +264,7 @@ object PluginUpdateCoordinator {
     private class ManualCheckWatch(val work: LiveData<WorkInfo?>, val observer: Observer<WorkInfo?>)
 
     private class AndroidBackend(private val context: Context) : PluginUpdateBackend {
-        override val hostVersionCode: Int = BuildConfig.VERSION_CODE
+        override val hostVersionCode: Int = BuildConfig.UPSTREAM_VERSION_CODE
         override val androidSdk: Int = Build.VERSION.SDK_INT
         override fun canManage(): Boolean = PluginManager.canManage(context)
         override fun pluginsEnabled(): Boolean = PluginManager.isEnabled(context)

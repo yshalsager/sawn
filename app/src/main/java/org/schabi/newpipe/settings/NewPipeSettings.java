@@ -105,7 +105,7 @@ public final class NewPipeSettings {
     }
 
     private static String getWizeStreamChildFolderPathForDir(final File dir) {
-        return new File(dir, "WizeStream").toURI().toString();
+        return new File(dir, "Sawn").toURI().toString();
     }
 
     public static boolean useStorageAccessFramework(final Context context) {

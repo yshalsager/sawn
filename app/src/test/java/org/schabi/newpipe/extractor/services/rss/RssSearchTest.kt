@@ -94,7 +94,7 @@ class RssSearchTest {
         assertNull(request.localization())
         assertEquals(setOf("Accept", "User-Agent"), request.headers().keys)
         assertEquals(listOf("application/json"), request.headers()["Accept"])
-        assertTrue(request.headers().getValue("User-Agent").single().startsWith("WizeStream"))
+        assertEquals(listOf("Sawn (https://github.com/yshalsager/sawn)"), request.headers()["User-Agent"])
         assertTrue(inputs.single().closed)
     }
 

@@ -177,6 +177,7 @@ configure<ApplicationExtension> {
         if (pluginCompatibilityTest) {
             // Common Android test sources reference these theme fixtures during compilation.
             getByName("pluginCompatibility").res.srcDir("src/debug/res")
+            getByName("pluginCompatibility").res.srcDir("src/musicless/res")
         }
     }
 

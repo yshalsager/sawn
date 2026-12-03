@@ -37,7 +37,7 @@ object RssOpml {
         val normalized = subscriptions.map { RssSubscription(RssLinks.normalizeFeedUrl(it.feedUrl), it.title.take(RssLimits.TITLE_LENGTH)) }
             .distinctBy { it.feedUrl }
         val xml = buildString {
-            append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\">\n<head><title>WizeStream podcasts</title></head>\n<body>\n")
+            append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\">\n<head><title>Sawn podcasts</title></head>\n<body>\n")
             normalized.forEach {
                 val title = escape(it.title.ifBlank { it.feedUrl })
                 append("<outline type=\"rss\" text=\"").append(title).append("\" title=\"").append(title)

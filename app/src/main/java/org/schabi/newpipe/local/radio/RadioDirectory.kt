@@ -50,7 +50,7 @@ internal object RadioDirectory {
         for (mirror in mirrors) {
             val request = Request.Builder()
                 .url(url(mirror))
-                .header("User-Agent", "WizeStream (https://github.com/wizdom13/WizeStream)")
+                .header("User-Agent", "Sawn (https://github.com/yshalsager/sawn)")
                 .build()
             try {
                 client.newCall(request).execute().use { response ->
