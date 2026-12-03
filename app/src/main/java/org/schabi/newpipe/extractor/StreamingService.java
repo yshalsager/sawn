@@ -589,6 +589,11 @@ public abstract class StreamingService {
         this.filterTypes = filterTypes;
     }
 
+    public boolean shouldFilter(final String type) {
+        final InfoItemsCollector.FilterConfig config = getFilterConfig();
+        return getFilterTypes().contains(type) || (config != null && config.isBlockShorts());
+    }
+
     public InfoItemsCollector.FilterConfig getFilterConfig() {
         return filterConfig;
     }

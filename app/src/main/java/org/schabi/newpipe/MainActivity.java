@@ -75,7 +75,6 @@ import org.schabi.newpipe.databinding.InstanceSpinnerLayoutBinding;
 import org.schabi.newpipe.databinding.ToolbarLayoutBinding;
 import org.schabi.newpipe.error.ErrorUtil;
 import org.schabi.newpipe.extractor.NewPipe;
-import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.StreamingService;
 import org.schabi.newpipe.extractor.comments.CommentsInfoItem;
 import org.schabi.newpipe.extractor.exceptions.ExtractionException;
@@ -102,6 +101,7 @@ import org.schabi.newpipe.profiles.ProfileManager;
 import org.schabi.newpipe.profiles.ProfileRecord;
 import org.schabi.newpipe.settings.ManageServicesFragment;
 import org.schabi.newpipe.settings.UpdateSettingsFragment;
+import org.schabi.newpipe.player.musicless.MusiclessContentSettings;
 import org.schabi.newpipe.settings.tabs.DrawerServiceSectionsPolicy;
 import org.schabi.newpipe.settings.tabs.HomeDestinationKey;
 import org.schabi.newpipe.settings.tabs.HomeDestinationResolver;
@@ -631,11 +631,7 @@ public class MainActivity extends AppCompatActivity {
      */
     private List<String> getDrawerKioskIds(final StreamingService service)
             throws ExtractionException {
-        if (ServiceHelper.isYoutubeMusicMode(this)
-                && service.getServiceId() == ServiceList.YouTube.getServiceId()) {
-            return List.of("trending_music");
-        }
-        return new ArrayList<>(service.getKioskList().getAvailableKiosks());
+        return MusiclessContentSettings.drawerKioskIds(this, service);
     }
 
     private void optionsAboutSelected(final MenuItem item) {

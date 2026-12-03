@@ -34,6 +34,9 @@ object MusiclessDefaults {
         for ((key, value) in listOf(
             R.string.remove_music_key to MusiclessPrefs.isSupported(),
             R.string.show_next_video_key to false,
+            R.string.sawn_show_youtube_explore_key to false,
+            R.string.feed_show_shorts_items_key to false,
+            R.string.sawn_hide_youtube_shorts_key to true,
             R.string.dearrow_enable_key to true,
             R.string.dearrow_thumbnails_key to true,
             R.string.youtube_restricted_mode_enabled to true,
@@ -42,6 +45,16 @@ object MusiclessDefaults {
         )) {
             val name = context.getString(key)
             if (!existing.containsKey(name)) editor.putBoolean(name, value)
+        }
+        for ((key, defaultArray, shorts) in listOf(
+            Triple(R.string.show_channel_tabs_key, R.array.show_channel_tabs_value_list, R.string.show_channel_tabs_shorts),
+            Triple(R.string.feed_fetch_channel_tabs_key, R.array.feed_fetch_channel_tabs_value_list, R.string.fetch_channel_tabs_shorts)
+        )) {
+            val name = context.getString(key)
+            if (!existing.containsKey(name)) {
+                val baseline = prefs.getStringSet(name, null) ?: context.resources.getStringArray(defaultArray).toSet()
+                editor.putStringSet(name, baseline - context.getString(shorts))
+            }
         }
         val contentLanguageKey = context.getString(R.string.content_language_key)
         if (!existing.containsKey(contentLanguageKey)) editor.putString(contentLanguageKey, "ar")

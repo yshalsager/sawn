@@ -1317,7 +1317,7 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                     .filter(Objects::nonNull)
                     .forEach(collector::commit);
 
-            if (ServiceList.YouTube.getFilterTypes().contains("related_item")) {
+            if (ServiceList.YouTube.shouldFilter("related_item")) {
                 collector.applyBlocking(ServiceList.YouTube.getFilterConfig());
             }
             return collector;

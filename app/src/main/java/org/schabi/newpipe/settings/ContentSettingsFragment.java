@@ -53,6 +53,7 @@ public class ContentSettingsFragment extends BasePreferenceFragment {
         youtubeRestrictedModeEnabledKey = getString(R.string.youtube_restricted_mode_enabled);
 
         addPreferencesFromResourceRegistry();
+        org.schabi.newpipe.player.musicless.MusiclessContentSettings.addPreferences(this);
 
         setupAppLanguagePreferences();
         setupImageQualityPref();

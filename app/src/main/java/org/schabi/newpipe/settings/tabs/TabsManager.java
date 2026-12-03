@@ -9,6 +9,8 @@ import android.widget.Toast;
 import androidx.preference.PreferenceManager;
 
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.player.musicless.MusiclessContentSettings;
+import org.schabi.newpipe.util.ServiceHelper;
 
 import java.util.List;
 
@@ -32,7 +34,7 @@ public final class TabsManager {
     public List<Tab> getTabs() {
         final String savedJson = sharedPreferences.getString(savedTabsKey, null);
         try {
-            return TabsJsonHelper.getTabsFromJson(savedJson);
+            return withServiceFallback(TabsJsonHelper.getTabsFromJson(savedJson));
         } catch (final TabsJsonHelper.InvalidJsonException e) {
             Toast.makeText(context, R.string.saved_tabs_invalid_json, Toast.LENGTH_SHORT).show();
             return getDefaultTabs();
@@ -44,7 +46,7 @@ public final class TabsManager {
      * @return the configured tabs available to the active profile
      */
     public List<Tab> getVisibleTabs() {
-        return visibleTabs(getTabs(), LearningMode.isEnabled(context));
+        return withServiceFallback(visibleTabs(getTabs(), LearningMode.isEnabled(context)));
     }
 
     static List<Tab> visibleTabs(final List<Tab> configured, final boolean learningEnabled) {
@@ -67,7 +69,18 @@ public final class TabsManager {
     }
 
     public List<Tab> getDefaultTabs() {
-        return TabsJsonHelper.getDefaultTabs();
+        return withServiceFallback(TabsJsonHelper.getDefaultTabs());
+    }
+
+    private List<Tab> withServiceFallback(final List<Tab> tabs) {
+        // The parser returns this shared list only when no tabs were explicitly saved.
+        if (tabs == TabsJsonHelper.getDefaultTabs()
+                && !MusiclessContentSettings.showKiosks(context,
+                        ServiceHelper.getSelectedServiceId(context))) {
+            return tabs.stream().filter(tab -> !(tab instanceof Tab.DefaultKioskTab))
+                    .collect(Collectors.toList());
+        }
+        return tabs;
     }
 
     /*//////////////////////////////////////////////////////////////////////////
