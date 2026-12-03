@@ -3,6 +3,9 @@
 ## Helps debug release versions
 -dontobfuscate
 
+# ONNX Runtime constructs Java tensor/value objects from JNI; its AAR only keeps telemetry.
+-keep class ai.onnxruntime.** { *; }
+
 ## Rules for NewPipeExtractor
 -keep class org.schabi.newpipe.extractor.timeago.patterns.** { *; }
 

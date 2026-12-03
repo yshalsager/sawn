@@ -336,6 +336,9 @@ tasks.register<Checkstyle>("runCheckstyle") {
     exclude("**/R.java")
     exclude("**/BuildConfig.java")
     exclude("main/java/org/schabi/newpipe/extractor/**")
+    // Keep the port's source and tests mechanically comparable to newtube-musicless.
+    exclude("**/org/schabi/newpipe/player/musicless/**")
+    exclude("**/org/schabi/newpipe/player/modesty/**")
     exclude("main/java/us/shandian/giga/**")
 
     classpath = configurations.getByName("checkstyle")
@@ -473,6 +476,7 @@ dependencies {
     implementation(libs.squareup.okhttp.brotli)
 
     // Media player
+    implementation(libs.onnxruntime.android)
     implementation(libs.androidx.media3.common)
     implementation(libs.androidx.media3.database)
     implementation(libs.androidx.media3.datasource)

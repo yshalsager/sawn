@@ -27,7 +27,7 @@ class SeekbarPreviewPresenterTest {
         val source = Bitmap.createBitmap(160, 90, Bitmap.Config.ARGB_8888)
         val crop = requireNotNull(source.copy(Bitmap.Config.ARGB_8888, false))
         source.recycle()
-        SeekbarPreviewThumbnailHelper.tryResizeAndSetSeekbarPreviewThumbnail(context, crop, view) { 640 }
+        SeekbarPreviewThumbnailHelper.tryResizeAndSetSeekbarPreviewThumbnail(context, null, null, 0, crop, view) { 640 }
         assertNotNull(view.drawable)
         val displayed = (view.drawable as BitmapDrawable).bitmap
         assertSame(crop, displayed)
@@ -40,7 +40,7 @@ class SeekbarPreviewPresenterTest {
         val context = RuntimeEnvironment.getApplication()
         val view = ImageView(context)
         val crop = Bitmap.createBitmap(160, 90, Bitmap.Config.ARGB_8888)
-        SeekbarPreviewThumbnailHelper.tryResizeAndSetSeekbarPreviewThumbnail(context, crop, view) { 320 }
+        SeekbarPreviewThumbnailHelper.tryResizeAndSetSeekbarPreviewThumbnail(context, null, null, 0, crop, view) { 320 }
         assertTrue(crop.isRecycled)
         assertFalse((view.drawable as BitmapDrawable).bitmap.isRecycled)
     }
@@ -50,7 +50,7 @@ class SeekbarPreviewPresenterTest {
         val context = RuntimeEnvironment.getApplication()
         val view = ImageView(context)
         view.setImageBitmap(Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888))
-        SeekbarPreviewThumbnailHelper.tryResizeAndSetSeekbarPreviewThumbnail(context, null, view) { 320 }
+        SeekbarPreviewThumbnailHelper.tryResizeAndSetSeekbarPreviewThumbnail(context, null, null, 0, null, view) { 320 }
         assertTrue(view.visibility == View.GONE)
         assertNull(view.drawable)
     }

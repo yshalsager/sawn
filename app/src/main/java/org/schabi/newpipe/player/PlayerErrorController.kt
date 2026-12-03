@@ -40,6 +40,7 @@ import org.schabi.newpipe.error.UserAction
 import org.schabi.newpipe.extractor.stream.StreamType
 import org.schabi.newpipe.player.datasource.InvidiousMediaResponse
 import org.schabi.newpipe.player.helper.PlayerDataSource
+import org.schabi.newpipe.player.musicless.MusiclessSeparationException
 import org.schabi.newpipe.player.playqueue.PlayQueueItem
 import org.schabi.newpipe.player.resolver.PlaybackResolver
 import org.schabi.newpipe.player.resolver.VideoPlaybackResolver
@@ -80,7 +81,7 @@ internal class PlayerErrorController(
             videoResolver.clearLiveHlsFallback()
         },
         onStopped = { error, reason ->
-            if (!player.exoPlayerIsNull()) player.exoPlayer.pause()
+            if (!player.exoPlayerIsNull()) player.requestPlayWhenReady(false)
             player.changeState(Player.STATE_PAUSED)
             val message = when (reason) {
                 LivePreparationRecovery.StopReason.EXHAUSTED -> R.string.live_recovery_exhausted
@@ -105,6 +106,16 @@ internal class PlayerErrorController(
         liveReadySince = null
         cancelPendingLiveStallRecovery()
         Log.e(Player.TAG, "ExoPlayer - onPlayerError() called with:", error)
+        if (generateSequence(error as Throwable) { it.cause }.any { it is MusiclessSeparationException }) {
+            cancelPendingMediaUrlRecovery()
+            cancelPendingLiveSegmentRecovery()
+            player.saveStreamProgressState()
+            if (!player.exoPlayerIsNull()) player.requestPlayWhenReady(false)
+            player.changeState(Player.STATE_PAUSED)
+            createErrorNotification(error, toastMessageRes = R.string.musicless_failed)
+            eventDispatcher.notifyPlayerError(error, true)
+            return
+        }
         if (player.playQueue?.item?.let { it.isRadio || it.isLiveTv } == true) {
             val message = if (player.playQueue?.item?.isLiveTv == true) R.string.tv_playback_failed else R.string.radio_playback_failed
             Toast.makeText(player.context, message, Toast.LENGTH_LONG).show()
@@ -153,7 +164,7 @@ internal class PlayerErrorController(
                 if (generateSequence(error as Throwable) { it.cause }.any { it is InvidiousMediaResponse.InvalidResponseException }) {
                     isCatchableException = true
                     if (!player.exoPlayerIsNull()) {
-                        player.exoPlayer.pause()
+                        player.requestPlayWhenReady(false)
                     }
                     player.changeState(Player.STATE_PAUSED)
                     createErrorNotification(error, toastMessageRes = R.string.invidious_media_error)
@@ -489,7 +500,7 @@ internal class PlayerErrorController(
             // HLS can discard hours of DVR history. Stop after bounded DASH retries
             // instead of silently changing the user's Full live selection.
             player.setRecovery()
-            player.exoPlayer.pause()
+            player.requestPlayWhenReady(false)
             player.changeState(Player.STATE_PAUSED)
             val error = PlaybackException(
                 "Full live DVR recovery exhausted; retry playback or select Normal live",
@@ -694,7 +705,7 @@ internal class PlayerErrorController(
                 return true
             }
             if (!player.exoPlayerIsNull()) {
-                player.exoPlayer.pause()
+                player.requestPlayWhenReady(false)
             }
             player.changeState(Player.STATE_PAUSED)
             createErrorNotification(

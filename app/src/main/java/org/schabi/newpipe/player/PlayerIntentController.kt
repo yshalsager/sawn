@@ -157,7 +157,7 @@ internal class PlayerIntentController(
             prepareIfIdle()
             player.channelSkipController.manualSeek(newQueue.item!!.recoveryPosition)
             player.exoPlayer.seekTo(currentQueue.index, newQueue.item!!.recoveryPosition)
-            player.exoPlayer.playWhenReady = playWhenReady
+            player.requestPlayWhenReady(playWhenReady)
         } else if (!player.exoPlayerIsNull() &&
             samePlayQueue &&
             currentQueue != null &&
@@ -165,7 +165,7 @@ internal class PlayerIntentController(
         ) {
             player.initUIsForCurrentPlayerType()
             prepareIfIdle()
-            player.exoPlayer.playWhenReady = playWhenReady
+            player.requestPlayWhenReady(playWhenReady)
         } else if (intent.getBooleanExtra(Player.RESUME_PLAYBACK, false) &&
             DependentPreferenceHelper.getResumePlaybackEnabled(context) &&
             (currentQueue == null || !currentQueue.equalStreamsAndIndex(newQueue)) &&
@@ -357,7 +357,7 @@ internal class PlayerIntentController(
         prepareIfIdle()
         player.channelSkipController.manualSeek(position)
         player.exoPlayer.seekTo(queue.index, position)
-        player.exoPlayer.playWhenReady = playWhenReady
+        player.requestPlayWhenReady(playWhenReady)
     }
 
     private fun timestampMillis(data: TimestampChangeData) = (data.positionMillis ?: data.seconds * 1000L).coerceAtLeast(0)

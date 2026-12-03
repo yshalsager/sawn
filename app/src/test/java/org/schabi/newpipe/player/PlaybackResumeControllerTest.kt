@@ -169,7 +169,7 @@ class PlaybackResumeControllerTest {
         restores.single().finish(Completion.EMPTY)
         assertSame(playing, currentQueue)
         assertTrue(starts.isEmpty())
-        verify(engine).playWhenReady = true
+        verify(player).requestPlayWhenReady(true) // fork: play requests go through the Musicless/Cover gate
     }
 
     @Test fun explicitSeekInTheCurrentItemCancelsThePendingReplacement() {

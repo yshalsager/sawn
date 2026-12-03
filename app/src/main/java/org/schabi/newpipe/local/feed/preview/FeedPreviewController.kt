@@ -22,6 +22,8 @@ import org.schabi.newpipe.R
 import org.schabi.newpipe.database.stream.model.StreamEntity
 import org.schabi.newpipe.extractor.stream.StreamType
 import org.schabi.newpipe.player.helper.PlayerHolder
+import org.schabi.newpipe.player.modesty.ModestyFilter
+import org.schabi.newpipe.player.musicless.ProtectedPlayback
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue
 
 /** View-scoped, opt-in playback. No service, audio focus, history writes or automatic extraction. */
@@ -39,6 +41,10 @@ class FeedPreviewController(
         val durationVisibility: Int? = durationBadge?.visibility
         var request: Disposable? = null
         var engine: ExoPlayer? = null
+    }
+    private val coverPrefs = ModestyFilter.prefs(list.context)
+    private val protectionListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        if (ProtectedPlayback.required(list.context)) stop()
     }
     private val preferenceListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == list.context.getString(R.string.feed_preview_key)) {
@@ -66,6 +72,8 @@ class FeedPreviewController(
         list.addOnScrollListener(scrollListener)
         list.addOnChildAttachStateChangeListener(childListener)
         preferences.registerOnSharedPreferenceChangeListener(preferenceListener)
+        preferences.registerOnSharedPreferenceChangeListener(protectionListener)
+        coverPrefs.registerOnSharedPreferenceChangeListener(protectionListener)
     }
 
     fun bind(row: View, stream: StreamEntity, card: Boolean) {
@@ -83,6 +91,10 @@ class FeedPreviewController(
     private fun start(row: View, container: FrameLayout, button: View, stream: StreamEntity) {
         stop()
         if (disposed || !enabled() || !row.isAttachedToWindow) return
+        if (ProtectedPlayback.required(list.context)) {
+            open(stream, null)
+            return
+        }
         if (otherPlayerOpen()) {
             Toast.makeText(list.context, R.string.feed_preview_player_busy, Toast.LENGTH_SHORT).show()
             return
@@ -121,7 +133,7 @@ class FeedPreviewController(
         list.post(tick)
         current.request = Single.defer { load(stream) }.subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe({ source ->
             if (session !== current) return@subscribe
-            if (otherPlayerOpen() || !row.isShown) {
+            if (ProtectedPlayback.required(list.context) || otherPlayerOpen() || !row.isShown) {
                 stop()
                 return@subscribe
             }
@@ -195,5 +207,7 @@ class FeedPreviewController(
         list.removeOnScrollListener(scrollListener)
         list.removeOnChildAttachStateChangeListener(childListener)
         preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener)
+        preferences.unregisterOnSharedPreferenceChangeListener(protectionListener)
+        coverPrefs.unregisterOnSharedPreferenceChangeListener(protectionListener)
     }
 }

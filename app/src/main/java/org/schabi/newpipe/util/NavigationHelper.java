@@ -330,6 +330,9 @@ public final class NavigationHelper {
                                             @Nullable final String name,
                                             @Nullable final String artist,
                                             @NonNull final Stream stream) {
+        if (org.schabi.newpipe.player.musicless.ProtectedPlayback.refuseHandoff(context)) {
+            return;
+        }
         final DeliveryMethod deliveryMethod = stream.getDeliveryMethod();
         final String mimeType;
 

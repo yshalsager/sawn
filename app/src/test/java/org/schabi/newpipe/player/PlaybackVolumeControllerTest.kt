@@ -85,7 +85,7 @@ class PlaybackVolumeControllerTest {
         val audioManager = context.getSystemService(AudioManager::class.java)
         audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, 1, 0)
         val engine = mock(ExoPlayer::class.java)
-        val reactor = AudioReactor(context, engine, controller::setFocusMultiplier)
+        val reactor = AudioReactor(context, engine, controller::setFocusMultiplier, engine::setPlayWhenReady)
         reactor.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
         assertGain(0.006f)
         reactor.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
@@ -100,7 +100,7 @@ class PlaybackVolumeControllerTest {
     fun secondFocusLossCancelsRecoveryAndDisposeCancelsCallbacks() {
         enable(true)
         controller.level = 0.03f
-        val reactor = AudioReactor(context, mock(ExoPlayer::class.java), controller::setFocusMultiplier)
+        val reactor = AudioReactor(context, mock(ExoPlayer::class.java), controller::setFocusMultiplier) {}
         reactor.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
         reactor.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
         shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))

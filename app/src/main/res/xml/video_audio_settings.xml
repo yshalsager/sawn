@@ -215,6 +215,14 @@
         app:iconSpaceReserved="false">
 
         <SwitchPreferenceCompat
+            android:key="@string/remove_music_key"
+            android:title="@string/remove_music"
+            android:summary="@string/musicless_download_size"
+            android:defaultValue="false"
+            app:singleLineTitle="false"
+            app:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
             android:key="audio_loudness_normalization"
             android:title="@string/audio_loudness_normalization"
             android:summary="@string/audio_loudness_normalization_summary"

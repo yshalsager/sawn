@@ -28,6 +28,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.MockedStatic
 import org.mockito.Mockito.CALLS_REAL_METHODS
 import org.mockito.Mockito.doAnswer
@@ -53,6 +54,7 @@ import org.schabi.newpipe.player.mediaitem.MediaItemTag
 import org.schabi.newpipe.player.mediaitem.PlaceholderTag
 import org.schabi.newpipe.player.mediaitem.StreamInfoTag
 import org.schabi.newpipe.player.mediasource.LoadedMediaSource
+import org.schabi.newpipe.player.musicless.ProtectedPlayerHooks
 import org.schabi.newpipe.player.playqueue.PlayQueueItem
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue
 import org.schabi.newpipe.player.radio.RadioNowPlayingController
@@ -124,7 +126,7 @@ class VpnPlaybackLifecycleTest {
             val fixture = fixture().apply { this.current = current }
             fixture.player.onPlaybackStateChanged(Media3Player.STATE_READY)
             assertTrue(fixture.playWhenReady)
-            verify(fixture.engine, never()).pause()
+            verify(fixture.engine, never()).setPlayWhenReady(false)
         } finally {
             loaded.releaseSource(caller)
         }
@@ -159,7 +161,7 @@ class VpnPlaybackLifecycleTest {
 
         assertFalse(fixture.playWhenReady)
         assertEquals(listOf(false), readyStates)
-        verify(fixture.engine).pause()
+        verify(fixture.engine).setPlayWhenReady(false)
         verify(fixture.player).saveStreamProgressState()
     }
 
@@ -176,7 +178,7 @@ class VpnPlaybackLifecycleTest {
         fixture.player.onEvents(fixture.engine, events(Media3Player.EVENT_TIMELINE_CHANGED))
 
         assertTrue(fixture.playWhenReady)
-        verify(fixture.engine, never()).pause()
+        verify(fixture.engine, never()).setPlayWhenReady(false)
     }
 
     @Test
@@ -199,7 +201,7 @@ class VpnPlaybackLifecycleTest {
         fixture.current = remoteSource("https://www.youtube.com/watch?v=lmnopqrstuv")
         fixture.player.onMediaItemTransition(fixture.current, Media3Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
         assertFalse(fixture.playWhenReady)
-        verify(fixture.engine, times(2)).pause()
+        verify(fixture.engine, times(2)).setPlayWhenReady(false)
     }
 
     @Test
@@ -216,11 +218,11 @@ class VpnPlaybackLifecycleTest {
 
         fixture.player.play()
 
-        verify(fixture.engine).play()
+        verify(fixture.engine).setPlayWhenReady(true)
         verify(audio).requestAudioFocus()
         fixture.current = remoteSource()
         fixture.player.play()
-        verify(fixture.engine).play()
+        verify(fixture.engine).setPlayWhenReady(true)
         verify(audio).requestAudioFocus()
     }
 
@@ -237,7 +239,7 @@ class VpnPlaybackLifecycleTest {
         assertTrue(fixture.playWhenReady)
         fixture.player.onEvents(fixture.engine, events(Media3Player.EVENT_TIMELINE_CHANGED))
         assertFalse(fixture.playWhenReady)
-        verify(fixture.engine).pause()
+        verify(fixture.engine).setPlayWhenReady(false)
     }
 
     private fun fixture(): Fixture {
@@ -250,18 +252,15 @@ class VpnPlaybackLifecycleTest {
         doAnswer { fixture.current }.`when`(engine).currentMediaItem
         doAnswer { fixture.playWhenReady }.`when`(engine).playWhenReady
         doAnswer {
-            fixture.playWhenReady = false
+            fixture.playWhenReady = it.getArgument(0)
             null
-        }.`when`(engine).pause()
-        doAnswer {
-            fixture.playWhenReady = true
-            null
-        }.`when`(engine).play()
+        }.`when`(engine).setPlayWhenReady(anyBoolean())
         doReturn(Media3Player.STATE_READY).`when`(engine).playbackState
         doNothing().`when`(player).saveStreamProgressState()
         ReflectionHelpers.setField(player, "appContext", RuntimeEnvironment.getApplication())
         ReflectionHelpers.setField(player, "media3Player", engine)
         ReflectionHelpers.setField(player, "stateController", state)
+        ReflectionHelpers.setField(player, "protection", ProtectedPlayerHooks(player, { engine }, {}, {}, state::onPlayWhenReadyChanged))
         ReflectionHelpers.setField(player, "errorController", mock(PlayerErrorController::class.java))
         ReflectionHelpers.setField(player, "streamController", mock(PlayerStreamController::class.java))
         ReflectionHelpers.setField(player, "audioController", mock(PlayerAudioController::class.java))

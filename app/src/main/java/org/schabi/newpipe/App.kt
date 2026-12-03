@@ -115,6 +115,9 @@ open class App :
         NewPipeSettings.initSettings(this)
         org.schabi.newpipe.network.VpnNetworkPolicy.install(this)
         org.schabi.newpipe.network.VpnWebSocketPolicy.install()
+        if (org.schabi.newpipe.player.musicless.MusiclessPrefs.isOn(this)) {
+            org.schabi.newpipe.player.musicless.MusiclessModels.get(this).start()
+        }
         if (!safeModeActive) {
             org.schabi.newpipe.support.CommunityReviews.initialize(this)
             org.schabi.newpipe.player.recovery.QueueRecovery.initialize(this)

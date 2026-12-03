@@ -2,6 +2,7 @@ package org.schabi.newpipe.player.seekbarpreview;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -154,6 +155,15 @@ public class SeekbarPreviewThumbnailHolderTest {
         requests.get(0).callback.accept(
                 Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888));
         assertNull(preview.get());
+    }
+
+    @Test
+    public void clampedCropDoesNotClaimTheRequestedFrameset() {
+        final AtomicReference<Bitmap> preview = new AtomicReference<>();
+        holder.requestBitmapAt(1000, preview::set);
+        requests.get(0).callback.accept(Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888));
+        assertNotNull(preview.get()); // Cover off still shows the best available crop.
+        assertNull(holder.getExactCropFrameset());
     }
 
     private static Bitmap page() {

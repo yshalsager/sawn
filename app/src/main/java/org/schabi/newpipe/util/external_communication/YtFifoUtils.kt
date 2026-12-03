@@ -74,6 +74,7 @@ object YtFifoUtils {
      */
     @JvmStatic
     fun sendToHomeAudio(context: Context, streamUrl: String, playNow: Boolean): Boolean {
+        if (org.schabi.newpipe.player.musicless.ProtectedPlayback.refuseHandoff(context)) return false
         val server = serverUrl(context) ?: return false
         val appContext = context.applicationContext
         client.newCall(buildRequest(server, streamUrl, playNow)).enqueue(

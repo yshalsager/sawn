@@ -103,6 +103,13 @@ class Player(
     private val preferences: SharedPreferences =
         PreferenceManager.getDefaultSharedPreferences(appContext)
 
+    private val protection = org.schabi.newpipe.player.musicless.ProtectedPlayerHooks(this, { media3Player }, ::restartForVideoAdjustments, { thumbnailController.clear() }) { play, reason ->
+        stateController.onPlayWhenReadyChanged(play, reason)
+    }
+    val musiclessWaiting: Boolean get() = protection.musicless.waiting
+    val coverWaiting: Boolean get() = protection.coverWaiting
+    fun requestPlayWhenReady(play: Boolean) = protection.musicless.request(play)
+
     internal val queueRecovery = org.schabi.newpipe.player.recovery.QueueRecoveryController(this)
 
     private var activePlayQueue: PlayQueue? = null
@@ -363,6 +370,7 @@ class Player(
     fun setExoPlayerForLifecycle(exoPlayer: ExoPlayer) {
         media3Player = exoPlayer
         radioNowPlayingController.attach(exoPlayer)
+        protection.attach()
         // A new engine starts at full volume; restore the selected channel before preparing media.
         applyPlayerVolume()
     }
@@ -370,6 +378,7 @@ class Player(
     fun clearExoPlayerForLifecycle() {
         metadataController.cancelOfflineSponsorBlock()
         streamController.onPlayerReleasing()
+        protection.detach()
         media3ListenerController.clearVideoSize()
         media3Player = null
     }
@@ -480,7 +489,7 @@ class Player(
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         if (playWhenReady && pauseForMissingVpn()) return
-        stateController.onPlayWhenReadyChanged(playWhenReady, reason)
+        stateController.onPlayWhenReadyChanged(this.playWhenReady, reason)
         errorController.onPlayWhenReadyChanged(playWhenReady)
     }
 
@@ -576,7 +585,7 @@ class Player(
         ) && !audioController.volume.isEnabled && !audioController.equalizerState.isEnabled &&
             !audioController.isVolumeBoostEnabled &&
             !playbackPresentationMode.allowsVisualizer() &&
-            !videoAdjustments.effectsPipelinePrepared
+            !videoAdjustments.effectsPipelinePrepared && !org.schabi.newpipe.player.musicless.ProtectedPlayback.required(appContext)
         trackSelector.parameters = trackSelector.buildUponParameters()
             .setTunnelingEnabled(tunnelingEnabled)
             .build()
@@ -660,6 +669,7 @@ class Player(
     override fun onCues(cueGroup: CueGroup) = media3ListenerController.onCues(cueGroup)
 
     override fun onPlayerError(error: PlaybackException) {
+        protection.onError()
         radioNowPlayingController.clearTrack()
         errorController.onPlayerError(error)
     }
@@ -858,7 +868,7 @@ class Player(
         get() = media3Player?.isPlaying == true
 
     val playWhenReady: Boolean
-        get() = media3Player?.playWhenReady == true
+        get() = protection.musicless.playIntent(media3Player?.playWhenReady == true)
 
     val isLoading: Boolean
         get() = media3Player?.isLoading == true

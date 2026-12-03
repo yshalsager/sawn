@@ -48,6 +48,7 @@ mockitoCore = "5.23.0"
 multiplatform = "1.11.0"
 navigation3 = "1.1.1"
 okhttp = "5.3.2"
+onnxruntime = "1.32.0"
 phoenix = "3.0.0"
 preference = "1.2.1"
 prettytime = "5.0.8.Final"
@@ -154,6 +155,7 @@ noties-markwon-core = { module = "io.noties.markwon:core", version.ref = "markwo
 noties-markwon-linkify = { module = "io.noties.markwon:linkify", version.ref = "markwon" }
 ntbl-lame = { module = "co.ntbl:lame", version.ref = "javaLame" }
 ocpsoft-prettytime = { module = "org.ocpsoft.prettytime:prettytime", version.ref = "prettytime" }
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 pinterest-ktlint = { module = "com.pinterest.ktlint:ktlint-cli", version.ref = "ktlint" }
 puppycrawl-checkstyle = { module = "com.puppycrawl.tools:checkstyle", version.ref = "checkstyle" }
 re2j = { module = "com.google.re2j:re2j", version = "1.8" }

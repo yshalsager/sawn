@@ -339,7 +339,7 @@ public class PlayerDataSource {
         return org.schabi.newpipe.player.datasource.ManagedMediaHttp.factory();
     }
 
-    private static YoutubeHttpDataSource.Factory getYoutubeHttpDataSourceFactory(
+    public static YoutubeHttpDataSource.Factory getYoutubeHttpDataSourceFactory(
             final boolean rangeParameterEnabled,
             final boolean rnParameterEnabled) {
         return new YoutubeHttpDataSource.Factory()

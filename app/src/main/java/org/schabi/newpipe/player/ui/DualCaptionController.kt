@@ -117,7 +117,14 @@ class DualCaptionController internal constructor(
         }
     }
 
+    private val coverPrefs = org.schabi.newpipe.player.modesty.ModestyFilter.prefs(context)
+    private val coverChanged = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        renderPrimary(latestPrimary)
+        updateSecondary()
+    }
+
     init {
+        coverPrefs.registerOnSharedPreferenceChangeListener(coverChanged)
         val index = content.indexOfChild(primary)
         content.addView(
             secondary,
@@ -181,6 +188,7 @@ class DualCaptionController internal constructor(
     fun release() {
         if (released) return
         released = true
+        coverPrefs.unregisterOnSharedPreferenceChangeListener(coverChanged)
         detachPlayer()
         player.subtitleTiming.removeOffsetListener(timingChanged)
         scope.cancel()
@@ -303,7 +311,7 @@ class DualCaptionController internal constructor(
                     .build()
             }
         }
-        primary.setCues(displayed)
+        primary.setCues(displayable(displayed))
     }
 
     fun onProgress(positionMs: Int) {
@@ -317,7 +325,7 @@ class DualCaptionController internal constructor(
         val playback = engine
         lastPositionMs = (playback?.currentPosition ?: fallbackPositionMs).coerceAtLeast(0L)
         val timeUs = player.subtitleTiming.shift(lastPositionMs * 1_000L)
-        secondary.setCues(active.getCues(timeUs))
+        secondary.setCues(displayable(active.getCues(timeUs)))
         if (playback?.isPlaying != true) return
 
         val nextEvent = active.getNextEventTimeIndex(timeUs)
@@ -330,6 +338,8 @@ class DualCaptionController internal constructor(
             .toLong().coerceAtLeast(1L)
         boundaryHandler.postDelayed(boundaryUpdate, delayMs)
     }
+
+    private fun displayable(cues: List<Cue>): List<Cue> = if (org.schabi.newpipe.player.modesty.ModestyFilter.isOn(context)) cues.filter { it.bitmap == null } else cues
 
     private companion object {
         const val TAG = "DualCaptionController"

@@ -1512,7 +1512,7 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         if (playerResponse == null) {
             throw new ContentNotSupportedException(
                     "YouTube did not return usable playback data. "
-                    + "Try again later or check for a WizeStream update.");
+                    + "Try again later or check for a Sawn update.");
         }
 
         final JsonObject playabilityStatus = playerResponse.getObject("playabilityStatus");
@@ -1532,7 +1532,7 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                 && getHlsManifestUrlFromStreamingData().isEmpty()) {
             throw new ContentNotSupportedException(
                     "YouTube returned SABR-only streaming data without usable stream URLs. "
-                    + "This stream is not supported by this WizeStream build.");
+                    + "This stream is not supported by this Sawn build.");
         }
     }
 

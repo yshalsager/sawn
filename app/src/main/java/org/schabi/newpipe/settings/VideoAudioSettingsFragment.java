@@ -34,18 +34,22 @@ import java.util.TreeMap;
 
 public class VideoAudioSettingsFragment extends BasePreferenceFragment {
     private SharedPreferences.OnSharedPreferenceChangeListener listener;
+    private org.schabi.newpipe.player.musicless.MusiclessSettingsHooks musicless;
 
     @Override
     public void onCreatePreferences(final Bundle savedInstanceState, final String rootKey) {
         org.schabi.newpipe.player.helper.PlayerRotationMode.initializePreference(requireContext());
         addPreferencesFromResourceRegistry();
 
+        org.schabi.newpipe.player.modesty.ModestySettingsHooks.bind(this);
         org.schabi.newpipe.player.helper.CustomPlaybackControls.bind(this);
         org.schabi.newpipe.player.ui.PlayerNoteButton.bindPreference(
                 requirePreference(R.string.player_note_button_tap_action_key));
         updateSeekOptions();
         updateResolutionOptions();
         setupEqualizerPreference();
+        musicless = new org.schabi.newpipe.player.musicless.MusiclessSettingsHooks(
+                requireContext(), requirePreference(R.string.remove_music_key));
         requirePreference(R.string.danmaku_preview_key)
                 .setOnPreferenceClickListener(preference -> {
                     org.schabi.newpipe.settings.VisualDanmakuPreviewDialog.show(requireContext());
@@ -319,6 +323,7 @@ public class VideoAudioSettingsFragment extends BasePreferenceFragment {
     @Override
     public void onResume() {
         super.onResume();
+        musicless.attach();
         getPreferenceManager().getSharedPreferences()
                 .registerOnSharedPreferenceChangeListener(listener);
 
@@ -327,6 +332,7 @@ public class VideoAudioSettingsFragment extends BasePreferenceFragment {
     @Override
     public void onPause() {
         super.onPause();
+        musicless.detach();
         getPreferenceManager().getSharedPreferences()
                 .unregisterOnSharedPreferenceChangeListener(listener);
     }

@@ -103,7 +103,7 @@ internal class PlayerStreamController(
         ) {
             return audioResolver.resolve(info, audioTrack)
         }
-        return if (ChannelPlaybackProfileManager.isAvailable(context, info)) {
+        val media = if (ChannelPlaybackProfileManager.isAvailable(context, info)) {
             videoResolver.resolve(
                 info,
                 ChannelPlaybackProfileManager.getQuality(context, info),
@@ -112,6 +112,7 @@ internal class PlayerStreamController(
         } else {
             videoResolver.resolve(info, videoResolver.playbackQuality, audioTrack)
         }
+        return media?.let { org.schabi.newpipe.player.modesty.ModestySource.wrap(it) }
     }
 
     fun sourceOfLocal(item: PlayQueueItem): MediaSource? {
@@ -135,8 +136,11 @@ internal class PlayerStreamController(
         }
         if (!item.isLocalMedia) return null
         val offline = org.schabi.newpipe.download.OfflinePlaybackMetadata.resolve(context, item.url)
-        val media = dataSource.progressiveMediaSourceFactory
-            .createMediaSource(LocalMediaItemTag.of(item, offline.chapters).asMediaItem())
+        val media = org.schabi.newpipe.player.modesty.ModestySource.local(
+            context,
+            LocalMediaItemTag.of(item, offline.chapters).asMediaItem(),
+            dataSource.progressiveMediaSourceFactory
+        )
         return org.schabi.newpipe.player.resolver.OfflineSubtitleSources.merge(context, media, offline.subtitles)
     }
 
@@ -153,8 +157,11 @@ internal class PlayerStreamController(
     }
 
     private fun downloadedSource(info: org.schabi.newpipe.download.DownloadedStreamInfo): MediaSource {
-        val media = dataSource.progressiveMediaSourceFactory
-            .createMediaSource(org.schabi.newpipe.player.mediaitem.StreamInfoTag.of(info).asMediaItem().buildUpon().setUri(info.copyUri).build())
+        val media = org.schabi.newpipe.player.modesty.ModestySource.local(
+            context,
+            org.schabi.newpipe.player.mediaitem.StreamInfoTag.of(info).asMediaItem().buildUpon().setUri(info.copyUri).build(),
+            dataSource.progressiveMediaSourceFactory
+        )
         return org.schabi.newpipe.player.resolver.OfflineSubtitleSources.merge(context, media, info.subtitles)
     }
 
