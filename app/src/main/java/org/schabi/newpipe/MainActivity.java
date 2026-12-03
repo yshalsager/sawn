@@ -132,6 +132,7 @@ import org.schabi.newpipe.util.ThemeHelper;
 import org.schabi.newpipe.util.TvRemoteAction;
 import org.schabi.newpipe.util.TvRemoteKeyDispatcher;
 import org.schabi.newpipe.util.external_communication.ShareUtils;
+import org.schabi.newpipe.util.musicless.HijriDates;
 import org.schabi.newpipe.views.FocusOverlayView;
 
 import java.util.ArrayList;
@@ -187,6 +188,7 @@ public class MainActivity extends AppCompatActivity {
     private SharedPreferences.Editor sharedPrefEditor;
     private String activeProfileId;
     private boolean activeKidsMode;
+    private boolean showHijriDate;
     private NativePipController nativePipController;
     private ChangelogPromptController changelogPromptController;
     private GitHubStarPromptController githubStarPromptController;
@@ -257,6 +259,7 @@ public class MainActivity extends AppCompatActivity {
         sharedPrefEditor = sharedPreferences.edit();
         activeProfileId = ProfileManager.getActiveProfileId(this);
         activeKidsMode = KidsMode.isEnabled(this);
+        showHijriDate = HijriDates.isEnabled(this);
 
         mainBinding = ActivityMainBinding.inflate(getLayoutInflater());
         drawerLayoutBinding = mainBinding.drawerLayout;
@@ -849,9 +852,10 @@ public class MainActivity extends AppCompatActivity {
             ErrorUtil.showUiErrorSnackbar(this, "Setting up service toggle", e);
         }
 
-        if (sharedPreferences.getBoolean(Constants.KEY_THEME_CHANGE, false)) {
+        if (sharedPreferences.getBoolean(Constants.KEY_THEME_CHANGE, false)
+                || showHijriDate != HijriDates.isEnabled(this)) {
             if (DEBUG) {
-                Log.d(TAG, "Theme has changed, recreating activity...");
+                Log.d(TAG, "Appearance has changed, recreating activity...");
             }
             sharedPrefEditor.putBoolean(Constants.KEY_THEME_CHANGE, false).apply();
             ActivityCompat.recreate(this);

@@ -131,16 +131,18 @@ public final class Localization {
         return NumberFormat.getInstance(getAppLocale()).format(number);
     }
 
-    public static String formatDate(@NonNull final OffsetDateTime offsetDateTime) {
-        return DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-            .withLocale(getAppLocale())
-            .format(offsetDateTime.atZoneSameInstant(ZoneId.systemDefault()));
+    public static String formatDate(@NonNull final Context context,
+                                    @NonNull final OffsetDateTime offsetDateTime) {
+        final var date = offsetDateTime.atZoneSameInstant(ZoneId.systemDefault()).toLocalDate();
+        return org.schabi.newpipe.util.musicless.HijriDates.withHijri(context, date,
+                DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+                        .withLocale(getAppLocale()).format(date));
     }
 
     @SuppressLint("StringFormatInvalid")
     public static String localizeUploadDate(@NonNull final Context context,
                                             @NonNull final OffsetDateTime offsetDateTime) {
-        return context.getString(R.string.upload_date_text, formatDate(offsetDateTime));
+        return context.getString(R.string.upload_date_text, formatDate(context, offsetDateTime));
     }
 
     public static String localizeViewCount(@NonNull final Context context, final long viewCount) {

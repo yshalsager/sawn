@@ -21,6 +21,7 @@ import io.reactivex.rxjava3.disposables.Disposable
 import io.reactivex.rxjava3.schedulers.Schedulers
 import java.text.NumberFormat
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -32,6 +33,7 @@ import org.schabi.newpipe.extractor.channel.ChannelInfo
 import org.schabi.newpipe.local.feed.FeedDatabaseManager
 import org.schabi.newpipe.profiles.ProfileManager
 import org.schabi.newpipe.util.DeviceUtils
+import org.schabi.newpipe.util.musicless.HijriDates
 import org.schabi.newpipe.views.NewPipeTextView
 
 /** A local, read-only snapshot. Opening this dialog never triggers extraction or a feed refresh. */
@@ -79,16 +81,18 @@ class ChannelActivityDialog : DialogFragment() {
     }
 
     private fun summary(statistics: ChannelActivityStatistics, zone: ZoneId): String {
-        val date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault())
+        val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault())
+        fun date(day: LocalDate) = HijriDates.withHijri(requireContext(), day, formatter.format(day))
         val numbers = NumberFormat.getIntegerInstance()
         return buildList {
-            add(getString(R.string.channel_activity_coverage, date.format(statistics.windowStart), date.format(statistics.windowEnd), numbers.format(statistics.uploadDates.size)))
+            add(getString(R.string.channel_activity_coverage, date(statistics.windowStart), date(statistics.windowEnd), numbers.format(statistics.uploadDates.size)))
             if (statistics.uploadDates.isEmpty()) add(getString(R.string.channel_activity_empty))
-            statistics.latestKnownUpload?.let { add(getString(R.string.channel_activity_latest, date.format(it))) }
-            statistics.oldestObservedUpload?.let { add(getString(R.string.channel_activity_oldest, date.format(it))) }
+            statistics.latestKnownUpload?.let { add(getString(R.string.channel_activity_latest, date(it))) }
+            statistics.oldestObservedUpload?.let { add(getString(R.string.channel_activity_oldest, date(it))) }
             statistics.lastUpdated?.let {
                 val timestamp = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(Locale.getDefault()).withZone(zone)
-                add(getString(R.string.channel_activity_refresh, timestamp.format(it)))
+                val display = HijriDates.withHijri(requireContext(), it.atZone(zone).toLocalDate(), timestamp.format(it))
+                add(getString(R.string.channel_activity_refresh, display))
             }
             if (statistics.approximateDates > 0 || statistics.undatedItems > 0) {
                 add(getString(R.string.channel_activity_dates, numbers.format(statistics.approximateDates), numbers.format(statistics.undatedItems)))
@@ -103,10 +107,11 @@ class ChannelActivityDialog : DialogFragment() {
         val max = buckets.maxOf { it.count }.coerceAtLeast(1)
         val context = container.context
         val numbers = NumberFormat.getIntegerInstance()
-        val date = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(Locale.getDefault())
+        val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(Locale.getDefault())
+        fun date(day: LocalDate) = HijriDates.withHijri(context, day, formatter.format(day))
         val month = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.getDefault())
         for (bucket in buckets) {
-            val period = if (weekly) getString(R.string.channel_activity_week, date.format(bucket.start), date.format(bucket.end)) else month.format(bucket.start)
+            val period = if (weekly) getString(R.string.channel_activity_week, date(bucket.start), date(bucket.end)) else month.format(bucket.start)
             val label = getString(R.string.channel_activity_bucket, period, numbers.format(bucket.count))
             container.addView(
                 NewPipeTextView(context).apply {

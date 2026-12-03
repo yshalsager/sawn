@@ -17,6 +17,7 @@ import org.schabi.newpipe.local.LocalItemBuilder;
 import org.schabi.newpipe.local.history.HistoryRecordManager;
 import org.schabi.newpipe.util.DependentPreferenceHelper;
 import org.schabi.newpipe.util.Localization;
+import org.schabi.newpipe.util.musicless.HijriDates;
 import org.schabi.newpipe.util.ServiceHelper;
 import org.schabi.newpipe.util.image.CoilHelper;
 import org.schabi.newpipe.views.AnimatedProgressBar;
@@ -85,7 +86,8 @@ public class LocalStatisticStreamItemHolder extends LocalItemHolder {
         return Localization.concatenateStrings(
                 // watchCount
                 Localization.shortViewCount(itemBuilder.getContext(), entry.getWatchCount()),
-                dateTimeFormatter.format(entry.getLatestAccessDate()),
+                HijriDates.withHijri(itemBuilder.getContext(), entry.getLatestAccessDate()
+                        .toLocalDate(), dateTimeFormatter.format(entry.getLatestAccessDate())),
                 // serviceName
                 sourceName);
     }
@@ -128,6 +130,8 @@ public class LocalStatisticStreamItemHolder extends LocalItemHolder {
         }
 
         if (itemAdditionalDetails != null) {
+            itemAdditionalDetails.setMaxLines(HijriDates.isEnabled(itemBuilder.getContext())
+                    ? 3 : 1);
             itemAdditionalDetails.setText(getStreamInfoDetailLine(item, dateTimeFormatter));
         }
 

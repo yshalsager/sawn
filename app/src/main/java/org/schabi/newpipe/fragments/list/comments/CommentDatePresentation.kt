@@ -8,6 +8,7 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import org.schabi.newpipe.extractor.comments.CommentsInfoItem
 import org.schabi.newpipe.util.Localization
+import org.schabi.newpipe.util.musicless.HijriDates
 
 /** The date control uses local formatting and never invents a precise source timestamp. */
 object CommentDatePresentation {
@@ -34,10 +35,10 @@ object CommentDatePresentation {
         if (!isExact(context)) return relative.orEmpty()
         val date = item.uploadDate ?: return relative.orEmpty()
         // An estimated upload date remains explicitly approximate.
-        val localized = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-            .withLocale(Locale.getDefault())
-            .withZone(ZoneId.systemDefault())
-            .format(date.offsetDateTime().toInstant())
+        val day = date.offsetDateTime().atZoneSameInstant(ZoneId.systemDefault()).toLocalDate()
+        val gregorian = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+            .withLocale(Locale.getDefault()).format(day)
+        val localized = HijriDates.withHijri(context, day, gregorian)
         return if (date.isApproximation) "≈ $localized" else localized
     }
 }

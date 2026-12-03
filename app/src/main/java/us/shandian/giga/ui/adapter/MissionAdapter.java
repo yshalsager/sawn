@@ -68,6 +68,7 @@ import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.sync.SyncedDownloadMetadataRepository;
 import org.schabi.newpipe.streams.io.StoredFileHelper;
 import org.schabi.newpipe.util.Localization;
+import org.schabi.newpipe.util.musicless.HijriDates;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.image.CoilHelper;
 import org.schabi.newpipe.util.external_communication.ShareUtils;
@@ -298,8 +299,9 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
     }
 
     private String formatMissionDate(final long timestamp) {
-        return DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault())
-                .format(new Date(timestamp));
+        return HijriDates.withHijri(mContext, timestamp,
+                DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault())
+                        .format(new Date(timestamp)));
     }
 
     private String formatMetadataSummary(@NonNull Mission mission, @NonNull String size) {
