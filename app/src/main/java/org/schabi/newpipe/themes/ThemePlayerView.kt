@@ -9,13 +9,17 @@ import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
 import androidx.core.graphics.ColorUtils
+import org.schabi.newpipe.player.modesty.ModestyPictureAsset
 import org.schabi.newpipe.util.ThemeHelper
 
 /** Native decorative listening layouts; playback controls stay in the existing accessible layer. */
 class ThemePlayerView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
+    private val pictures = mutableMapOf<String, ModestyPictureAsset>()
     var pack: ThemePack? = ThemePacks.active(context)
         set(value) {
+            if (field == value) return
             field = value
+            pictures.clear()
             invalidate()
         }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -33,7 +37,7 @@ class ThemePlayerView @JvmOverloads constructor(context: Context, attrs: Attribu
         canvas.drawColor(Color.rgb(12, 12, 16))
         style.background?.let { id ->
             rect.set(0f, 0f, width.toFloat(), height.toFloat())
-            canvas.drawBitmap(theme.assets.getValue(id).bitmap, null, rect, paint)
+            picture(theme, id)?.let { canvas.drawBitmap(it, null, rect, paint) }
             canvas.drawColor(0x99000000.toInt())
         }
         val size = minOf(width.toFloat(), height.toFloat()) * 0.64f
@@ -85,7 +89,7 @@ class ThemePlayerView @JvmOverloads constructor(context: Context, attrs: Attribu
     }
 
     private fun artwork(canvas: Canvas, theme: ThemePack, x: Float, y: Float, radius: Float) {
-        val bitmap = theme.player.artwork?.let { theme.assets.getValue(it).bitmap } ?: return
+        val bitmap = theme.player.artwork?.let { picture(theme, it) } ?: return
         val save = canvas.save()
         canvas.clipPath(Path().apply { addCircle(x, y, radius, Path.Direction.CW) })
         rect.set(x - radius, y - radius, x + radius, y + radius)
@@ -93,6 +97,10 @@ class ThemePlayerView @JvmOverloads constructor(context: Context, attrs: Attribu
         canvas.drawBitmap(bitmap, null, rect, paint)
         canvas.restoreToCount(save)
     }
+    private fun picture(theme: ThemePack, id: String) = pictures.getOrPut(id) {
+        ModestyPictureAsset(context) { theme.assets.getValue(id).bitmap }
+    }.bitmap(::invalidate)
+
     companion object {
         @JvmStatic
         fun updatePresentation(binding: org.schabi.newpipe.databinding.PlayerBinding, listening: Boolean) {

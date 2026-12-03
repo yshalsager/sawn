@@ -88,7 +88,10 @@ class NotificationHelper internal constructor(
         showStreamNotifications(data, avatarIcon, canNotify)
         // Show summary notification
         if (manager.areNotificationsEnabled() && canNotify()) {
-            manager.notify(data.pseudoId, summaryBuilder.build())
+            val notification = summaryBuilder.build()
+            org.schabi.newpipe.player.modesty.ModestyFeedNotifications.post(context, notification) {
+                manager.notify(data.pseudoId, notification)
+            }
         }
     }
 
@@ -104,7 +107,9 @@ class NotificationHelper internal constructor(
                     createStreamNotification(stream, data, channelIcon)
                 // Artwork may finish after the channel was muted or the active profile changed.
                 if (!canNotify()) return
-                manager.notify(stream.url.hashCode(), notification)
+                org.schabi.newpipe.player.modesty.ModestyFeedNotifications.post(context, notification) {
+                    manager.notify(stream.url.hashCode(), notification)
+                }
             }
         }
     }

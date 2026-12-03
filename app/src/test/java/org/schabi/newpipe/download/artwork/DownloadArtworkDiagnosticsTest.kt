@@ -130,6 +130,22 @@ class DownloadArtworkDiagnosticsTest {
     }
 
     @Test
+    fun convertedWebpUsesWholePictureCoverWhenModelsAreUnavailable() {
+        val png = DownloadArtworkImageDecoder.decode(webp(32, 24), "image/webp") { false }!!
+        val policy = org.schabi.newpipe.player.modesty.Thumbnails.Policy(who = 1, style = 0, nsfw = false, ready = false)
+        val result = org.schabi.newpipe.player.modesty.ModestyDownloadArtwork.cover(RuntimeEnvironment.getApplication(), png, policy)!!
+        val original = BitmapFactory.decodeByteArray(png.bytes, 0, png.bytes.size)
+        val covered = BitmapFactory.decodeByteArray(result.bytes, 0, result.bytes.size)
+        try {
+            assertFalse(original.sameAs(covered))
+            assertEquals(32 to 24, DownloadArtworkImages.dimensions(result))
+        } finally {
+            original.recycle()
+            covered.recycle()
+        }
+    }
+
+    @Test
     fun convertedWebpIsEmbeddedInRealMp3AndM4aDownloadsWithoutChangingTheAudio() {
         val webp = webp(32, 24)
         responses["/webp"] = webp to "image/webp"
@@ -140,7 +156,7 @@ class DownloadArtworkDiagnosticsTest {
                 artworkRequest = DownloadArtworkRequest(format, arrayListOf(url("webp")))
             }
 
-            AudioArtworkFinalizer.finish(mission)
+            AudioArtworkFinalizer.finish(mission, RuntimeEnvironment.getApplication())
 
             assertTrue(mission.isFinished)
             assertTrue(mission.artworkRequest.completed)
@@ -204,7 +220,7 @@ class DownloadArtworkDiagnosticsTest {
             artworkRequest = DownloadArtworkRequest("mp3", arrayListOf(url("missing")))
         }
 
-        AudioArtworkFinalizer.finish(mission)
+        AudioArtworkFinalizer.finish(mission, RuntimeEnvironment.getApplication())
 
         assertTrue(mission.isFinished)
         assertTrue(mission.artworkRequest.completed)
@@ -222,7 +238,7 @@ class DownloadArtworkDiagnosticsTest {
             artworkRequest = DownloadArtworkRequest("m4a", arrayListOf(url("html")))
         }
 
-        AudioArtworkFinalizer.finish(mission)
+        AudioArtworkFinalizer.finish(mission, RuntimeEnvironment.getApplication())
 
         assertTrue(mission.isFinished)
         assertTrue(mission.artworkRequest.completed)
@@ -242,7 +258,7 @@ class DownloadArtworkDiagnosticsTest {
             }
         }
 
-        AudioArtworkFinalizer.finish(mission)
+        AudioArtworkFinalizer.finish(mission, RuntimeEnvironment.getApplication())
 
         assertTrue(mission.isFinished)
         assertArrayEquals(original, output.readBytes())

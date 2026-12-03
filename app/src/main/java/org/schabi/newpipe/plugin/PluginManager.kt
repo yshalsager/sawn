@@ -6,7 +6,6 @@ package org.schabi.newpipe.plugin
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.util.Log
@@ -487,7 +486,7 @@ object PluginManager {
 
     @JvmStatic
     fun getIcon(context: Context, serviceId: Int): Drawable? = icons[serviceId]?.let {
-        BitmapDrawable(context.resources, it)
+        org.schabi.newpipe.player.modesty.ModestyPictureAsset.drawable(context, it)
     }
 
     @JvmStatic fun getLoadedManifest(serviceId: Int): PluginManifest? = loaded[serviceId]

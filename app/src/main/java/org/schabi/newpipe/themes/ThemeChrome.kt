@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewTreeObserver
 import androidx.core.graphics.ColorUtils
 import org.schabi.newpipe.databinding.ActivityMainBinding
+import org.schabi.newpipe.player.modesty.ModestyPictureAsset
 import org.schabi.newpipe.util.ThemeHelper
 
 /** Bounded native backdrop sampling. Never captures the player surface or blurs text/controls. */
@@ -54,6 +55,7 @@ internal class GlassBackdrop(
     private var lastCapture = 0L
     private var observer: ViewTreeObserver? = null
     private val rect = RectF()
+    private val skinPicture = pack.skin?.let { id -> ModestyPictureAsset(target.context) { pack.assets.getValue(id).bitmap } }
 
     init {
         target.addOnAttachStateChangeListener(this)
@@ -91,7 +93,7 @@ internal class GlassBackdrop(
         val canvas = Canvas(frame)
         paint.alpha = 255
         canvas.drawColor(surface)
-        val skin = pack.skin?.let { pack.assets.getValue(it).bitmap }
+        val skin = skinPicture?.bitmap(target::invalidate)
         if (skin != null) {
             canvas.drawBitmap(skin, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), paint)
         } else if (source.width > 0 && source.height > 0 && source.isShown) {

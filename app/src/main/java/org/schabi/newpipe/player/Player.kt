@@ -953,7 +953,7 @@ class Player(
         base,
         presentationMetadata,
         radioNowPlayingController.currentSnapshot()
-    )
+    ).let { org.schabi.newpipe.player.modesty.ModestyArtwork.sessionMetadata(context, it) }
 
     internal fun onRadioPresentationChanged() {
         val snapshot = radioNowPlayingController.currentSnapshot()

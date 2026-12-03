@@ -169,9 +169,10 @@ internal class PlayerThumbnailController(private val player: Player) {
         updateThumbnail(null)
     }
 
-    fun getCurrentThumbnail(): Bitmap? = currentThumbnail
+    fun getCurrentThumbnail(): Bitmap? = org.schabi.newpipe.player.modesty.ModestyFilter.playerPicture(player.context, currentThumbnail)
 
-    private fun updateThumbnail(bitmap: Bitmap?) {
+    private fun updateThumbnail(candidate: Bitmap?) {
+        val bitmap = org.schabi.newpipe.player.modesty.ModestyFilter.playerPicture(player.context, candidate)
         if (currentThumbnail !== bitmap) {
             currentThumbnail = bitmap
             player.UIs().call { ui -> ui.onThumbnailLoaded(bitmap) }

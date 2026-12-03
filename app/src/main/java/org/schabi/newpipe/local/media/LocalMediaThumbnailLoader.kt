@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicLong
 import org.schabi.newpipe.App
 import org.schabi.newpipe.R
 import org.schabi.newpipe.extractor.stream.StreamType
+import org.schabi.newpipe.player.modesty.Thumbnails
 import org.schabi.newpipe.player.playqueue.PlayQueueItem
 import org.schabi.newpipe.util.DevicePerformance
 import org.schabi.newpipe.util.image.CoilHelper
@@ -200,7 +201,9 @@ object LocalMediaThumbnailLoader {
                 R.drawable.placeholder_thumbnail_audio
             }
         )
-        val requestKey = "$isVideo:$contentUri"
+        val context = target.context.applicationContext
+        val policy = Thumbnails.policy(context)
+        val requestKey = "${policy.signature}:$isVideo:$contentUri"
         val generation = cacheGeneration.get()
         if (!ImageStrategy.shouldLoadImages()) return
         target.tag = requestKey
@@ -210,7 +213,6 @@ object LocalMediaThumbnailLoader {
             return
         }
 
-        val context = target.context.applicationContext
         thumbnailExecutor.execute {
             if (!ImageStrategy.shouldLoadImages()) return@execute
             val bitmap = loadBitmap(
@@ -220,10 +222,15 @@ object LocalMediaThumbnailLoader {
                 isVideo,
                 mimeType,
                 thumbnailUri,
-                generation
+                generation,
+                policy
             )
             mainHandler.post {
-                if (generation == cacheGeneration.get() && target.tag == requestKey && bitmap != null && ImageStrategy.shouldLoadImages()) target.setImageBitmap(bitmap)
+                if (generation == cacheGeneration.get() && target.tag == requestKey && bitmap != null &&
+                    ImageStrategy.shouldLoadImages() && policy.signature == Thumbnails.policy(context).signature
+                ) {
+                    target.setImageBitmap(bitmap)
+                }
             }
         }
     }
@@ -247,21 +254,26 @@ object LocalMediaThumbnailLoader {
         isVideo: Boolean,
         mimeType: String?,
         thumbnailUri: String?,
-        generation: Long
+        generation: Long,
+        policy: Thumbnails.Policy = Thumbnails.policy(context)
     ): Bitmap? {
         if (generation != cacheGeneration.get()) return null
-        val requestKey = "$isVideo:$contentUri"
+        val requestKey = "${policy.signature}:$isVideo:$contentUri"
         cached(requestKey, generation)?.let { return it }
         val artwork = thumbnailUri
             ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
             ?.let { CoilHelper.loadCachedThumbnailBlocking(context, it, ARTWORK_MAX_DIMENSION) }
         val resolver = context.contentResolver
-        val bitmap = artwork ?: if (isVideo) {
+        val local = if (artwork != null) {
+            null // Remote artwork already went through Coil's picture check.
+        } else if (isVideo) {
             loadVideoThumbnail(resolver, contentUri, mediaStoreId)
         } else {
             loadEmbeddedArtwork(resolver, contentUri, mimeType)
                 ?: loadArtworkUri(resolver, thumbnailUri)
         }
+        val bitmap = artwork ?: local?.let { runCatching { Thumbnails.cover(context, it, policy) }.getOrNull() }
+        if (policy.signature != Thumbnails.policy(context).signature) return null
         if (bitmap != null) cache(requestKey, bitmap, generation)
         return bitmap
     }

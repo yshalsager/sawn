@@ -373,6 +373,10 @@ public final class ShareUtils {
     private static ClipData generateClipDataForImagePreview(
             @NonNull final Context context,
             @NonNull final String thumbnailUrl) {
+        // This system preview reads unfiltered source bytes directly from Coil's disk cache.
+        if (org.schabi.newpipe.player.modesty.ModestyFilter.isOn(context)) {
+            return null;
+        }
         try {
             // Save the image in memory to the application's cache because we need a URI to the
             // image to generate a ClipData which will show the share sheet, and so an image file

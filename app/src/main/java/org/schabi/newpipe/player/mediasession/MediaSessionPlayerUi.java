@@ -44,6 +44,12 @@ public class MediaSessionPlayerUi extends PlayerUi
     @NonNull
     private final List<String> notificationActionKeys;
     private boolean shouldIgnoreHardwareMediaButtons = false;
+    private final SharedPreferences.OnSharedPreferenceChangeListener coverChanged =
+            (preferences, key) -> {
+                if (metadataPlayer != null) {
+                    metadataPlayer.refreshMetadata();
+                }
+            };
 
     // used to check whether any notification action changed, before sending costly updates
     private List<NotificationActionData> prevNotificationActions = List.of();
@@ -70,6 +76,8 @@ public class MediaSessionPlayerUi extends PlayerUi
         metadataPlayer = new MetadataSessionPlayer(getForwardingPlayer(),
                 player::resolvedMediaMetadata);
         mediaSession.setPlayer(metadataPlayer);
+        org.schabi.newpipe.player.modesty.ModestyFilter.prefs(context)
+                .registerOnSharedPreferenceChangeListener(coverChanged);
 
         // listen to changes to ignore_hardware_media_buttons_key
         updateShouldIgnoreHardwareMediaButtons(player.getPrefs());
@@ -83,6 +91,8 @@ public class MediaSessionPlayerUi extends PlayerUi
     @Override
     public void destroyPlayer() {
         super.destroyPlayer();
+        org.schabi.newpipe.player.modesty.ModestyFilter.prefs(context)
+                .unregisterOnSharedPreferenceChangeListener(coverChanged);
         player.getPrefs().unregisterOnSharedPreferenceChangeListener(this);
         player.getService().setShouldIgnoreHardwareMediaButtons(false);
         if (mediaSession.getPlayer() != browserPlayer) {

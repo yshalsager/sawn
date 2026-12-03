@@ -497,7 +497,7 @@ public class DownloadMission extends Mission {
         if (artworkRequest != null && !artworkRequest.completed) {
             // Persist successful conversion before the separate, recoverable artwork stage.
             writeThisToFile();
-            threads = new Thread[]{runAsync(1, () -> AudioArtworkFinalizer.finish(this))};
+            threads = new Thread[]{runAsync(1, () -> AudioArtworkFinalizer.finish(this, org.schabi.newpipe.App.getInstance()))};
             return;
         }
 

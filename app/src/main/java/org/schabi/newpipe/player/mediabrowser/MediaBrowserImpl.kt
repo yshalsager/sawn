@@ -556,14 +556,10 @@ class MediaBrowserImpl(
 
     companion object {
         private val TAG: String = MediaBrowserImpl::class.java.getSimpleName()
+    }
 
-        fun imageUriOrNullIfDisabled(url: String?): Uri? {
-            return if (ImageStrategy.shouldLoadImages()) {
-                url?.toUri()
-            } else {
-                null
-            }
-        }
+    private fun imageUriOrNullIfDisabled(url: String?): Uri? = url?.toUri()?.takeIf {
+        ImageStrategy.shouldLoadImages() && !org.schabi.newpipe.player.modesty.ModestyFilter.isOn(context)
     }
 
     private fun resourceUri(@DrawableRes resourceId: Int): Uri {
