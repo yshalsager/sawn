@@ -46,9 +46,11 @@ internal class DownloadPickerResultHandler(
     private val context: Context,
     private val downloadManager: DownloadManager?,
     private val readyListener: DownloadReadyListener,
-    private val failureListener: DownloadFailureListener
+    private val failureListener: DownloadFailureListener,
+    private val processed: Boolean = false
 ) {
     fun handleSaveAs(result: ActivityResult) {
+        if (processed) return
         val resolved = resolve(result)
         when (resolved.action) {
             DownloadPickerResultAction.CANCELLED -> return
@@ -157,7 +159,7 @@ internal class DownloadPickerResultHandler(
             manager,
             readyListener,
             failureListener
-        ).check(mainStorage, targetFile, filename, mime)
+        ).check(mainStorage, targetFile, filename, mime, processed)
     }
 
     private fun resolve(result: ActivityResult): ResolvedPickerResult {

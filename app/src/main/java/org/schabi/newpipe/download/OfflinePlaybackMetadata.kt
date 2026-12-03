@@ -39,6 +39,8 @@ data class OfflineDownloadMetadata @JvmOverloads constructor(
     val uploaderUrl: String? = null
 ) : Serializable {
     @JvmField var saved = false
+
+    @JvmField var voicesOnly = false
     companion object {
         private const val serialVersionUID = 1L
     }
@@ -52,6 +54,7 @@ data class ResolvedOfflineMedia(
     val durationMillis: Long = 0,
     val captionIdentities: Map<String, String> = emptyMap(),
     val staleDownload: Boolean = false,
+    val voicesOnly: Boolean = false,
     /** True only when a download-time record matches the accessible file's current signature. */
     val verifiedDownload: Boolean = false
 )
@@ -91,7 +94,11 @@ object OfflinePlaybackMetadata {
     fun completed(mission: DownloadMission) {
         val metadata = mission.offlineMetadata ?: return
         if (metadata.saved || mission.isCancellationRequested) return
-        runCatching { save(App.instance, mission.storage.uri.toString(), mission.storage.name.orEmpty(), metadata) }
+        try {
+            save(App.instance, mission.storage.uri.toString(), mission.storage.name.orEmpty(), metadata)
+        } catch (error: Exception) {
+            if (metadata.voicesOnly) throw org.schabi.newpipe.player.musicless.MusiclessSeparationException(error)
+        }
         metadata.saved = true
     }
 
@@ -130,7 +137,10 @@ object OfflinePlaybackMetadata {
 
     @WorkerThread
     fun save(context: Context, uri: String, filename: String, metadata: OfflineDownloadMetadata) {
-        val file = identity(context, uri) ?: return
+        val file = identity(context, uri) ?: run {
+            check(!metadata.voicesOnly) { "Cannot verify voices-only file" }
+            return
+        }
         val chapterJson = JSONArray()
         metadata.chapters.forEach { chapterJson.put(JSONObject().put("title", it.title).put("start", it.startMillis)) }
         val json = JSONObject().put("version", 1).put("signature", file.signature).put("uri", uri)
@@ -138,6 +148,7 @@ object OfflinePlaybackMetadata {
             .put("title", metadata.title).put("uploader", metadata.uploader).put("duration", metadata.durationMillis)
             .put("uploaderUrl", metadata.uploaderUrl)
             .put("kind", metadata.kind.toString()).put("partial", metadata.partial).put("chapters", chapterJson)
+            .put("voicesOnly", metadata.voicesOnly)
         val bytes = json.toString().toByteArray()
         require(bytes.size <= MAX_RECORD_BYTES)
         synchronized(lock) {
@@ -271,6 +282,7 @@ object OfflinePlaybackMetadata {
             info,
             duration,
             captionIdentities,
+            voicesOnly = saved?.optBoolean("voicesOnly", false) == true,
             verifiedDownload = saved != null && kind in listOf('a', 'v')
         )
     }

@@ -235,6 +235,11 @@
             android:label="@string/title_activity_about" />
 
         <service
+            android:name=".player.musicless.MusiclessPhoneService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
             android:name=".local.feed.service.FeedLoadService"
             android:foregroundServiceType="dataSync" />
 

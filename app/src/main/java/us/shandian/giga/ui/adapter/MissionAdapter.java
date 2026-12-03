@@ -283,12 +283,7 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
             h.progress.setProgress(0.0f);
             h.size.setText(formatMetadataSummary(item.mission, Utility.formatBytes(item.mission.length)));
 
-            DateFormat dateFormat = DateFormat.getDateInstance(
-                    DateFormat.MEDIUM,
-                    Locale.getDefault()
-            );
-            Date date = new Date(item.mission.timestamp);
-            h.date.setText(dateFormat.format(date));
+            h.date.setText(formatMissionDate(item.mission.timestamp));
         } else {
             h.progress.setMarquee(false);
             h.status.setText("100%");
@@ -298,10 +293,13 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
                     Utility.formatBytes(item.mission.length)
             ));
 
-            DateFormat dateFormat = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault());
-            Date date = new Date(item.mission.timestamp);
-            h.date.setText(dateFormat.format(date));
+            h.date.setText(formatMissionDate(item.mission.timestamp));
         }
+    }
+
+    private String formatMissionDate(final long timestamp) {
+        return DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault())
+                .format(new Date(timestamp));
     }
 
     private String formatMetadataSummary(@NonNull Mission mission, @NonNull String size) {
@@ -366,7 +364,9 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
         } else if (!mission.running) {
             state = mission.enqueued ? R.string.queued : R.string.paused;
         } else if (mission.isPsRunning()) {
-            state = mission.isConvertingToMp3()
+            state = org.schabi.newpipe.player.musicless.MusiclessDownload.isMusicless(mission.psAlgorithm)
+                    ? org.schabi.newpipe.player.musicless.MusiclessDownload.progressLabel(mission.psAlgorithm)
+                    : mission.isConvertingToMp3()
                     ? R.string.converting_to_mp3 : R.string.post_processing;
         } else if (mission.isRecovering()) {
             state = R.string.recovering;
@@ -592,7 +592,10 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
                 break;
             case ERROR_POSTPROCESSING:
             case ERROR_POSTPROCESSING_HOLD:
-                showError(mission, UserAction.DOWNLOAD_POSTPROCESSING, R.string.error_postprocessing_failed);
+                showError(mission, UserAction.DOWNLOAD_POSTPROCESSING,
+                        org.schabi.newpipe.player.musicless.MusiclessDownload.isMusicless(mission.psAlgorithm)
+                                ? org.schabi.newpipe.player.musicless.MusiclessDownload.failureLabel(mission.psAlgorithm)
+                                : R.string.error_postprocessing_failed);
                 return;
             case ERROR_INSUFFICIENT_STORAGE:
                 msg = R.string.error_insufficient_storage_left;
@@ -1112,7 +1115,9 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
 
             if (mission != null) {
                 deleteEntry.setVisible(true);
-                if (mission.hasInvalidStorage()) {
+                if (!org.schabi.newpipe.player.musicless.MusiclessFiles.isCleaning(mission.storage)
+                        && (mission.hasInvalidStorage()
+                        || org.schabi.newpipe.player.musicless.MusiclessDownload.needsRetry(mission))) {
                     retry.setVisible(true);
                     delete.setVisible(true);
                     showError.setVisible(true);

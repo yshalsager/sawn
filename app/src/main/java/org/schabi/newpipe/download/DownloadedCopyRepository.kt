@@ -24,6 +24,7 @@ import us.shandian.giga.get.sqlite.FinishedMissionStore
 
 /** Keeps the service URL as identity while using a verified local file as the media source. */
 class DownloadedStreamInfo(val copyUri: String, service: Int, sourceUrl: String, title: String) : StreamInfo(service, sourceUrl, sourceUrl, title) {
+    var voicesOnly: Boolean = false
     var localIdentity: String = ""
     var captionIdentities: Map<String, String> = emptyMap()
         internal set
@@ -34,7 +35,7 @@ object DownloadedCopyRepository {
     private val rejectedCopies = ConcurrentHashMap.newKeySet<String>()
 
     internal fun sameSource(serviceId: Int, requested: String, downloaded: String): Boolean {
-        if (downloaded.contains("wizestream-segments=")) return false
+        if (downloaded.contains("wizestream-segments=") || downloaded.contains("wizestream-no-silence=")) return false
         return runCatching {
             if (serviceId == ServiceList.YouTube.serviceId) {
                 val factory = YoutubeStreamLinkHandlerFactory.getInstance()
@@ -90,6 +91,7 @@ object DownloadedCopyRepository {
         info.sponsorBlockSegments = OfflineSponsorBlockStore.load(context, uri).toTypedArray()
         val offline = OfflinePlaybackMetadata.resolve(context, uri, mission, finished)
         if (offline.staleDownload || offline.sourceInfo?.let { it.serviceId != service || !sameSource(service, url, it.url) } == true) return@runCatching null
+        info.voicesOnly = offline.voicesOnly
         info.localIdentity = offline.identity
         info.captionIdentities = offline.captionIdentities.toMap()
         info.streamSegments = offline.chapters

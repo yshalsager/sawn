@@ -82,8 +82,19 @@ internal class DownloadStorageCoordinator(
         mainStorage: StoredDirectoryHelper?,
         targetFile: Uri?,
         filename: String,
-        mime: String?
+        mime: String?,
+        processed: Boolean = false
     ) {
+        if (processed) {
+            val stage = runCatching {
+                org.schabi.newpipe.player.musicless.MusiclessDownloadDestination.stage(context, requireNotNull(mainStorage), filename)
+            }.getOrElse {
+                failureListener.onDownloadFailure(R.string.error_file_creation)
+                return
+            }
+            readyListener.onDownloadReady(stage, mainStorage)
+            return
+        }
         val storage = try {
             when {
                 mainStorage == null -> StoredFileHelper(

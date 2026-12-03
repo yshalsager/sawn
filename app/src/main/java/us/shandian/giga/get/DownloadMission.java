@@ -31,7 +31,6 @@ import org.schabi.newpipe.streams.io.SharpStream;
 import org.schabi.newpipe.streams.io.StoredFileHelper;
 import us.shandian.giga.postprocessing.Postprocessing;
 import us.shandian.giga.service.DownloadManagerService;
-import us.shandian.giga.util.Utility;
 
 import static org.schabi.newpipe.BuildConfig.DEBUG;
 
@@ -508,7 +507,7 @@ public class DownloadMission extends Mission {
         if (offlineMetadata != null && !offlineMetadata.saved) {
             // Persist optional chapter/transcript metadata once the audio artwork stage completes.
             writeThisToFile();
-            org.schabi.newpipe.download.OfflinePlaybackMetadata.completed(this);
+            if (!org.schabi.newpipe.player.musicless.MusiclessDownload.completeMetadata(this)) return;
         }
         if (isCancellationRequested()) {
             return;
@@ -562,7 +561,7 @@ public class DownloadMission extends Mission {
         running = true;
         errCode = ERROR_NOTHING;
 
-        if (hasInvalidStorage()) {
+        if (hasInvalidStorage() || !org.schabi.newpipe.player.musicless.MusiclessDownloadDestination.canWrite(this)) {
             notifyError(ERROR_FILE_CREATION, null);
             return;
         }
@@ -659,10 +658,12 @@ public class DownloadMission extends Mission {
         }
 
         final boolean postprocessingWasRunning = isPsRunning();
+        final boolean musiclessCleanup = org.schabi.newpipe.player.musicless.MusiclessDownload.needsCancellationCleanup(this, alsoDeleteFile);
         deleteFileOnCancel = alsoDeleteFile;
         deleted = true;
         running = false;
         enqueued = false;
+        final boolean cancellationRecorded = !musiclessCleanup || org.schabi.newpipe.player.musicless.MusiclessDownload.recordCancellation(this, LOCK);
         if (artworkRequest != null) artworkRequest.cancelFetch();
 
         if (init != null) {
@@ -677,8 +678,11 @@ public class DownloadMission extends Mission {
 
         notify(DownloadManagerService.MESSAGE_DELETED);
 
-        boolean result = deleteThisFromFile();
-        if (alsoDeleteFile && !super.delete()) {
+        boolean result = musiclessCleanup ? cancellationRecorded : deleteThisFromFile();
+        if (musiclessCleanup) {
+            result &= org.schabi.newpipe.player.musicless.MusiclessFiles.cancel(
+                    this, init, threads.clone(), this::deleteThisFromFile);
+        } else if (alsoDeleteFile && !org.schabi.newpipe.player.musicless.MusiclessDownload.isMusicless(psAlgorithm) && !super.delete()) {
             result = false;
         }
         return result;
@@ -709,7 +713,10 @@ public class DownloadMission extends Mission {
         blocks = null;
         blockAcquired = null;
 
-        if (rollback) current = 0;
+        if (rollback) {
+            current = 0;
+            org.schabi.newpipe.player.musicless.MusiclessDownload.setCancelled(psAlgorithm, false);
+        }
         if (persistChanges) writeThisToFile();
     }
 
@@ -728,7 +735,7 @@ public class DownloadMission extends Mission {
     void writeThisToFile() {
         synchronized (LOCK) {
             if (metadata == null) return;
-            Utility.writeToFile(metadata, this);
+            org.schabi.newpipe.player.musicless.MusiclessDownload.writeMissionRecord(this);
             writingToFile = false;
         }
     }
@@ -948,12 +955,7 @@ public class DownloadMission extends Mission {
 
     private boolean deleteThisFromFile() {
         synchronized (LOCK) {
-            if (metadata == null) {
-                return true;
-            }
-            final boolean result = metadata.delete();
-            metadata = null;
-            return result;
+            return org.schabi.newpipe.player.musicless.MusiclessDownload.deleteMissionRecord(this);
         }
     }
 

@@ -42,6 +42,9 @@ public abstract class Postprocessing implements Serializable {
         Postprocessing instance;
 
         switch (algorithmName) {
+            case org.schabi.newpipe.player.musicless.MusiclessDownload.ALGORITHM:
+                instance = new MusiclessPostprocessing();
+                break;
             case ALGORITHM_HLS_TO_MP4:
                 instance = new HlsToMp4Postprocessing();
                 break;

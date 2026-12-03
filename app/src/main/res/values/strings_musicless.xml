@@ -10,4 +10,11 @@
     <string name="musicless_preparing">Preparing voices…</string>
     <string name="musicless_removing">Removing music</string>
     <string name="musicless_failed">Couldn\'t remove the music</string>
+    <string name="musicless_skip_silence">Skip silence</string>
+    <string name="musicless_skipping_silence">Skipping silence</string>
+    <string name="musicless_audio_failed">Couldn\'t process the audio</string>
+    <string name="musicless_save">Save without music</string>
+    <string name="musicless_save_silence">Save without music and silence</string>
+    <string name="musicless_saved">Saved without music</string>
+    <string name="musicless_read_failed">Couldn\'t remove the music: file access was lost. Open the file again and retry.</string>
 </resources>
