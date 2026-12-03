@@ -204,6 +204,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
     }
 
     private VideoAdjustmentControl videoAdjustmentControl;
+    private org.schabi.newpipe.player.musicless.MusiclessPlayerButtons filterButtons;
 
     @Override
     protected void initListeners() {
@@ -238,6 +239,8 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
         }
         videoAdjustmentControl = VideoAdjustmentControl.forMainPlayer(
                 binding.videoAdjustmentsButton, player, this::getParentActivity);
+        filterButtons = new org.schabi.newpipe.player.musicless.MusiclessPlayerButtons(
+                binding, this::getParentActivity);
         binding.listenModeButton.setOnClickListener(v -> {
             final boolean listening = player.getPlaybackPresentationMode()
                     == PlaybackPresentationMode.LISTEN_VISUALIZER;
@@ -347,6 +350,8 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
         binding.sleepTimerButton.setOnClickListener(null);
         binding.equalizerButton.setOnClickListener(null);
         binding.volumeBoostButton.setOnClickListener(null);
+        filterButtons.close();
+        filterButtons = null;
         if (videoAdjustmentControl != null) {
             videoAdjustmentControl.close();
             videoAdjustmentControl = null;
