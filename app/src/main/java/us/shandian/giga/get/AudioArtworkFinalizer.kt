@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package us.shandian.giga.get
 
+import android.content.Context
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -10,6 +11,8 @@ import java.security.MessageDigest
 import org.schabi.newpipe.download.artwork.AudioArtworkTags
 import org.schabi.newpipe.download.artwork.DownloadArtworkDiagnostics
 import org.schabi.newpipe.download.artwork.DownloadArtworkImages
+import org.schabi.newpipe.player.modesty.ModestyDownloadArtwork
+import org.schabi.newpipe.player.modesty.Thumbnails
 import org.schabi.newpipe.streams.io.SharpStream
 
 /** Optional final stage for every supported audio route, including files that need no conversion. */
@@ -35,9 +38,9 @@ object AudioArtworkFinalizer {
     }
 
     @JvmStatic
-    fun finish(mission: DownloadMission) {
+    fun finish(mission: DownloadMission, context: Context) {
         try {
-            apply(mission)
+            apply(mission, context)
             if (mission.isCancellationRequested) return
             mission.artworkRequest?.completed = true
             mission.length = mission.storage.length()
@@ -52,7 +55,7 @@ object AudioArtworkFinalizer {
         }
     }
 
-    private fun apply(mission: DownloadMission) {
+    private fun apply(mission: DownloadMission, context: Context) {
         val request = mission.artworkRequest ?: return
         val metadata = mission.metadata ?: run {
             DownloadArtworkDiagnostics.report("download_metadata_unavailable")
@@ -79,7 +82,10 @@ object AudioArtworkFinalizer {
                     if (!mission.isCancellationRequested) DownloadArtworkDiagnostics.report("existing_cover_read_failed", it)
                 }.getOrNull()
             if (cover != null) return
-            val artwork = request.sourceCover ?: DownloadArtworkImages.fetch(request, mission::isCancellationRequested) ?: return
+            val source = request.sourceCover ?: DownloadArtworkImages.fetch(request, mission::isCancellationRequested) ?: return
+            val picturePolicy = Thumbnails.policy(context)
+            val artwork = runCatching { ModestyDownloadArtwork.cover(context, source, picturePolicy) }
+                .onFailure { DownloadArtworkDiagnostics.report("thumbnail_cover_failed", it) }.getOrNull() ?: return
             if (mission.isCancellationRequested) throw InterruptedIOException()
             val length = mission.storage.length()
             if (length <= 0) {
@@ -128,7 +134,7 @@ object AudioArtworkFinalizer {
                 if (!mission.isCancellationRequested) DownloadArtworkDiagnostics.report("${preparationStage}_failed", it)
             }.getOrDefault(false)
             if (mission.isCancellationRequested) throw InterruptedIOException()
-            if (!prepared) return
+            if (!prepared || picturePolicy != Thumbnails.policy(context)) return
 
             val journalReady = runCatching {
                 FileOutputStream(journal).use {

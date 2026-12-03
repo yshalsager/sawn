@@ -28,7 +28,7 @@ internal class NotificationImages(
     private var deadline: Long? = null
 
     fun load(url: String?, width: Int, height: Int): Bitmap? {
-        if (url.isNullOrBlank() || !ImageStrategy.shouldLoadImages()) return null
+        if (url.isNullOrBlank() || !ImageStrategy.shouldLoadImages() || org.schabi.newpipe.player.modesty.ModestyFilter.isOn(context)) return null
         val started = now()
         val end = deadline ?: (started + budgetMillis).also { deadline = it }
         val timeout = minOf(perImageTimeoutMillis, end - started)

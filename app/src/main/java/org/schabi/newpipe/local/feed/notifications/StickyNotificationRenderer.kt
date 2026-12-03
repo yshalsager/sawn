@@ -144,7 +144,10 @@ object StickyNotificationRenderer {
                 cancelAll(context)
                 return
             }
-            manager.notify(tag, NOTIFICATION_ID, sticky(builder))
+            val notification = sticky(builder)
+            org.schabi.newpipe.player.modesty.ModestyFeedNotifications.post(context, notification) {
+                manager.notify(tag, NOTIFICATION_ID, notification)
+            }
         }
     }
 
@@ -166,7 +169,7 @@ object StickyNotificationRenderer {
     private fun canPost(context: Context, profileId: String, generation: String): Boolean = NotificationHelper.areNewStreamsNotificationsEnabled(context) &&
         StickyNotificationCoordinator.canOpen(context, profileId, generation)
 
-    private fun showImages(context: Context): Boolean = ImageStrategy.shouldLoadImages() && PreferenceManager.getDefaultSharedPreferences(context)
+    private fun showImages(context: Context): Boolean = !org.schabi.newpipe.player.modesty.ModestyFilter.isOn(context) && ImageStrategy.shouldLoadImages() && PreferenceManager.getDefaultSharedPreferences(context)
         .getBoolean(context.getString(R.string.streams_notifications_thumbnails_key), true)
 
     private fun currentEntries(profileId: String, generation: String, pending: List<PendingStreamNotification>): List<PendingStreamNotification> = pending.asSequence()

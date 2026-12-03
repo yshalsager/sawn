@@ -102,7 +102,7 @@ class AudioArtworkDeviceTest {
                 assertEquals(index == 0, storage.isDirect)
                 val cover = fixture("cover.jpg")
                 val mission = mission(directory, storage, format, cover)
-                AudioArtworkFinalizer.finish(mission)
+                AudioArtworkFinalizer.finish(mission, context)
                 assertTrue(mission.isFinished)
                 val retriever = MediaMetadataRetriever()
                 try {
@@ -138,7 +138,7 @@ class AudioArtworkDeviceTest {
                 }
             }
             val failed = mission(directory, storage, "mp3", fixture("cover.png"))
-            AudioArtworkFinalizer.finish(failed)
+            AudioArtworkFinalizer.finish(failed, context)
             assertTrue(failed.isFinished)
             assertArrayEquals(bytes, output.readBytes())
 
@@ -147,7 +147,7 @@ class AudioArtworkDeviceTest {
             File(work, recovering.metadata.name + ".original").writeBytes(bytes)
             File(work, recovering.metadata.name + ".writing").writeText(recovering.storage.uri.toString())
             output.writeBytes(byteArrayOf(1, 2, 3))
-            AudioArtworkFinalizer.finish(recovering)
+            AudioArtworkFinalizer.finish(recovering, context)
             assertTrue(recovering.isFinished)
             assertArrayEquals(bytes, output.readBytes())
             assertTrue(work.listFiles().orEmpty().isEmpty())
@@ -167,7 +167,7 @@ class AudioArtworkDeviceTest {
             assertArrayEquals(cover, mission.artworkRequest.sourceCover!!.bytes)
             // Existing conversion/demux produces a new container; the captured source cover remains.
             converted.writeBytes(fixture("tone.mp3"))
-            AudioArtworkFinalizer.finish(mission)
+            AudioArtworkFinalizer.finish(mission, context)
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(converted.path)
@@ -210,7 +210,7 @@ class AudioArtworkDeviceTest {
                     }
                 }
                 download = mission(directory, storage, "mp3", fixture("cover.png"))
-                AudioArtworkFinalizer.finish(download)
+                AudioArtworkFinalizer.finish(download, context)
                 assertFalse("Cancelled artwork must not publish completion", download.isFinished)
                 if (alsoDeleteFile) assertFalse(output.exists()) else assertArrayEquals(bytes, output.readBytes())
                 assertTrue(File(directory, "artwork").listFiles().orEmpty().isEmpty())

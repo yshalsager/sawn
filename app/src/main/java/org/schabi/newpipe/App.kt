@@ -167,6 +167,7 @@ open class App :
         ServiceHelper.initServices(this)
 
         // Initialize image loader
+        org.schabi.newpipe.player.modesty.ModestyPictureLifecycle.install(this)
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
         ImageStrategy.setPreferredImageQuality(
             PreferredImageQuality.fromPreferenceKey(
@@ -226,6 +227,7 @@ open class App :
             }
             .crossfade(true)
             .components {
+                add(org.schabi.newpipe.player.modesty.ModestyImageInterceptor)
                 add(OkHttpNetworkFetcherFactory(callFactory = DownloaderCallFactory))
             }.build()
     }
