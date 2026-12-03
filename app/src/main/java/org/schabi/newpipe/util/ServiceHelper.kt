@@ -325,16 +325,19 @@ object ServiceHelper {
 
     @JvmStatic
     fun configureMembersOnlyFilter(context: Context) {
-        setHideMembersOnlyVideos(MembersOnlyContentHelper.shouldHide(context))
+        val hideShorts = PreferenceManager.getDefaultSharedPreferences(context)
+            .getBoolean(context.getString(R.string.sawn_hide_youtube_shorts_key), false)
+        setHideMembersOnlyVideos(MembersOnlyContentHelper.shouldHide(context), hideShorts)
     }
 
     @JvmStatic
-    fun setHideMembersOnlyVideos(hideMembersOnlyVideos: Boolean) {
+    @JvmOverloads
+    fun setHideMembersOnlyVideos(hideMembersOnlyVideos: Boolean, hideShorts: Boolean? = null) {
         val existing = ServiceList.YouTube.filterConfig
         ServiceList.YouTube.filterConfig = InfoItemsCollector.FilterConfig(
             ArrayList(existing?.keywords ?: emptyList()),
             ArrayList(existing?.channels ?: emptyList()),
-            existing?.isBlockShorts ?: false,
+            hideShorts ?: existing?.isBlockShorts ?: false,
             hideMembersOnlyVideos
         )
     }

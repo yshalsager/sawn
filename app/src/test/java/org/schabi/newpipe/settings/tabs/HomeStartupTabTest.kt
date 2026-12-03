@@ -65,7 +65,6 @@ class HomeStartupTabTest {
             val expected = listOf(
                 Tab.FeedTab.ID,
                 Tab.SubscriptionsTab.ID,
-                Tab.DefaultKioskTab.ID,
                 Tab.BookmarksTab.ID,
                 Tab.HistoryTab.ID
             )

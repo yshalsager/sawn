@@ -295,7 +295,7 @@ public class YoutubeRelatedFallbackStreamExtractor extends YoutubeStreamExtracto
         final RelatedScanState state = new RelatedScanState(getId());
         scanForRelatedItems(nextResponse, collector, state, null);
 
-        if (ServiceList.YouTube.getFilterTypes().contains("related_item")) {
+        if (ServiceList.YouTube.shouldFilter("related_item")) {
             collector.applyBlocking(ServiceList.YouTube.getFilterConfig());
         }
         return collector;

@@ -20,6 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.schabi.newpipe.R
+import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.settings.WizeStreamDefaultPreferences
 import org.schabi.newpipe.settings.sponsorblock.SponsorBlockBehavior
 import org.schabi.newpipe.settings.sponsorblock.SponsorBlockCategoryConfig
@@ -27,6 +28,8 @@ import org.schabi.newpipe.settings.sponsorblock.SponsorBlockCategoryRepository
 import org.schabi.newpipe.settings.tabs.HomeStartupTab
 import org.schabi.newpipe.settings.tabs.Tab
 import org.schabi.newpipe.settings.tabs.TabsJsonHelper
+import org.schabi.newpipe.settings.tabs.TabsManager
+import org.schabi.newpipe.util.ServiceHelper
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
@@ -59,6 +62,23 @@ class MusiclessDefaultsTest {
             assertEquals(SponsorBlockBehavior.SKIP, SponsorBlockCategoryRepository.getBehavior(context, it))
         }
         assertFalse(prefs.getBoolean(context.getString(R.string.show_next_video_key), true))
+        assertFalse(prefs.getBoolean(context.getString(R.string.sawn_show_youtube_explore_key), true))
+        assertFalse(prefs.getBoolean(context.getString(R.string.feed_show_shorts_items_key), true))
+        val shownTabs = prefs.getStringSet(context.getString(R.string.show_channel_tabs_key), null)!!
+        assertFalse(context.getString(R.string.show_channel_tabs_shorts) in shownTabs)
+        assertTrue(context.getString(R.string.show_channel_tabs_videos) in shownTabs)
+        val fetchedTabs = prefs.getStringSet(context.getString(R.string.feed_fetch_channel_tabs_key), null)!!
+        assertFalse(context.getString(R.string.fetch_channel_tabs_shorts) in fetchedTabs)
+        assertTrue(context.getString(R.string.fetch_channel_tabs_videos) in fetchedTabs)
+        val previousFilter = ServiceList.YouTube.filterConfig
+        try {
+            ServiceHelper.configureMembersOnlyFilter(context)
+            assertTrue(ServiceList.YouTube.filterConfig.isBlockShorts)
+            assertTrue(ServiceList.YouTube.shouldFilter("search_result"))
+            assertTrue(ServiceList.YouTube.shouldFilter("related_item"))
+        } finally {
+            ServiceList.YouTube.filterConfig = previousFilter
+        }
         assertTrue(prefs.getBoolean(context.getString(R.string.dearrow_enable_key), false))
         assertTrue(prefs.getBoolean(context.getString(R.string.dearrow_thumbnails_key), false))
         assertEquals("ar", prefs.getString(context.getString(R.string.app_language_key), null))
@@ -74,8 +94,39 @@ class MusiclessDefaultsTest {
     }
 
     @Test
+    fun exploreSwitchOnlyFiltersYouTubeDrawerKiosks() {
+        val youtube = ServiceList.YouTube
+        val peerTube = ServiceList.PeerTube
+        val youtubeKiosks = youtube.kioskList.availableKiosks.toList()
+        val peerTubeKiosks = peerTube.kioskList.availableKiosks.toList()
+        assertTrue(youtubeKiosks.isNotEmpty())
+        assertTrue(peerTubeKiosks.isNotEmpty())
+        assertEquals(emptyList<String>(), MusiclessContentSettings.drawerKioskIds(context, youtube))
+        assertEquals(peerTubeKiosks, MusiclessContentSettings.drawerKioskIds(context, peerTube))
+
+        prefs.edit().putBoolean(context.getString(R.string.sawn_show_youtube_explore_key), true).commit()
+        assertEquals(youtubeKiosks, MusiclessContentSettings.drawerKioskIds(context, youtube))
+        assertEquals(peerTubeKiosks, MusiclessContentSettings.drawerKioskIds(context, peerTube))
+    }
+
+    @Test
+    fun resettingTabsDoesNotBringBackTheDefaultYouTubeKiosk() {
+        MusiclessDefaults.apply(context)
+        val tabs = TabsManager.getManager(context)
+        tabs.resetTabs()
+        assertTrue(tabs.visibleTabs.none { it is Tab.DefaultKioskTab })
+        tabs.saveTabs(listOf(Tab.DefaultKioskTab()))
+        assertTrue(tabs.visibleTabs.single() is Tab.DefaultKioskTab)
+    }
+
+    @Test
     fun userAndBackupValuesWinEvenWithoutMarker() {
         prefs.edit()
+            .putBoolean(context.getString(R.string.sawn_show_youtube_explore_key), true)
+            .putBoolean(context.getString(R.string.feed_show_shorts_items_key), true)
+            .putStringSet(context.getString(R.string.show_channel_tabs_key), setOf(context.getString(R.string.show_channel_tabs_shorts)))
+            .putStringSet(context.getString(R.string.feed_fetch_channel_tabs_key), setOf(context.getString(R.string.fetch_channel_tabs_shorts)))
+            .putBoolean(context.getString(R.string.sawn_hide_youtube_shorts_key), false)
             .putBoolean(context.getString(R.string.remove_music_key), false)
             .putBoolean(context.getString(R.string.show_next_video_key), true)
             .putBoolean(context.getString(R.string.dearrow_enable_key), false)
@@ -111,6 +162,9 @@ class MusiclessDefaultsTest {
         MusiclessDefaults.apply(context)
         prefs.edit().remove(context.getString(R.string.show_next_video_key))
             .remove(context.getString(R.string.youtube_restricted_mode_enabled))
+            .remove(context.getString(R.string.feed_fetch_channel_tabs_key))
+            .putBoolean(context.getString(R.string.sawn_show_youtube_explore_key), true)
+            .putBoolean(context.getString(R.string.feed_show_shorts_items_key), true)
             .remove(context.getString(R.string.content_language_key))
             .remove(context.getString(R.string.sponsor_block_enable_key))
             .remove(context.getString(R.string.sponsor_block_category_self_promo_key))

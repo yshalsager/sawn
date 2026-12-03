@@ -104,7 +104,7 @@ public abstract class SearchExtractor extends ListExtractor<InfoItem> {
         int attempts = 0;
 
         while (attempts < MAX_SEQUENTIAL_EMPTY_PAGE_FETCHES) {
-            if (getService().getFilterTypes().contains("search_result")) {
+            if (getService().shouldFilter("search_result")) {
                 final MultiInfoItemsCollector collector = new MultiInfoItemsCollector(getServiceId());
                 collector.addAll(currentPageResult.getItems());
                 collector.applyBlocking(getService().getFilterConfig());
@@ -158,7 +158,7 @@ public abstract class SearchExtractor extends ListExtractor<InfoItem> {
         while (attempts < MAX_SEQUENTIAL_EMPTY_PAGE_FETCHES) {
             final MultiInfoItemsCollector collector = new MultiInfoItemsCollector(getServiceId());
             collector.addAll(currentPageResult.getItems());
-            if (getService().getFilterTypes().contains("search_result")) {
+            if (getService().shouldFilter("search_result")) {
                 collector.applyBlocking(getService().getFilterConfig());
                 filteredCount += collector.getFilteredCount();
             }
