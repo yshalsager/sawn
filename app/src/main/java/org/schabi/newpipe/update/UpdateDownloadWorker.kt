@@ -167,7 +167,7 @@ class UpdateDownloadWorker(
         }
 
         private fun defaultApkName(version: String): String {
-            return "WizeStream_${version.ifBlank { "update" }}.apk"
+            return "sawn_v${version.removePrefix("v").ifBlank { "update" }}.apk"
         }
 
         private fun sanitizeFilename(filename: String): String {

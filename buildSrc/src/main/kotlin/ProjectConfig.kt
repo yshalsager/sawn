@@ -22,7 +22,10 @@ const val WIZESTREAM_VERSION_CODE =
         WIZESTREAM_VERSION_MINOR * 1_000 +
         WIZESTREAM_VERSION_PATCH
 
-// The source namespace and installed application ID are intentionally stable for compatibility.
+// Sources keep NewPipe's namespace; the installed application ID is this fork's own.
 const val UPSTREAM_NEWPIPE_NAMESPACE = "org.schabi.newpipe"
 const val NEWPIPE_APPLICATION_ID_NEW = "net.newpipe.app"
-const val WIZESTREAM_APPLICATION_ID = "org.wisso.newpipematerial"
+const val WIZESTREAM_APPLICATION_ID = "com.yshalsager.sawn"
+const val WIZESTREAM_APP_NAME = "Sawn"
+// Increment independently for fork releases; reserve 1..99 within each upstream version.
+const val WIZESTREAM_MUSICLESS_BUILD = 1

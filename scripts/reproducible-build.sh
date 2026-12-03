@@ -51,7 +51,13 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 build_once() {
     local destination="$1"
     local identity_hash_mode="${2:-5}"
-    local apk_paths=()
+    local target=arm
+    local argument
+    for argument in "${GRADLE_ARGS[@]}"; do
+        if [[ "$argument" == -PreleaseAbi=* ]]; then
+            target="${argument#*=}"
+        fi
+    done
 
     echo "Building with HotSpot identity-hash strategy $identity_hash_mode"
     JAVA_TOOL_OPTIONS="$JAVA_TOOL_OPTIONS -XX:+UnlockExperimentalVMOptions -XX:hashCode=$identity_hash_mode" \
@@ -66,38 +72,31 @@ build_once() {
         -DskipFormatKtlint \
         "${GRADLE_ARGS[@]}"
 
-    mapfile -t apk_paths < <(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | sort)
-    if [ "${#apk_paths[@]}" -ne 1 ]; then
-        echo "Expected exactly one release APK, found ${#apk_paths[@]}" >&2
-        exit 1
-    fi
-    cp "${apk_paths[0]}" "$destination"
+    local metadata=app/build/outputs/apk/release/output-metadata.json
+    local version
+    version="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["elements"][0]["versionName"])' "$metadata")"
+    python3 scripts/prepare-apk-assets.py "$metadata" "$destination" "sawn_v$version" "$target"
+    (cd "$destination" && sha256sum ./*.apk > SHA256SUMS)
 }
 
 mkdir -p "$OUTPUT_DIR"
+rm -f "$OUTPUT_DIR"/sawn_v*.apk "$OUTPUT_DIR/SHA256SUMS"
 
 if [ "$VERIFY" = true ]; then
-    build_once "$TMP_DIR/first.apk"
+    build_once "$TMP_DIR/first"
     # Sequential identity hashes exercise a different IdentityHashMap iteration order
     # without the severe collision cost of HotSpot's constant-hash strategy (2).
-    build_once "$TMP_DIR/second.apk" 3
+    build_once "$TMP_DIR/second" 3
 
-    FIRST_SHA256="$(sha256sum "$TMP_DIR/first.apk" | cut -d ' ' -f 1)"
-    SECOND_SHA256="$(sha256sum "$TMP_DIR/second.apk" | cut -d ' ' -f 1)"
-
-    if [ "$FIRST_SHA256" != "$SECOND_SHA256" ]; then
-        cp "$TMP_DIR/first.apk" "$OUTPUT_DIR/first.apk"
-        cp "$TMP_DIR/second.apk" "$OUTPUT_DIR/second.apk"
-        printf 'Non-reproducible release APKs:\n  first  %s\n  second %s\n' \
-            "$FIRST_SHA256" "$SECOND_SHA256" >&2
+    if ! diff -u "$TMP_DIR/first/SHA256SUMS" "$TMP_DIR/second/SHA256SUMS"; then
+        cp -r "$TMP_DIR/first" "$TMP_DIR/second" "$OUTPUT_DIR/"
+        echo "Non-reproducible release APKs (see first/ and second/)" >&2
         exit 1
     fi
 
-    cp "$TMP_DIR/second.apk" "$OUTPUT_DIR/release.apk"
-    printf '%s  release.apk\n' "$SECOND_SHA256" > "$OUTPUT_DIR/SHA256SUMS"
-    printf 'Matching release APKs with identity-hash strategies 5 and 3: %s\n' "$SECOND_SHA256"
+    cp "$TMP_DIR/second/"* "$OUTPUT_DIR/"
+    echo "All release APKs match with identity-hash strategies 5 and 3"
 else
-    build_once "$OUTPUT_DIR/release.apk"
-    sha256sum "$OUTPUT_DIR/release.apk" | sed 's# .*/#  #' > "$OUTPUT_DIR/SHA256SUMS"
-    cat "$OUTPUT_DIR/SHA256SUMS"
+    build_once "$OUTPUT_DIR"
 fi
+cat "$OUTPUT_DIR/SHA256SUMS"

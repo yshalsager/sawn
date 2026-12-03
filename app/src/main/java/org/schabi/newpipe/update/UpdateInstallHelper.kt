@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
+import org.schabi.newpipe.R
 
 object UpdateInstallHelper {
     private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
@@ -56,7 +57,7 @@ object UpdateInstallHelper {
             )
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, APK_MIME_TYPE)
-                clipData = ClipData.newRawUri("WizeStream update", uri)
+                clipData = ClipData.newRawUri(context.getString(R.string.app_name), uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }

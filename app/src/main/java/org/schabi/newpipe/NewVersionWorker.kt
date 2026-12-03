@@ -142,7 +142,7 @@ class NewVersionWorker(
         } catch (e: IOException) {
             Log.w(
                 TAG,
-                "Could not fetch WizeStream GitHub releases: probably network problem",
+                "Could not fetch Sawn GitHub releases: probably network problem",
                 e
             )
             Result.failure()

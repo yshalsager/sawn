@@ -46,10 +46,9 @@ class UpdateApkSelectionTest {
     }
 
     @Test
-    fun nativeX86TakesPriorityOverAdvertisedArmTranslation() {
+    fun primaryX86TakesPriorityOverAdvertisedArmTranslation() {
         val devices = listOf(
-            listOf("x86_64", "x86", "arm64-v8a", "armeabi-v7a"),
-            listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            listOf("x86_64", "x86", "arm64-v8a", "armeabi-v7a")
         )
         for (abis in devices) {
             for (assets in listOf(listOf(armAsset, x86Asset), listOf(x86Asset, armAsset))) {

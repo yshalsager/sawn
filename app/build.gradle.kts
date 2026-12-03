@@ -39,6 +39,8 @@ val hasReleaseSigningConfig = listOf(
 val pluginCompatibilityTest = providers.gradleProperty("pluginCompatibilityTest")
     .map(String::toBoolean).getOrElse(false)
 
+require(WIZESTREAM_MUSICLESS_BUILD in 1..99) { "Musicless build must be between 1 and 99" }
+
 val releaseAbi = providers.gradleProperty("releaseAbi").orElse("arm").get()
 val releaseAbiFilters = when (releaseAbi) {
     "arm" -> setOf("arm64-v8a", "armeabi-v7a")
@@ -49,6 +51,8 @@ val releaseAbiFilters = when (releaseAbi) {
         "Unsupported releaseAbi '$releaseAbi'. Expected 'arm' or 'x86_64'."
     )
 }
+
+apply(from = rootProject.file("scripts/musicless-android.gradle"))
 
 kotlin {
     jvmToolchain(21)
@@ -78,7 +82,7 @@ configure<ApplicationExtension> {
 
     defaultConfig {
         applicationId = WIZESTREAM_APPLICATION_ID
-        resValue("string", "app_name", "WizeStream")
+        resValue("string", "app_name", WIZESTREAM_APP_NAME)
         minSdk {
             version = release(ANDROID_MIN_SDK)
         }
@@ -86,10 +90,12 @@ configure<ApplicationExtension> {
             version = release(ANDROID_TARGET_SDK)
         }
 
+        // Plugin requirements use upstream feature versions, not fork or nightly install codes.
+        buildConfigField("int", "UPSTREAM_VERSION_CODE", WIZESTREAM_VERSION_CODE.toString())
         versionCode = System.getProperty("versionCodeOverride")?.toInt()
-            ?: WIZESTREAM_VERSION_CODE
+            ?: (WIZESTREAM_VERSION_CODE * 100 + WIZESTREAM_MUSICLESS_BUILD)
 
-        versionName = WIZESTREAM_VERSION_NAME
+        versionName = "$WIZESTREAM_VERSION_NAME-sawn.$WIZESTREAM_MUSICLESS_BUILD"
         System.getProperty("versionNameSuffix")?.let { versionNameSuffix = it }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -114,12 +120,14 @@ configure<ApplicationExtension> {
         debug {
             isDebuggable = true
             applicationIdSuffix = ".debug"
-            resValue("string", "app_name", "WizeStream Debug")
+            resValue("string", "app_name", "$WIZESTREAM_APP_NAME Debug")
         }
 
         release {
-            ndk {
-                abiFilters += releaseAbiFilters
+            if (!splits.abi.isEnable) {
+                ndk {
+                    abiFilters += releaseAbiFilters
+                }
             }
             if (hasReleaseSigningConfig) {
                 signingConfig = signingConfigs.getByName("release")

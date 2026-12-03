@@ -1,0 +1,29 @@
+// AGP's splits DSL is build-wide; leave debug-only and connected-test invocations unchanged.
+def releaseAbi = providers.gradleProperty('releaseAbi').orElse('arm').get()
+def splitArmApks = releaseAbi == 'arm' && gradle.startParameter.taskNames.any { qualifiedName ->
+    def task = qualifiedName.tokenize(':').last()
+    task.toLowerCase(Locale.ROOT).contains('release') || task.toLowerCase(Locale.ROOT).contains('nightly') ||
+            task in ['assemble', 'build']
+}
+
+android {
+    splits.abi {
+        enable = splitArmApks
+        reset()
+        include 'arm64-v8a', 'armeabi-v7a'
+        universalApk = true
+    }
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        if (variant.buildType in ['release', 'nightly']) {
+            variant.packaging.jniLibs.useLegacyPackaging.set(true)
+            if (releaseAbi == 'arm') {
+                // The universal APK otherwise includes every dependency ABI, not just splits.
+                variant.packaging.jniLibs.excludes.addAll(
+                        ['armeabi', 'mips', 'mips64', 'x86', 'x86_64', 'riscv64'].collect { "lib/${it}/**".toString() })
+            }
+        }
+    }
+}

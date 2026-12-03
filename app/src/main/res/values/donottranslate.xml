@@ -20,9 +20,9 @@
     <string name="md5">MD5</string>
     <string name="sha1">SHA-1</string>
     <string name="recaptcha">reCAPTCHA</string>
-    <string name="github_url">https://github.com/wizdom13/WizeStream</string>
+    <string name="github_url">https://github.com/yshalsager/sawn</string>
     <string name="website_url">https://wizestream.org</string>
-    <string name="privacy_policy_url">https://github.com/wizdom13/WizeStream/blob/pipe/PRIVACY.md</string>
+    <string name="privacy_policy_url">https://github.com/yshalsager/sawn/blob/pipe/PRIVACY.md</string>
     <string name="faq_url">https://wizestream.org/faq.html</string>
     <string name="service_kiosk_string">%1$s/%2$s</string>
     <string name="youtube">YouTube</string>
