@@ -32,7 +32,10 @@
     <string name="history_import_preview_policy">Existing metadata and view counts are kept. Missing events are added; matching events are skipped. You can also skip entries whose metadata or counts conflict.</string>
     <string name="history_import_preview_unknown">The unknown-category count is measured before category filtering. Version 1 files have no categories. No changes are made until you confirm.</string>
     <string name="history_import_omit_conflicts">Skip conflicting entries</string>
-    <string name="history_import_apply">Add %1$d entries</string>
+    <plurals name="history_import_apply">
+        <item quantity="one">Add %1$d entry</item>
+        <item quantity="other">Add %1$d entries</item>
+    </plurals>
     <string name="history_import_review_ready">Review the history import to continue.</string>
 
     <string name="main_bg_subtitle">Tap the magnifying glass to get started.</string>

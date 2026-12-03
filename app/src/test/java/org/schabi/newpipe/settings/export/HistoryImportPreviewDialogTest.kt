@@ -39,9 +39,9 @@ class HistoryImportPreviewDialogTest {
             )
             fragment.showNow(activity.supportFragmentManager, HistoryImportPreviewDialog.TAG)
             var dialog = fragment.requireDialog() as AlertDialog
-            assertEquals(activity.getString(R.string.history_import_apply, 3), dialog.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
+            assertEquals(activity.resources.getQuantityString(R.plurals.history_import_apply, 3, 3), dialog.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
             dialog.findViewById<MaterialCheckBox>(android.R.id.checkbox)!!.isChecked = true
-            assertEquals(activity.getString(R.string.history_import_apply, 2), dialog.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
+            assertEquals(activity.resources.getQuantityString(R.plurals.history_import_apply, 2, 2), dialog.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
             val saved = activity.supportFragmentManager.saveFragmentInstanceState(fragment)
             val arguments = Bundle(fragment.requireArguments())
             fragment.dismissNow()
@@ -53,7 +53,7 @@ class HistoryImportPreviewDialogTest {
             fragment.showNow(activity.supportFragmentManager, HistoryImportPreviewDialog.TAG)
             dialog = fragment.requireDialog() as AlertDialog
             assertTrue(dialog.findViewById<MaterialCheckBox>(android.R.id.checkbox)!!.isChecked)
-            assertEquals(activity.getString(R.string.history_import_apply, 2), dialog.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
+            assertEquals(activity.resources.getQuantityString(R.plurals.history_import_apply, 2, 2), dialog.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(result!!.getBoolean("confirmed"))

@@ -72,10 +72,9 @@ class HistoryImportPreviewDialog : DialogFragment() {
     }
 
     private fun updateImportButton() {
-        (dialog as? AlertDialog)?.getButton(AlertDialog.BUTTON_POSITIVE)?.text = getString(
-            R.string.history_import_apply,
-            requireArguments().getInt(if (omitConflicts) "withoutConflicts" else "addable")
-        )
+        val count = requireArguments().getInt(if (omitConflicts) "withoutConflicts" else "addable")
+        (dialog as? AlertDialog)?.getButton(AlertDialog.BUTTON_POSITIVE)?.text =
+            resources.getQuantityString(R.plurals.history_import_apply, count, count)
     }
 
     private fun finish(confirmed: Boolean) {
