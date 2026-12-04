@@ -78,14 +78,18 @@ def post(token, chat, text):
                        'link_preview_options': {'is_disabled': True}}).encode()
     request = urllib.request.Request(f'https://api.telegram.org/bot{token}/sendMessage',
                                      data=data, headers={'Content-Type': 'application/json'})
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            if not json.load(response)['ok']:
-                sys.exit('Telegram rejected the message.')
-    except urllib.error.HTTPError as error:
-        sys.exit(f'Telegram rejected the message (HTTP {error.code}).')
-    except OSError:
-        sys.exit('Could not connect to Telegram.')
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                if not json.load(response)['ok']:
+                    sys.exit('Telegram rejected the message.')
+                return
+        except urllib.error.HTTPError as error:
+            sys.exit(f'Telegram rejected the message (HTTP {error.code}: {error.read().decode(errors="replace")[:300]}).')
+        except OSError as error:
+            reason = getattr(error, 'reason', error)
+            print(f'Could not reach Telegram (attempt {attempt + 1}): {type(reason).__name__}: {reason}', file=sys.stderr)
+    sys.exit('Could not connect to Telegram.')
 
 
 def main():
