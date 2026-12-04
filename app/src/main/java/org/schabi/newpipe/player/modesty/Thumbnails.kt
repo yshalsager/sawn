@@ -104,7 +104,7 @@ internal object Thumbnails {
     }
 
     private fun analyze(context: Context, policy: Policy, frame: Frame): Cover {
-        val timeline = FaceTimeline(policy.who, policy.style, policy.nsfw)
+        val timeline = FaceTimeline.forStill(policy.who, policy.style, policy.nsfw)
         val boxes = if (timeline.wantsFaces()) {
             (faces ?: YuNet(context).also { faces = it }).detect(frame)
         } else {
@@ -131,9 +131,6 @@ internal object Thumbnails {
         timeline.add(0, faces, people, flagged).forEachIndexed { index, id ->
             if (timeline.wantsVote(id)) timeline.vote(id, vote(4 * index))
         }
-        timeline.cut() // End the tracks without discarding the only sample.
-        // No subsequent frame can be indecent; satisfy the video's lookahead with an empty sample.
-        if (timeline.wantsNsfw()) timeline.add(FaceTimeline.NSFW_BEFORE_US, FaceTimeline.NONE)
         return coverAt(timeline, 0)
     }
 

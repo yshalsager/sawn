@@ -47,13 +47,13 @@ public final class FaceTimeline {
     static final float MATCH_IOU = 0.3f;
     /** A track unseen this long is over. */
     static final long TRACK_GAP_US = 2_000_000;
-    /** Require five agreeing readings for a live track so a single crop cannot expose it. */
+    /** Require five agreeing readings for a video track so a single crop cannot expose it. */
     static final int VOTE_CAP = 5;
 
     private final int who, style;
     private final String sourceId;
     private final LocalVideoVersion version;
-    private final boolean nsfw;
+    private final boolean nsfw, still;
     private final TreeMap<Long, Sample> samples = new TreeMap<>();
     private final java.util.Map<Integer, Track> tracks = new java.util.HashMap<>();
     private int nextTrackId;
@@ -92,11 +92,21 @@ public final class FaceTimeline {
     }
 
     FaceTimeline(int who, int style, boolean nsfw, String sourceId, LocalVideoVersion version) {
+        this(who, style, nsfw, sourceId, version, false);
+    }
+
+    static FaceTimeline forStill(int who, int style, boolean nsfw) {
+        return new FaceTimeline(who, style, nsfw, null, null, true);
+    }
+
+    private FaceTimeline(int who, int style, boolean nsfw, String sourceId, LocalVideoVersion version,
+                         boolean still) {
         this.sourceId = sourceId;
         this.version = version;
         this.who = who;
         this.style = style;
         this.nsfw = nsfw;
+        this.still = still;
     }
 
     boolean matches(Object token) {
@@ -137,7 +147,6 @@ public final class FaceTimeline {
 
     /** A shot change: the faces after it are new tracks, whatever their place. */
     public synchronized void cut() {
-        for (Track t : live) t.ended = true;
         live.clear();
     }
 
@@ -158,7 +167,7 @@ public final class FaceTimeline {
             prunedThroughUs = samples.pollFirstEntry().getKey();
         }
         for (int i = live.size() - 1; i >= 0; i--) {
-            if (timeUs - live.get(i).lastUs > TRACK_GAP_US) live.remove(i).ended = true;
+            if (timeUs - live.get(i).lastUs > TRACK_GAP_US) live.remove(i);
         }
         if (prunedThroughUs != Long.MIN_VALUE) {
             java.util.Set<Integer> retained = new java.util.HashSet<>();
@@ -262,9 +271,8 @@ public final class FaceTimeline {
     /** The vote of the gender that is left uncovered. */
     private int sparedVote() { return who == WOMEN ? 1 : -1; }
 
-    /** Preserve earlier settling at track end (including a still), but only on agreement. */
     private boolean spared(Track t) {
-        return !t.contested && (t.agreed >= VOTE_CAP || (t.ended && t.agreed > 0));
+        return !t.contested && t.agreed >= (still ? 1 : VOTE_CAP);
     }
 
     /**
@@ -406,7 +414,7 @@ public final class FaceTimeline {
 
     private boolean windowCovers(long timeUs) {
         // A flagged frame just ahead covers this one too, so include the NSFW look-ahead.
-        return !samples.isEmpty() && timeUs >= fromUs && timeUs <= untilUs - (nsfw ? NSFW_BEFORE_US : 0);
+        return !samples.isEmpty() && timeUs >= fromUs && timeUs <= untilUs - (nsfw && !still ? NSFW_BEFORE_US : 0);
     }
 
     /** Whether {@code timeUs} is in the analyzed range. */
@@ -438,7 +446,7 @@ public final class FaceTimeline {
         float[] box;
         long lastUs;
         int agreed, faceIndex;
-        boolean ended, contested;
+        boolean contested;
 
         Track(int id) { this.id = id; }
     }

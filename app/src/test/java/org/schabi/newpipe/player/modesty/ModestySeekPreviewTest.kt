@@ -107,8 +107,8 @@ class ModestySeekPreviewTest {
             withTimeline(who = who) { timeline ->
                 timeline.restart(0)
                 val vote = if (who == FaceTimeline.WOMEN) 1 else -1
-                for (time in listOf(1_000_000L, 1_100_000L)) {
-                    timeline.vote(timeline.add(time, faces)[0], vote)
+                repeat(FaceTimeline.VOTE_CAP) { index ->
+                    timeline.vote(timeline.add(1_000_000L + index * 100_000L, faces)[0], vote)
                 }
                 timeline.cut()
                 val result = cover(1000)
