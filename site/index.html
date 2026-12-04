@@ -7,111 +7,128 @@
   <meta name="theme-color" content="#0a5340">
   <title>صَوْن | Sawn</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <meta property="og:title" content="صَوْن | Sawn">
+  <meta property="og:description" content="شاهد الفيديو بلا موسيقى، وغطِّ الأشخاص إن شئت. المعالجة على هاتفك.">
+  <meta property="og:image" content="icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&amp;display=swap">
   <link rel="stylesheet" href="style.css">
   <script src="releases.js" defer></script>
 </head>
 <body>
   <header class="hero">
     <div class="wrap">
-      <nav aria-label="روابط الصفحة">
-        <a href="#screenshots">صور التطبيق</a>
-        <a href="#install">التثبيت</a>
-        <a href="#faq">أسئلة شائعة</a>
-        <a href="#english" lang="en" dir="ltr">English</a>
-      </nav>
-      <div class="intro">
-        <img src="icon.svg" width="432" height="432" alt="">
-        <div>
-          <h1>صَوْن <span lang="en" dir="ltr">Sawn</span></h1>
-          <p class="tagline">شاهد الفيديو بلا موسيقى</p>
-          <p class="lead">تطبيق أندرويد مجاني ومفتوح المصدر مبنيّ على <bdi>WizeStream</bdi>. يزيل الموسيقى ويتيح تغطية الأشخاص أثناء المشاهدة، وتتم المعالجة على هاتفك.</p>
+      <img src="icon.svg" width="104" height="104" alt="">
+      <h1>صَوْن <bdi lang="en">Sawn</bdi></h1>
+      <p class="tag">شاهد الفيديو بلا موسيقى</p>
+      <p class="lead">تطبيق أندرويد مجاني ومفتوح المصدر مبنيّ على <bdi>WizeStream</bdi>. يزيل الموسيقى ويتيح تغطية الأشخاص، وكل ذلك على هاتفك.</p>
+      <div class="downloads" id="apk">
+        <a class="dl primary" data-abi="arm64-v8a" href="https://github.com/yshalsager/sawn/releases">
+          <span class="dl-title">تنزيل للهواتف الحديثة</span>
+          <span class="dl-sub">موصى به لمعظم الهواتف <bdi class="size" hidden></bdi></span>
+        </a>
+        <div class="dl-row">
+          <a class="dl" data-abi="armeabi-v7a" href="https://github.com/yshalsager/sawn/releases">
+            <span class="dl-title">الهواتف الأقدم</span>
+            <span class="dl-sub">أجهزة <bdi>ARM</bdi> بنظام ٣٢ بت <bdi class="size" hidden></bdi></span>
+          </a>
+          <a class="dl" data-abi="arm" href="https://github.com/yshalsager/sawn/releases">
+            <span class="dl-title">نسخة <bdi>ARM</bdi> الشاملة</span>
+            <span class="dl-sub">للنوعين من <bdi>ARM</bdi>، أكبر حجمًا <bdi class="size" hidden></bdi></span>
+          </a>
+          <a class="dl" data-abi="x86_64" href="https://github.com/yshalsager/sawn/releases">
+            <span class="dl-title">أجهزة <bdi>x86_64</bdi></span>
+            <span class="dl-sub">للأجهزة والمحاكيات <bdi class="size" hidden></bdi></span>
+          </a>
         </div>
       </div>
-      <div class="downloads" id="apk">
-        <a class="download primary" data-abi="arm64-v8a" href="https://github.com/yshalsager/sawn/releases">
-          <strong>تنزيل للهواتف الحديثة <span aria-hidden="true">↓</span></strong>
-          <span>موصى به لمعظم الهواتف · <bdi>arm64-v8a</bdi></span><bdi class="size" hidden></bdi>
-        </a>
-        <a class="download" data-abi="armeabi-v7a" href="https://github.com/yshalsager/sawn/releases">
-          <strong>الهواتف الأقدم</strong><span>أجهزة <bdi>ARM</bdi> بنظام ٣٢ بت</span><bdi class="size" hidden></bdi>
-        </a>
-        <a class="download" data-abi="arm" href="https://github.com/yshalsager/sawn/releases">
-          <strong>نسخة <bdi>ARM</bdi> الشاملة</strong><span>للنوعين من <bdi>ARM</bdi>، أكبر حجمًا</span><bdi class="size" hidden></bdi>
-        </a>
-        <a class="download" data-abi="x86_64" href="https://github.com/yshalsager/sawn/releases">
-          <strong>أجهزة <bdi>x86_64</bdi></strong><span>للأجهزة المتوافقة والمحاكيات</span><bdi class="size" hidden></bdi>
-        </a>
+      <div class="version">
+        <span id="release" hidden>الإصدار <bdi id="version"></bdi> (<time id="published"></time>)<br></span>
+        إزالة الموسيقى: أندرويد ٧ فأحدث
       </div>
-      <p class="release-meta">
-        <span id="release" hidden>الإصدار <bdi id="version"></bdi> · <time id="published"></time> · </span>إزالة الموسيقى: أندرويد ٧ فأحدث
-        <span id="downloads-total" hidden> · إجمالي تنزيلات ملفات <bdi>APK</bdi>: <bdi id="count"></bdi></span>
-      </p>
-      <p class="release-meta"><a href="https://github.com/yshalsager/sawn/releases">جميع الإصدارات على GitHub</a></p>
+      <div class="count" id="downloads-total" hidden>إجمالي تنزيلات ملفات <bdi>APK</bdi>: <bdi id="count"></bdi></div>
     </div>
   </header>
 
-  <main class="wrap">
+  <main>
     <section aria-labelledby="screenshots">
-      <h2 id="screenshots">صور من التطبيق</h2>
-      <p id="gallery-help">مرّر أفقيًا لتصفّح الصور، أو استخدم مفاتيح الأسهم بعد التركيز على المعرض.</p>
-      <div class="gallery" role="region" aria-labelledby="screenshots" aria-describedby="gallery-help" tabindex="0">
+      <div class="wrap gallery-heading">
+        <h2 id="screenshots">صور من التطبيق</h2>
+        <p id="gallery-help">مرّر أفقيًا أو استخدم مفاتيح الأسهم لتصفّح الصور.</p>
+      </div>
+      <div class="gallery" role="region" aria-labelledby="screenshots" tabindex="0">
         <figure>
-          <img src="screenshots/catalog.webp" width="720" height="1430" alt="تبويب الاشتراكات وفيه قائمة بإضافات التلاوات والدروس، ولم تُحدَّد أيّ إضافة">
+          <img loading="lazy" src="screenshots/catalog.webp" width="720" height="1430" alt="تبويب الاشتراكات وفيه قائمة بإضافات التلاوات والدروس، ولم تُحدَّد أيّ إضافة">
           <figcaption>بطاقة «قرآن ودروس»</figcaption>
         </figure>
         <figure>
-          <img src="screenshots/player.webp" width="720" height="1430" alt="فيديو تلاوة من الهاتف، وفي يمين صفّ أدوات المشغّل زرّ إزالة الموسيقى وبجواره زرّ تغطية الأشخاص">
+          <img loading="lazy" src="screenshots/player.webp" width="720" height="1430" alt="فيديو تلاوة من الهاتف، وفي يمين صفّ أدوات المشغّل زرّ إزالة الموسيقى وبجواره زرّ تغطية الأشخاص">
           <figcaption>أدوات المشغّل أثناء عرض تلاوة</figcaption>
         </figure>
         <figure>
-          <img src="screenshots/cover.webp" width="720" height="1430" alt="خيارات تغطية الأشخاص: إيقاف (محدّد)، الجميع، النساء، والرجال. ويظهر مفتاح إزالة الموسيقى مفعّلًا خلف النافذة">
+          <img loading="lazy" src="screenshots/cover.webp" width="720" height="1430" alt="خيارات تغطية الأشخاص: إيقاف (محدّد)، الجميع، النساء، والرجال. ويظهر مفتاح إزالة الموسيقى مفعّلًا خلف النافذة">
           <figcaption>اختيار من تشملهم التغطية</figcaption>
         </figure>
         <figure>
-          <img src="screenshots/hijri.webp" width="720" height="1430" alt="تفاصيل فيديو محلي تعرض تاريخ الالتقاط: ٢٤ جمادى الآخرة ١٤٤٨ هـ بجانب ٤ ديسمبر ٢٠٢٦">
+          <img loading="lazy" src="screenshots/hijri.webp" width="720" height="1430" alt="تفاصيل فيديو محلي تعرض تاريخ الالتقاط: ٢٤ جمادى الآخرة ١٤٤٨ هـ بجانب ٤ ديسمبر ٢٠٢٦">
           <figcaption>التاريخ الهجري بجانب الميلادي</figcaption>
         </figure>
         <figure>
-          <img src="screenshots/defaults.webp" width="720" height="1430" alt="إعدادات المحتوى وفيها العربية محدّدةً للواجهة وللغة المحتوى الافتراضية">
+          <img loading="lazy" src="screenshots/defaults.webp" width="720" height="1430" alt="إعدادات المحتوى وفيها العربية محدّدةً للواجهة وللغة المحتوى الافتراضية">
           <figcaption>اللغة العربية من أول تشغيل</figcaption>
         </figure>
         <figure>
-          <img src="screenshots/subscriptions.webp" width="720" height="1430" alt="درج صَوْن مفتوح فوق الاشتراكات، وفيه التنزيلات والوسائط المحلية والإعدادات">
+          <img loading="lazy" src="screenshots/subscriptions.webp" width="720" height="1430" alt="درج صَوْن مفتوح فوق الاشتراكات، وفيه التنزيلات والوسائط المحلية والإعدادات">
           <figcaption>الدرج من تبويب الاشتراكات</figcaption>
         </figure>
       </div>
     </section>
 
-    <section aria-labelledby="features">
-      <h2 id="features">ما الذي يميّز صَوْن؟</h2>
-      <dl class="features">
-        <div><dt>إزالة الموسيقى مفعّلة افتراضيًا</dt><dd>يفصل التطبيق الموسيقى عن الأصوات بنموذج يعمل على الهاتف، ويشغّل الأصوات وحدها.</dd></div>
-        <div><dt>التنزيلات وملفات الهاتف بلا موسيقى</dt><dd>نزّل الفيديو أو الصوت وإزالة الموسيقى مفعّلة، فيبقى الملف بلا موسيقى عند فتحه في تطبيق آخر. ويمكنك تشغيل ملفات هاتفك بلا موسيقى أو إنشاء نسخة منها عبر «حفظ بدون موسيقى»، دون تغيير الأصل.</dd></div>
-        <div><dt>تغطية الأشخاص عند الحاجة</dt><dd>الميزة معطّلة افتراضيًا. تُموّه الأشخاص في الفيديوهات المدعومة والصور التي يفحصها التطبيق، سواء الجميع أو النساء فقط أو الرجال فقط. يمكنك تغطية الوجه أو الجسم أو حدوده أو الصورة كاملة، وتفعيل «تغطية المشاهد غير اللائقة».</dd></div>
-        <div><dt>«قرآن ودروس» والتاريخ الهجري</dt><dd>من بطاقة «قرآن ودروس» تختار إضافات للتلاوات والدروس، ولا تُثبَّت أي إضافة دون اختيارك. ويظهر التاريخ الهجري (أم القرى) بجانب الميلادي.</dd></div>
-      </dl>
-      <h3>إعدادات أول تشغيل</h3>
-      <p>الواجهة ولغة المحتوى بالعربية، ويبدأ التطبيق على تبويب الاشتراكات. تُخفى خلاصات الاستكشاف والمقاطع القصيرة واقتراحات «التالي»، ويُفعّل الوضع المقيّد في يوتيوب ويُخفى المحتوى المقيّد بالعمر.</p>
-      <p>تظهر خدمات يوتيوب و<bdi>SoundCloud</bdi> والبودكاست فقط. يستخدم التطبيق <bdi>DeArrow</bdi> للعناوين والصور المصغّرة، و<bdi>SponsorBlock</bdi> لتخطّي إعلانات الرعاة والترويج الذاتي، ويضبط جودة الفيديو على <bdi>1080p</bdi> كحدّ أقصى. يمكنك تغيير ذلك من الإعدادات؛ وإذا استعدت نسخة احتياطية فتبقى اختياراتها كما هي.</p>
-    </section>
+    <div class="wrap">
+      <section aria-labelledby="features">
+        <h2 id="features">ما الذي يميّز صَوْن؟</h2>
+        <div class="grid">
+          <div class="card"><h3>إزالة الموسيقى تلقائيًا</h3>
+            <p>مفعّلة من أول تشغيل. يفصل التطبيق الموسيقى عن الأصوات على هاتفك ويشغّل الأصوات وحدها.</p></div>
+          <div class="card"><h3>تنزيلات بلا موسيقى</h3>
+            <p>احفظ الفيديو أو الصوت بلا موسيقى لأي مشغّل. ويمكنك حذف فترات الصمت عند حفظ الصوت.</p></div>
+          <div class="card"><h3>ملفات هاتفك أيضًا</h3>
+            <p>شغّلها بلا موسيقى أو احفظ نسخة بالأصوات فقط، دون تغيير الملف الأصلي.</p></div>
+          <div class="card"><h3>تغطية الأشخاص</h3>
+            <p>معطّلة افتراضيًا. عند تفعيلها، تموّه الجميع أو النساء أو الرجال في الفيديوهات المدعومة والصور.</p></div>
+          <div class="card"><h3>«قرآن ودروس»</h3>
+            <p>دليل إضافات للتلاوات والدروس. لا تُثبّت أي إضافة إلا إذا اخترتها.</p></div>
+          <div class="card"><h3>التاريخ الهجري</h3>
+            <p>يعرض تاريخ أم القرى بجانب التاريخ الميلادي.</p></div>
+          <div class="card"><h3>إعدادات أول تشغيل</h3>
+            <p>الواجهة والمحتوى بالعربية، والبدء بالاشتراكات، بلا استكشاف أو مقاطع قصيرة أو اقتراحات «التالي».</p></div>
+          <div class="card"><h3>تطبيق مستقل</h3>
+            <p>يُثبّت بجانب <bdi>WizeStream</bdi> دون أن يستبدله، ويتحقّق من التحديثات من مستودع صَوْن.</p></div>
+          <div class="card"><h3>مجاني ومفتوح المصدر</h3>
+            <p>الشيفرة متاحة على <bdi>GitHub</bdi> برخصة <bdi>GPL-3.0</bdi>.</p></div>
+        </div>
+      </section>
 
-    <section class="install" aria-labelledby="install">
+    <section aria-labelledby="install">
       <h2 id="install">طريقة التثبيت</h2>
-      <ol>
+      <ol class="steps">
         <li>على هاتفك، اختر <a href="#apk">زر التنزيل المناسب</a>. إن فتح الزر صفحة الإصدارات، فاختر أحدث إصدار متاح ثم نزّل ملف <bdi>APK</bdi> من قسم <bdi>Assets</bdi>. إذا لم تجد إصدارًا منشورًا بعد، فارجع إلى الصفحة لاحقًا.</li>
         <li>افتح الملف. إذا طلب منك أندرويد السماح للمتصفح أو مدير الملفات بالتثبيت من مصادر غير معروفة، فاسمح بذلك مؤقتًا ثم ثبّت التطبيق.</li>
         <li>افتح صَوْن. عند أول استخدام لإزالة الموسيقى يُنزَّل نموذج الأصوات مرة واحدة (نحو ٣٦ ميغابايت). وعند تفعيل «تغطية الأشخاص» أول مرة تُنزَّل نماذجها (نحو ١٦ ميغابايت). يُستحسن استخدام <bdi>Wi‑Fi</bdi>.</li>
       </ol>
     </section>
 
-    <section class="caution" aria-labelledby="cautions">
+    <section aria-labelledby="cautions">
       <h2 id="cautions">قبل أن تبدأ</h2>
-      <ul>
-        <li>تبقى <strong>كلّ الأصوات البشرية</strong>، بما فيها الغناء. ويُزال معظم الإيقاع، ومنه الدفّ، مع الموسيقى.</li>
-        <li>تستهلك إزالة الموسيقى بطارية وذاكرة أكثر من التشغيل العادي، وقد ينتظر المشغّل قليلًا حتى تصبح الأصوات جاهزة.</li>
-        <li>«تغطية الأشخاص» <strong>تأخذ بالأحوط</strong>: ما لم يُفحَص بعد يبقى مغطًّى بالكامل، للحظات بعد فتح الفيديو أو الانتقال إلى موضع آخر فيه، وطوال البث المباشر، وإلى أن تكتمل تنزيلات نماذج التغطية. وإذا تغيّر ملف الهاتف أثناء تشغيله، تُغطّى الصورة كاملة.</li>
-        <li>عند اختيار «النساء» أو «الرجال»، من لم يتبيّن التطبيقُ أرجلٌ هو أم امرأة يُغطّى. والتمييز بينهما تقدير من ملامح الوجه، وقد يخطئ.</li>
-      </ul>
+      <div class="note">
+        <ul>
+          <li>تبقى <strong>كلّ الأصوات البشرية</strong>، بما فيها الغناء. ويُزال معظم الإيقاع، ومنه الدفّ، مع الموسيقى.</li>
+          <li>تستهلك إزالة الموسيقى بطارية وذاكرة أكثر من التشغيل العادي، وقد ينتظر المشغّل قليلًا حتى تصبح الأصوات جاهزة.</li>
+          <li>«تغطية الأشخاص» <strong>تأخذ بالأحوط</strong>: ما لم يُفحَص بعد يبقى مغطًّى بالكامل، للحظات بعد فتح الفيديو أو الانتقال إلى موضع آخر فيه، وطوال البث المباشر، وإلى أن تكتمل تنزيلات نماذج التغطية. وإذا تغيّر ملف الهاتف أثناء تشغيله، تُغطّى الصورة كاملة.</li>
+          <li>عند اختيار «النساء» أو «الرجال»، من لم يتبيّن التطبيقُ أرجلٌ هو أم امرأة يُغطّى. والتمييز بينهما تقدير من ملامح الوجه، وقد يخطئ.</li>
+        </ul>
+      </div>
     </section>
 
     <section aria-labelledby="faq">
@@ -134,7 +151,10 @@
         </ol>
       </details>
       <details><summary>هل يحلّ صَوْن محلّ <bdi>WizeStream</bdi>؟</summary><p>لا. له معرّف مستقل (<bdi><code>com.yshalsager.sawn</code></bdi>)، ويُثبّت إلى جوار <bdi>WizeStream</bdi> دون أن يستبدله.</p></details>
-      <details><summary>كيف أفعّل إزالة الموسيقى أو تغطية الأشخاص وأوقفهما؟</summary><p>أظهر أدوات المشغّل بالنقر على الفيديو، ثم وسّع صفّ الأزرار إذا لم يظهر الزرّان. اضغط «إزالة الموسيقى» أو «تغطية الأشخاص». ويمكنك أيضًا تغيير حالة الميزتين من الإعدادات ← «الفيديو والصوت»، واختيار من يُغطّى وطريقة التغطية.</p></details>
+      <details><summary>كيف أفعّل إزالة الموسيقى أو تغطية الأشخاص وأوقفهما؟</summary><p>أظهر أدوات المشغّل بالنقر على الفيديو، ثم وسّع صفّ الأزرار إذا لم يظهر الزرّان. اضغط «إزالة الموسيقى» أو «تغطية الأشخاص». ويمكنك ضبطهما في قسم «الفيديو والصوت» من الإعدادات. اختر تغطية الوجه أو الجسم أو حدوده أو الصورة كاملة، أو فعّل «تغطية المشاهد غير اللائقة».</p></details>
+      <details><summary>ما الإعدادات الأخرى عند أول تشغيل؟</summary>
+        <p>يُفعّل الوضع المقيّد في يوتيوب ويُخفى المحتوى المقيّد بالعمر. تظهر خدمات يوتيوب و<bdi>SoundCloud</bdi> والبودكاست فقط.</p>
+        <p>يستخدم صَوْن <bdi>DeArrow</bdi> للعناوين والصور المصغّرة، و<bdi>SponsorBlock</bdi> لتخطّي إعلانات الرعاة والترويج الذاتي. الحدّ الأقصى للجودة <bdi>1080p</bdi>. يمكنك تغيير هذه الخيارات، وإذا استعدت نسخة احتياطية فتبقى اختياراتها كما هي.</p></details>
       <details><summary>كيف يصلني التحديث؟</summary><p>يتحقّق التطبيق من التحديثات في مستودع صَوْن ويطلب موافقتك أولًا. ويمكنك أيضًا تنزيل التحديث من <a href="https://github.com/yshalsager/sawn/releases">صفحة الإصدارات</a> وتثبيته فوق نسختك الحالية.</p></details>
     </section>
 
@@ -143,14 +163,31 @@
       <p>Sawn is a free, open-source Android fork of WizeStream. It removes music by default and can cover people if you turn that option on. Both features run on your phone. Sawn installs alongside WizeStream, starts with Arabic defaults, shows Hijri dates, and offers the <bdi lang="ar">«قرآن ودروس»</bdi> Islamic plugin catalog.</p>
       <p>Visit <a href="https://github.com/yshalsager/sawn/releases">GitHub Releases</a> and pick <b>arm64-v8a</b> for most phones, <b>armeabi-v7a</b> for older 32-bit ARM devices, or <b>x86_64</b> for compatible devices and emulators. The APK without an ABI suffix supports both ARM variants, not x86_64. Music removal requires Android 7 or later and downloads a voice model (~36 MB) once.</p>
     </section>
+    </div>
   </main>
 
   <footer>
     <div class="wrap">
       <h2>الشكر والتراخيص</h2>
-      <p>بُني صَوْن على <a href="https://github.com/wizdom13/WizeStream"><bdi>WizeStream</bdi></a> من تطوير <bdi>Wissam Shehadeh (Wisso)</bdi> والمساهمين، المبنيّ بدوره على <a href="https://github.com/TeamNewPipe/NewPipe"><bdi>NewPipe</bdi></a>. واستفاد صَوْن من <a href="https://github.com/yshalsager/newtube-musicless"><bdi>NewTube Musicless</bdi></a> و<a href="https://github.com/haithamassoli/NaqiHalalVideoFilter">نقيّ</a>.</p>
-      <p>تراخيص النماذج: <bdi>Spleeter</bdi> و<bdi>YuNet</bdi> و<bdi>nsfw_model</bdi> برخصة <bdi>MIT</bdi>، و<bdi>YOLO11n-seg</bdi> برخصة <bdi>AGPL-3.0</bdi>، و<bdi>InsightFace genderage</bdi> للاستخدام البحثي غير التجاري.</p>
-      <p><a href="https://github.com/yshalsager/sawn">الشيفرة المصدرية</a> · <a href="https://github.com/yshalsager/sawn/blob/sawn/LICENSE"><bdi>GPL-3.0</bdi></a> · <a href="https://github.com/yshalsager/sawn/blob/sawn/app/src/main/assets/musicless/NOTICE.txt">تراخيص الصوت</a> · <a href="https://github.com/yshalsager/sawn/blob/sawn/app/src/main/assets/modesty/NOTICE.txt">تراخيص التغطية</a></p>
+      <ul class="credits">
+        <li><a href="https://github.com/wizdom13/WizeStream"><bdi>WizeStream</bdi></a>: التطبيق الأصلي من تطوير <bdi lang="en">Wissam Shehadeh (Wisso)</bdi> والمساهمين.</li>
+        <li><a href="https://github.com/TeamNewPipe/NewPipe"><bdi>NewPipe</bdi></a>: أساس <bdi>WizeStream</bdi>.</li>
+        <li><a href="https://github.com/yshalsager/newtube-musicless"><bdi>NewTube Musicless</bdi></a>: تطوير ميزتَي إزالة الموسيقى وتغطية الأشخاص.</li>
+        <li><a href="https://github.com/ieasybooks/musicless"><bdi>Musicless</bdi></a> من «الكتب المُيسّرة»: فكرة إزالة الموسيقى وطريقتها.</li>
+        <li><bdi>Spleeter</bdi> (<bdi>MIT</bdi>) لفصل الأصوات، و<bdi>sherpa-onnx</bdi> لتصدير النموذج، و<bdi>ONNX Runtime</bdi> لتشغيل النماذج على الهاتف.</li>
+        <li><a href="https://github.com/haithamassoli/NaqiHalalVideoFilter">نقيّ</a>: فكرة تغطية الأشخاص واختيار النماذج.</li>
+        <li>نماذج التغطية: <bdi>YuNet</bdi> و<bdi>nsfw_model</bdi> برخصة <bdi>MIT</bdi>، و<bdi>YOLO11n-seg</bdi> برخصة <bdi>AGPL-3.0</bdi>، و<bdi>InsightFace genderage</bdi> للاستخدام البحثي غير التجاري.</li>
+        <li><bdi>SponsorBlock</bdi> و<bdi>DeArrow</bdi>: بيانات المقاطع والعناوين والصور المصغّرة (<bdi>CC BY-NC-SA 4.0</bdi>).</li>
+      </ul>
+      <nav class="footer-links" aria-label="روابط المشروع">
+        <a href="https://github.com/yshalsager/sawn">الشيفرة المصدرية</a>
+        <a href="https://github.com/yshalsager/sawn/releases">جميع الإصدارات</a>
+        <a href="https://github.com/yshalsager/sawn/blob/sawn/LICENSE"><bdi>GPL-3.0</bdi></a>
+        <a href="https://github.com/yshalsager/sawn/blob/sawn/app/src/main/assets/musicless/NOTICE.txt">تراخيص الصوت</a>
+        <a href="https://github.com/yshalsager/sawn/blob/sawn/app/src/main/assets/modesty/NOTICE.txt">تراخيص التغطية</a>
+        <a href="#english" lang="en"><bdi>English</bdi></a>
+      </nav>
+      <p>صَوْن مشروع مستقل غير رسمي. لا يتبع جوجل أو يوتيوب أو مطوّري <bdi>WizeStream</bdi> أو <bdi>NewPipe</bdi>، ولا يستضيف أي محتوى.</p>
     </div>
   </footer>
 </body>
