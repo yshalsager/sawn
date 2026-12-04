@@ -14,6 +14,8 @@ object PortraitPlayerActions {
     internal data class Action(val key: String, val viewId: Int, val titleId: Int)
 
     private val actions = listOf(
+        Action("remove_music", R.id.removeMusicButton, R.string.remove_music),
+        Action("cover_people", R.id.coverPeopleButton, R.string.modesty_people),
         Action("resize", R.id.resizeTextView, R.string.player_resize_help),
         Action("projection", R.id.projectionButton, R.string.player_projection),
         Action("danmaku", R.id.danmakuToggle, R.string.danmaku_enable),
@@ -33,9 +35,7 @@ object PortraitPlayerActions {
         Action("sponsor", R.id.sponsorBlockContributeButton, R.string.sb_contribute_title),
         Action("equalizer", R.id.equalizerButton, R.string.equalizer),
         Action("boost", R.id.volumeBoostButton, R.string.volume_boost),
-        Action("remove_music", R.id.removeMusicButton, R.string.remove_music),
         Action("adjust", R.id.videoAdjustmentsButton, R.string.video_adjustments),
-        Action("cover_people", R.id.coverPeopleButton, R.string.modesty_people),
         Action("lock", R.id.touchLockButton, R.string.player_touch_lock),
         Action("listen", R.id.listenModeButton, R.string.enter_listen_mode),
         Action("mute", R.id.switchMute, R.string.mute),
