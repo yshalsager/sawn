@@ -34,7 +34,7 @@ async function showLatest() {
     found = true;
     if (asset.size > 0) {
       const size = link.querySelector(".size");
-      size.textContent = `${(asset.size / 1048576).toFixed(1)} MiB`;
+      size.textContent = `${(asset.size / 1048576).toFixed(1)} MB`;
       size.hidden = false;
     }
   }
