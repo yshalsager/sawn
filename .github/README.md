@@ -116,6 +116,19 @@ player, since neither feature would work there.
 
 Developer notes (fork build, release process, merging upstream): **[docs/musicless/README.md](../docs/musicless/README.md)**.
 
+## Sawn or NewTube Musicless?
+
+Both are by the same developer. | | NewTube Musicless | Sawn |
+|:--|:--|:--|
+| Built on | NewTube / SmartTube | WizeStream / NewPipe |
+| Sources | YouTube | YouTube, SoundCloud, podcasts, live radio and TV, plugins (incl. Quran recitations and lessons), your files |
+| Account | Sign in to your YouTube account: its subscriptions, history and recommendations | No account: subscriptions and history stay on the phone; subscriptions can be imported |
+| Devices | Phones | Phones and Android TV |
+| Remove music, Cover people | Same engine and models | Same engine and models |
+
+Want your YouTube account and its recommendations? NewTube Musicless. No Google account, more than
+YouTube, or a TV? Sawn. They install side by side.
+
 ## بالعربية
 
 **صَوْن** يُزيل الموسيقى من يوتيوب وساوندكلاود والبودكاست والإذاعات والقنوات التلفزيونية المباشرة
@@ -137,6 +150,10 @@ Developer notes (fork build, release process, merging upstream): **[docs/musicle
   القصيرة ولا اقتراحات «التالي»، مع الوضع المقيّد في يوتيوب وإخفاء المحتوى المقيّد بالعمر.
 - **على الهاتف والتلفاز**: يعمل على أجهزة Android TV ويُتحكَّم فيه بجهاز التحكم عن بُعد.
 - **تطبيق مستقل** يُثبَّت بجانب WizeStream ويتحدّث من هذا المستودع.
+
+**الفرق عن NewTube Musicless**: كلاهما من المطوّر نفسه وبالمحرّك نفسه لإزالة الموسيقى وتغطية الأشخاص.
+NewTube Musicless ليوتيوب فقط وعلى الهاتف فقط، مع تسجيل الدخول بحسابك. أما صَوْن فبلا حساب (مع استيراد
+الاشتراكات)، ويضمّ خدمات أكثر ودليلًا لتلاوات القرآن والدروس، ويعمل على الهاتف والتلفاز.
 
 **التنزيل**: ملف `arm64-v8a` من [آخر إصدار](https://github.com/yshalsager/sawn/releases/latest)،
 وتفاصيل أكثر في [موقع صَوْن](https://yshalsager.github.io/sawn/).
