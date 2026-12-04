@@ -397,7 +397,7 @@
 
                     </LinearLayout>
 
-                    <HorizontalScrollView
+                    <org.schabi.newpipe.player.ui.SecondaryControlsScrollView
                         android:id="@+id/secondaryControls"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -758,7 +758,7 @@
                                 tools:visibility="visible" />
 
                         </LinearLayout>
-                    </HorizontalScrollView>
+                    </org.schabi.newpipe.player.ui.SecondaryControlsScrollView>
 
                     <org.schabi.newpipe.views.NewPipeTextView
                         android:id="@+id/sleepTimerCountdown"
