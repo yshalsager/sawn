@@ -232,6 +232,20 @@ public class ModestyLogicTest {
     }
 
     @Test
+    public void pruningKeepsActiveNsfwWindowCovered() {
+        FaceTimeline t = new FaceTimeline(ModestyFilter.OFF, FaceTimeline.FACE, true);
+        for (long us = 0; us <= 4_000_000; us += 250_000) {
+            t.add(us, FaceTimeline.NONE, List.of(), us == 0);
+        }
+        assertSame(FaceTimeline.ALL, t.boxesAt(FaceTimeline.NSFW_AFTER_US));
+        t.boxesAt(FaceTimeline.KEEP_US + 1);
+        t.add(4_250_000, FaceTimeline.NONE); // Drop only the flagged sample, without a discontinuity.
+        t.observeSeek(FaceTimeline.NSFW_AFTER_US, false);
+        assertSame(FaceTimeline.ALL, t.coversSeekFrame(FaceTimeline.NSFW_AFTER_US, null, 0, 0));
+        assertSame(FaceTimeline.NONE, t.boxesAt(FaceTimeline.NSFW_AFTER_US + 1));
+    }
+
+    @Test
     public void indecentFiringRuleIsNaqis() {
         // drawings, hentai, neutral, porn, sexy
         assertEquals(true, NsfwDetector.fires(new float[] {0.1f, 0.1f, 0.1f, 0.6f, 0.1f}, 50));
