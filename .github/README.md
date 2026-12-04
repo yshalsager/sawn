@@ -1,0 +1,159 @@
+<div align="center">
+
+<img src="../site/icon.svg" width="112" height="112" alt="Sawn icon">
+
+# صَوْن · Sawn
+
+### Watch without music, with people covered if you choose.
+
+A fork of [WizeStream](https://github.com/wizdom13/WizeStream) (itself built on
+[NewPipe](https://github.com/TeamNewPipe/NewPipe)) that removes music from videos on the phone and
+keeps the voices, and can cover people in videos and pictures. Made for Muslims, Arabic first.
+
+[![Latest release](https://img.shields.io/github/v/release/yshalsager/sawn?style=flat-square&label=release&color=0a5340)](https://github.com/yshalsager/sawn/releases/latest)
+[![Website](https://img.shields.io/badge/website-yshalsager.github.io%2Fsawn-0a5340?style=flat-square)](https://yshalsager.github.io/sawn/)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-0a5340?style=flat-square)](../LICENSE)
+
+**[Website](https://yshalsager.github.io/sawn/) · [Download](#download) · [How it works](#how-it-works) · [العربية](#بالعربية) · [Credits](#credits)**
+
+</div>
+
+> [!NOTE]
+> This is an independent fork. It is not made or endorsed by WizeStream's or NewPipe's developers,
+> and they are not responsible for it. Everything except the features below is their work: see
+> [WizeStream's README](../README.md).
+
+## What it adds to WizeStream
+
+- **Remove music, on by default.** The phone separates each video's sound into voices and music
+  with a small AI model and plays only the voices. A button in the player's action row and a
+  switch in Settings turn it on or off.
+- **Downloads without music too.** Downloaded videos and audio are saved with only the voices, so
+  they play without music in any app. Audio can also be saved without its silent parts.
+- **Your phone's files too.** Files you open from the phone play without music, and
+  "Save without music" makes a voices-only copy; the original stays as it is.
+- **Cover people (off by default).** Pixelates people in videos (YouTube, downloads and phone
+  files) and in thumbnails, avatars and artwork: everyone, only women or only men, as a face, a
+  body box, a body outline or the whole frame, plus "Cover indecent scenes". A player button turns
+  it on. See [Cover people](#cover-people) for how and its limits.
+- **«قرآن ودروس».** A first-run card offers a pinned catalog of Islamic plugins (Quran
+  recitations and lessons), none installed unless you pick them.
+- **Hijri dates** shown next to Gregorian ones (Umm al-Qura).
+- **Defaults for a Muslim audience** on a fresh install: Arabic interface and content language;
+  starts on Subscriptions; no Explore feeds, no Shorts, no Up next; YouTube Restricted Mode on and
+  age-restricted videos hidden; only YouTube, SoundCloud and Podcasts shown; DeArrow titles and
+  thumbnails; SponsorBlock skips sponsors and self-promotion; quality up to 1080p. Everything can
+  be changed in Settings, and restored backups keep their own choices.
+- **Full Arabic translation** of the app.
+- **Its own app**, with its own icon and updates from this repo. It installs next to WizeStream
+  and doesn't replace it.
+
+## Download
+
+Get `sawn_v<version>_arm64-v8a.apk` from the
+**[latest release](https://github.com/yshalsager/sawn/releases/latest)**. That fits almost every
+phone from the last few years. Older 32-bit phones take `armeabi-v7a`; `sawn_v<version>.apk`
+works on both ARM kinds but is larger; `x86_64` is for emulators and x86 devices. The app checks
+this repo for updates (it asks first).
+
+Music removal needs Android 7 or newer; on first use it downloads the voice model (about 36 MB)
+once. Every release is built and signed by GitHub Actions from its tag, with a
+[build attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations)
+for each APK:
+
+```
+gh attestation verify sawn_v<version>_arm64-v8a.apk -R yshalsager/sawn
+```
+
+Signing certificate SHA-256: `1490631944f31de3697ef4df013971d729adfa3c888c4a5360d57e4c5b29f741`
+
+## How it works
+
+The separation runs **on the phone**: no audio leaves it. The player decodes the sound as usual;
+Sawn feeds it in windows through the two halves of [Spleeter](https://github.com/deezer/spleeter)'s
+2-stem model (voices and accompaniment) with [ONNX Runtime](https://onnxruntime.ai), keeps the
+voices and plays them in sync with the picture. While the voices aren't ready, playback waits.
+
+Limits worth knowing:
+
+- It keeps **all** voices, singing included, so a song still has its singer.
+- Percussion such as the daff is mostly removed with the rest of the music.
+- It uses more battery and memory than plain playback.
+
+### Cover people
+
+Also **on the phone**: no picture leaves it. A second decoder reads each video ahead of playback
+(a 360p copy for YouTube) and small models find faces
+([YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet)), tell women
+from men ([InsightFace](https://github.com/deepinsight/insightface) genderage), find bodies and
+their outlines ([YOLO11n-seg](https://github.com/ultralytics/ultralytics)) and flag indecent scenes
+([nsfw_model](https://github.com/GantMan/nsfw_model)). The player draws the video with those parts
+pixelated; pictures go through the same checks when they're loaded. The idea and the model choices
+follow [Naqi](https://github.com/haithamassoli/NaqiHalalVideoFilter).
+
+It takes the cautious side:
+
+- A part of a video that isn't checked yet is covered whole: briefly after opening or seeking
+  (playback holds up to about 3 seconds so it resumes already checked), and throughout live streams.
+- A phone file is covered per person only while it's verified to be the same file the player is
+  reading; if it changes, the whole frame is covered.
+- With "Women" or "Men", a face stays covered until several readings agree, and anyone it isn't
+  sure about stays covered. Telling women from men is a guess from the face; it can be wrong.
+- The first time it's turned on it downloads its models (about 16 MB); until then everything
+  stays covered.
+
+Developer notes (fork build, release process, merging upstream): **[docs/musicless/README.md](../docs/musicless/README.md)**.
+
+## بالعربية
+
+**صَوْن** نسخة من تطبيق WizeStream (المبني على NewPipe) تُزيل الموسيقى من الفيديوهات على هاتفك
+وتُبقي الأصوات، ويمكنها تغطية الأشخاص في الفيديوهات والصور. موجّهة للمسلمين، والعربية أولًا.
+
+- **إزالة الموسيقى مفعّلة افتراضيًا**: يفصل الهاتف صوت الفيديو إلى أصوات وموسيقى بنموذج ذكاء اصطناعي
+  صغير، ويشغّل الأصوات فقط. والمعالجة كلها على هاتفك، فلا يُرسَل أي صوت إلى أي خادم.
+- **التنزيلات وملفات الهاتف بدون موسيقى أيضًا**: يُحفَظ المحمَّل بالأصوات فقط، و«حفظ بدون موسيقى» يصنع
+  نسخة بلا موسيقى من ملفات هاتفك ويبقى الأصل كما هو.
+- **تغطية الأشخاص (معطّلة افتراضيًا)**: تموّه الأشخاص في الفيديوهات والصور المصغّرة: الجميع، أو النساء
+  فقط، أو الرجال فقط، بتغطية الوجه أو الجسم أو حدوده أو الصورة كاملة، مع «تغطية المشاهد غير اللائقة».
+  وتأخذ بالأحوط: ما لم يُفحَص بعد يبقى مغطًّى، ومن لم يتبيّن التطبيقُ أرجلٌ هو أم امرأة يُغطَّى.
+- **«قرآن ودروس»**: دليل إضافات إسلامية للتلاوات والدروس، تختار منه ما تشاء.
+- **التاريخ الهجري** بجانب الميلادي.
+- **إعدادات مناسبة من أول تشغيل**: واجهة عربية، والبدء بالاشتراكات، بلا خلاصات الاستكشاف ولا المقاطع
+  القصيرة ولا اقتراحات «التالي»، مع الوضع المقيّد في يوتيوب وإخفاء المحتوى المقيّد بالعمر.
+- **تطبيق مستقل** يُثبَّت بجانب WizeStream ويتحدّث من هذا المستودع.
+
+**التنزيل**: ملف `arm64-v8a` من [آخر إصدار](https://github.com/yshalsager/sawn/releases/latest)،
+وتفاصيل أكثر في [موقع صَوْن](https://yshalsager.github.io/sawn/).
+
+## Credits
+
+| Project | By | Used for |
+|:--|:--|:--|
+| [WizeStream](https://github.com/wizdom13/WizeStream) | Wissam Shehadeh (Wisso) and contributors | The app this fork is built on |
+| [NewPipe](https://github.com/TeamNewPipe/NewPipe) | Team NewPipe and contributors | The app and extractor under WizeStream |
+| [NewTube Musicless](https://github.com/yshalsager/newtube-musicless) | [@yshalsager](https://github.com/yshalsager) | Where music removal and Cover people were first built |
+| [Musicless](https://github.com/ieasybooks/musicless) | [الكتب المُيسّرة (ieasybooks)](https://github.com/ieasybooks) (MIT) | The idea and the separation method |
+| [Spleeter](https://github.com/deezer/spleeter) | Deezer (MIT) | The 2-stem separation model |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | k2-fsa | The ONNX export of the Spleeter model |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Microsoft (MIT) | Running the models on the phone |
+| [Naqi](https://github.com/haithamassoli/NaqiHalalVideoFilter) | [@haithamassoli](https://github.com/haithamassoli) | The idea for Cover people, its model choices and the indecent-scene rule |
+| [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) | OpenCV Zoo (MIT) | Finding faces |
+| [InsightFace](https://github.com/deepinsight/insightface) genderage | InsightFace (non-commercial research use) | Telling women from men |
+| [YOLO11n-seg](https://github.com/ultralytics/ultralytics) | Ultralytics (AGPL-3.0) | Finding bodies and their outlines |
+| [nsfw_model](https://github.com/GantMan/nsfw_model) | Gant Laborde (MIT) | Flagging indecent scenes |
+| [SponsorBlock](https://sponsor.ajay.app) · [DeArrow](https://dearrow.ajay.app) | Ajay Ramachandran and contributors | Segment, title and thumbnail data (CC BY-NC-SA 4.0) |
+
+Licenses for the music removal and Cover people parts ship inside the app
+(`app/src/main/assets/musicless/`, `app/src/main/assets/modesty/`).
+
+## License
+
+[GPL-3.0](../LICENSE), the same as WizeStream and NewPipe. The Cover people models, downloaded
+when it's turned on, keep their own licenses (see Credits): YOLO11n-seg is AGPL-3.0, and
+InsightFace's genderage model is for non-commercial use.
+
+---
+
+*Sawn is an independent, unofficial project. It is not affiliated with, funded, authorized or
+endorsed by Google LLC, YouTube, WizeStream's or NewPipe's developers, Deezer, Microsoft or
+ieasybooks, and it hosts no content. YouTube, Android and Google are trademarks of Google LLC.*
