@@ -57,10 +57,6 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  APP_ID: com.yshalsager.sawn.debug
-  APP_LABEL: Sawn Debug
-
 jobs:
   build-and-test-jvm:
     runs-on: ubuntu-24.04
@@ -139,8 +135,8 @@ jobs:
           BUILD_TOOLS_VERSION="36.1.0"
           AAPT="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/aapt"
           "$AAPT" dump badging "$APK_PATH" | tee "$RUNNER_TEMP/debug-apk-badging.txt"
-          grep -Fq "package: name='$APP_ID'" "$RUNNER_TEMP/debug-apk-badging.txt"
-          grep -Fq "application-label:'$APP_LABEL'" "$RUNNER_TEMP/debug-apk-badging.txt"
+          grep -q "package: name='org.wisso.newpipematerial.debug'" "$RUNNER_TEMP/debug-apk-badging.txt"
+          grep -q "application-label:'WizeStream Debug'" "$RUNNER_TEMP/debug-apk-badging.txt"
 
       - name: Upload APK
         uses: actions/upload-artifact@v7

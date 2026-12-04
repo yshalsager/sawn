@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="صَوْن، تطبيق أندرويد مفتوح المصدر مبنيّ على WizeStream، لإزالة الموسيقى وتغطية الأشخاص أثناء المشاهدة.">
+  <meta name="theme-color" content="#0a5340">
+  <title>صَوْن | Sawn</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <nav aria-label="روابط الصفحة">
+        <a href="#apk">اختيار ملف التثبيت</a>
+        <a href="#english" lang="en" dir="ltr">English</a>
+      </nav>
+      <div class="intro">
+        <img src="icon.svg" width="432" height="432" alt="">
+        <div>
+          <h1>صَوْن <span lang="en" dir="ltr">Sawn</span></h1>
+          <p class="tagline">شاهد الفيديو بلا موسيقى</p>
+          <p class="lead">تطبيق أندرويد مفتوح المصدر مبنيّ على <bdi>WizeStream</bdi>. يزيل الموسيقى ويتيح تغطية الأشخاص أثناء المشاهدة، وتتم المعالجة على جهازك.</p>
+          <a class="download" href="https://github.com/yshalsager/sawn/releases/latest">تنزيل أحدث إصدار <span aria-hidden="true">↓</span></a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section aria-labelledby="features">
+      <h2 id="features">ما الذي يميّز صَوْن؟</h2>
+      <dl class="features">
+        <div><dt>إزالة الموسيقى</dt><dd>يفصل التطبيق الموسيقى عن الأصوات أثناء التشغيل. تبقى الأصوات البشرية، بما فيها الغناء.</dd></div>
+        <div><dt>تغطية الأشخاص</dt><dd>يمكنك تفعيل التغطية من المشغّل. يعتمد اكتشاف الأشخاص على النماذج وقد لا يشمل كل الحالات.</dd></div>
+        <div><dt>«قرآن ودروس»</dt><dd>دليل إضافات إسلامية للوصول إلى التلاوات والدروس.</dd></div>
+        <div><dt>عربي من أول تشغيل</dt><dd>إعدادات افتراضية عربية وعرض التواريخ بالتقويم الهجري.</dd></div>
+      </dl>
+    </section>
+
+    <section class="install" aria-labelledby="apk">
+      <h2 id="apk">أيّ ملف تثبيت أختار؟</h2>
+      <p>من قسم <bdi>Assets</bdi> في صفحة الإصدار، نزّل ملف <bdi>APK</bdi> المناسب لجهازك ثم افتحه لتثبيته.</p>
+      <ul>
+        <li><bdi><code>_arm64-v8a.apk</code></bdi> — الخيار الموصى به لمعظم الهواتف.</li>
+        <li><bdi><code>_armeabi-v7a.apk</code></bdi> — لأجهزة <bdi>ARM</bdi> القديمة ذات معمارية ٣٢ بت.</li>
+        <li><bdi><code>_x86_64.apk</code></bdi> — لأجهزة ومحاكيات <bdi>x86_64</bdi>.</li>
+        <li>الملف بلا لاحقة معمارية — نسخة شاملة لمعمارِيّتَي <bdi>ARM</bdi> فقط، وحجمها أكبر.</li>
+      </ul>
+      <p>تتطلب إزالة الموسيقى أندرويد ٧ أو أحدث، وتُنَزَّل نماذجها عند الحاجة.</p>
+    </section>
+
+    <section id="english" lang="en" dir="ltr" aria-labelledby="english-title">
+      <h2 id="english-title">Sawn in English</h2>
+      <p>Sawn is a free, open-source Android fork of WizeStream. It removes music and can cover people during playback, with on-device processing. It starts with Arabic defaults, shows Hijri dates, and includes the <bdi lang="ar">«قرآن ودروس»</bdi> Islamic plugin catalog.</p>
+      <p><a href="https://github.com/yshalsager/sawn/releases/latest">Download the latest release</a> and pick <b>arm64-v8a</b> for most phones, <b>armeabi-v7a</b> for older 32-bit ARM devices, or <b>x86_64</b> for compatible devices and emulators. The APK without an ABI suffix supports both ARM variants, not x86_64.</p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <h2>الشكر والتراخيص</h2>
+      <p>بُني صَوْن على <a href="https://github.com/wizdom13/WizeStream"><bdi>WizeStream</bdi></a> من تطوير وسام شحادة (<bdi>Wissam Shehadeh / Wisso</bdi>)، المبنيّ بدوره على <a href="https://github.com/TeamNewPipe/NewPipe"><bdi>NewPipe</bdi></a>. واستفاد صَوْن من <a href="https://github.com/yshalsager/newtube-musicless"><bdi>NewTube Musicless</bdi></a> و<a href="https://github.com/haithamassoli/NaqiHalalVideoFilter">نقيّ</a>.</p>
+      <p>تراخيص النماذج: <bdi>Spleeter</bdi> و<bdi>YuNet</bdi> و<bdi>nsfw_model</bdi> برخصة <bdi>MIT</bdi>، و<bdi>YOLO11n-seg</bdi> برخصة <bdi>AGPL-3.0</bdi>، و<bdi>InsightFace genderage</bdi> للاستخدام البحثي غير التجاري.</p>
+      <p><a href="https://github.com/yshalsager/sawn">الشيفرة المصدرية</a> · <a href="https://github.com/yshalsager/sawn/blob/sawn/app/src/main/assets/musicless/NOTICE.txt">تراخيص الصوت</a> · <a href="https://github.com/yshalsager/sawn/blob/sawn/app/src/main/assets/modesty/NOTICE.txt">تراخيص التغطية</a></p>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,155 @@
+name: Build Sawn release
+
+on:
+  push:
+    tags: ["v*-sawn.*"]
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Published Sawn release to announce, e.g. v1.60.0-sawn.2"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sawn-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: sawn-release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ github.ref_name }}
+      APP_ID: com.yshalsager.sawn
+      BUILD_TOOLS: 36.1.0
+      # Public signing-certificate fingerprint used by existing Sawn installs.
+      EXPECTED_CERT: 1490631944f31de3697ef4df013971d729adfa3c888c4a5360d57e4c5b29f741
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the annotated tag
+        run: |
+          pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-sawn\.([1-9][0-9]?)$'
+          if [[ ! "$TAG" =~ $pattern ]]; then
+            echo '::error::Expected vX.Y.Z-sawn.N (N=1..99).'
+            exit 1
+          fi
+          major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=${BASH_REMATCH[3]} revision=${BASH_REMATCH[4]}
+          echo "VERSION_CODE=$(((major * 1000000 + minor * 1000 + patch) * 100 + revision))" >> "$GITHUB_ENV"
+
+          git fetch --no-tags --depth=1 origin "+refs/tags/$TAG:refs/tags/$TAG"
+          tag_ref="refs/tags/$TAG"
+          test "$(git cat-file -t "$tag_ref")" = tag
+          test "$(git rev-parse "$tag_ref^{commit}")" = "$(git rev-parse HEAD)"
+          git for-each-ref "$tag_ref" --format='%(contents)' | sed '/^-----BEGIN .*SIGNATURE-----$/,$d' |
+            python3 tools/sawn_telegram.py --format-notes > "$RUNNER_TEMP/sawn-notes.md"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'platforms;android-37.0' "build-tools;$BUILD_TOOLS" 'ndk;28.2.13676358'
+
+      - name: Build signed APKs for ARM and x86_64
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SAWN_KEYSTORE_BASE64 }}
+          WIZESTREAM_RELEASE_STORE_FILE: ${{ runner.temp }}/sawn-release.keystore
+          WIZESTREAM_RELEASE_STORE_PASSWORD: ${{ secrets.SAWN_KEYSTORE_PASSWORD }}
+          WIZESTREAM_RELEASE_KEY_ALIAS: ${{ secrets.SAWN_KEY_ALIAS }}
+          WIZESTREAM_RELEASE_KEY_PASSWORD: ${{ secrets.SAWN_KEY_PASSWORD }}
+        run: |
+          umask 077
+          : "${KEYSTORE_BASE64:?Missing SAWN_KEYSTORE_BASE64}" \
+            "${WIZESTREAM_RELEASE_STORE_PASSWORD:?Missing SAWN_KEYSTORE_PASSWORD}" \
+            "${WIZESTREAM_RELEASE_KEY_ALIAS:?Missing SAWN_KEY_ALIAS}" \
+            "${WIZESTREAM_RELEASE_KEY_PASSWORD:?Missing SAWN_KEY_PASSWORD}"
+          trap 'rm -f -- "$WIZESTREAM_RELEASE_STORE_FILE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$WIZESTREAM_RELEASE_STORE_FILE"
+          unset KEYSTORE_BASE64
+          for target in arm x86_64; do
+            ./gradlew --no-daemon :app:assembleRelease -PreleaseAbi="$target"
+            python3 scripts/prepare-apk-assets.py app/build/outputs/apk/release/output-metadata.json \
+              dist "sawn_$TAG" "$target"
+          done
+
+      - name: Verify APK identity and signature; generate checksums
+        run: |
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          for apk in dist/*.apk; do
+            badging=$("$tools/aapt" dump badging "$apk")
+            grep -Fq "package: name='$APP_ID' versionCode='$VERSION_CODE' versionName='${TAG#v}'" <<< "$badging"
+            grep -Fxq "application-label:'Sawn'" <<< "$badging"
+            signature=$("$tools/apksigner" verify --print-certs "$apk")
+            cert=$(awk '/certificate SHA-256 digest:/ {print $NF}' <<< "$signature")
+            if [[ "$cert" != "$EXPECTED_CERT" ]]; then
+              echo "::error::$apk is not signed with the Sawn release certificate."
+              exit 1
+            fi
+          done
+          (cd dist && sha256sum -- *.apk > SHA256SUMS && sha256sum --check SHA256SUMS)
+
+      - name: Attest the build
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+
+      - name: Attach assets to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft); then
+            if [[ "$draft" != true ]]; then
+              echo '::error::Release is already published; not replacing its assets.'
+              exit 1
+            fi
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --verify-tag --draft --title "Sawn ${TAG#v}" \
+              --notes-file "$RUNNER_TEMP/sawn-notes.md"
+          fi
+
+  announce:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'release' && !github.event.release.prerelease &&
+       startsWith(github.event.release.tag_name, 'v') && contains(github.event.release.tag_name, '-sawn.'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: telegram
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: sawn
+          sparse-checkout: tools
+          persist-credentials: false
+
+      - name: Post the published release to Telegram
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID || secrets.TELEGRAM_CHAT_ID }}
+        run: python3 tools/sawn_telegram.py "$TAG"
