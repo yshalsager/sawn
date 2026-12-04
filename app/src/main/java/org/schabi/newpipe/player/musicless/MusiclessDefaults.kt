@@ -10,10 +10,13 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.preference.PreferenceManager
 import org.schabi.newpipe.R
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.profiles.ProfileManager
 import org.schabi.newpipe.settings.WizeStreamDefaultPreferences
 import org.schabi.newpipe.settings.tabs.HomeStartupTab
 import org.schabi.newpipe.settings.tabs.Tab
 import org.schabi.newpipe.settings.tabs.TabsJsonHelper
+import org.schabi.newpipe.util.ServiceVisibility
 
 /** Install defaults, never replacements for user or restored preferences. */
 object MusiclessDefaults {
@@ -66,6 +69,14 @@ object MusiclessDefaults {
         editor.apply()
         if (!existing.containsKey("home_startup_tab_json")) {
             HomeStartupTab.save(context, Tab.Type.SUBSCRIPTIONS.tab)
+        }
+        // Browse only YouTube, SoundCloud and Podcasts; links, subscriptions, downloads and later plugins stay available.
+        if (existing.keys.none { it.startsWith("service_visibility_") }) {
+            val profileId = ProfileManager.getActiveProfileId(context)
+            val keep = setOf(ServiceList.YouTube.serviceId, ServiceList.SoundCloud.serviceId, ServiceList.Podcasts.serviceId)
+                .mapTo(mutableSetOf(), ServiceVisibility::keyForService)
+            ServiceVisibility.getEntries(context, profileId).filter { it.key !in keep }
+                .forEach { ServiceVisibility.setVisible(context, profileId, it.key, false) }
         }
 
         val languageKey = context.getString(R.string.app_language_key)
