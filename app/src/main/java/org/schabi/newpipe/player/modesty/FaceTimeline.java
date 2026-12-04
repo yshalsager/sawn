@@ -153,16 +153,14 @@ public final class FaceTimeline {
     public synchronized int[] add(long timeUs, float[] boxes, List<PersonDetector.Person> people, boolean flagged) {
         if (version != null && !version.permitsSamples()) return new int[0];
         if (!samples.isEmpty() && timeUs - untilUs > 2 * SPAN_US) restart(timeUs);
-        boolean pruned = false;
+        long prunedThroughUs = Long.MIN_VALUE;
         while (!samples.isEmpty() && samples.firstKey() < lastDrawnUs - KEEP_US) {
-            samples.pollFirstEntry();
-            pruned = true;
+            prunedThroughUs = samples.pollFirstEntry().getKey();
         }
-        if (pruned) fromUs = samples.isEmpty() ? Long.MAX_VALUE : samples.firstKey();
         for (int i = live.size() - 1; i >= 0; i--) {
             if (timeUs - live.get(i).lastUs > TRACK_GAP_US) live.remove(i).ended = true;
         }
-        if (pruned) {
+        if (prunedThroughUs != Long.MIN_VALUE) {
             java.util.Set<Integer> retained = new java.util.HashSet<>();
             for (Sample sample : samples.values()) for (int id : sample.tracks) retained.add(id);
             for (Track track : live) retained.add(track.id);
@@ -194,7 +192,11 @@ public final class FaceTimeline {
         }
         if (samples.isEmpty()) fromUs = timeUs;
         samples.put(timeUs, new Sample(boxes, ids, people, owners(people, boxes), flagged));
-        if (timeUs < fromUs) fromUs = timeUs;
+        if (prunedThroughUs != Long.MIN_VALUE) {
+            // A discarded sample could still cover the retained edge, including the last microsecond.
+            long lookbackUs = nsfw ? NSFW_AFTER_US : SPAN_US;
+            fromUs = Math.max(samples.firstKey(), prunedThroughUs + lookbackUs + 1);
+        }
         if (timeUs > untilUs) untilUs = timeUs;
         return ids;
     }
