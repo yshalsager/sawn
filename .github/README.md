@@ -6,9 +6,10 @@
 
 ### Watch without music, with people covered if you choose.
 
-A fork of [WizeStream](https://github.com/wizdom13/WizeStream) (itself built on
-[NewPipe](https://github.com/TeamNewPipe/NewPipe)) that removes music from videos on the phone and
-keeps the voices, and can cover people in videos and pictures. Made for Muslims, Arabic first.
+YouTube, SoundCloud, podcasts, live radio and TV, Quran recitations and Islamic lessons, and your
+own files, with the music removed on the phone and the voices kept, and people covered if you
+choose. A fork of [WizeStream](https://github.com/wizdom13/WizeStream) (itself built on
+[NewPipe](https://github.com/TeamNewPipe/NewPipe)), made for Muslims, Arabic first.
 
 [![Latest release](https://img.shields.io/github/v/release/yshalsager/sawn?style=flat-square&label=release&color=0a5340)](https://github.com/yshalsager/sawn/releases/latest)
 [![Website](https://img.shields.io/badge/website-yshalsager.github.io%2Fsawn-0a5340?style=flat-square)](https://yshalsager.github.io/sawn/)
@@ -46,8 +47,8 @@ keeps the voices, and can cover people in videos and pictures. Made for Muslims,
   thumbnails; SponsorBlock skips sponsors and self-promotion; quality up to 1080p. Everything can
   be changed in Settings, and restored backups keep their own choices.
 - **Full Arabic translation** of the app.
-- **Its own app**, with its own icon and updates from this repo. It installs next to WizeStream
-  and doesn't replace it.
+- **Its own app**, with its own icon and updates from this repo. You can keep WizeStream
+  installed alongside it.
 
 ## Download
 
@@ -112,8 +113,9 @@ Developer notes (fork build, release process, merging upstream): **[docs/musicle
 
 ## بالعربية
 
-**صَوْن** نسخة من تطبيق WizeStream (المبني على NewPipe) تُزيل الموسيقى من الفيديوهات على هاتفك
-وتُبقي الأصوات، ويمكنها تغطية الأشخاص في الفيديوهات والصور. موجّهة للمسلمين، والعربية أولًا.
+**صَوْن**: يوتيوب وساوندكلاود والبودكاست والإذاعات والقنوات التلفزيونية المباشرة، والقرآن الكريم
+والدروس، وملفات هاتفك، كلها بلا موسيقى ومع تغطية الأشخاص إن شئت. نسخة من تطبيق WizeStream (المبني
+على NewPipe)، موجّهة للمسلمين، والعربية أولًا.
 
 - **إزالة الموسيقى مفعّلة افتراضيًا**: يفصل الهاتف صوت الفيديو إلى أصوات وموسيقى بنموذج ذكاء اصطناعي
   صغير، ويشغّل الأصوات فقط، في كل الخدمات والإضافات والبودكاست والبث المباشر وملفات هاتفك. والمعالجة كلها على هاتفك، فلا يُرسَل
