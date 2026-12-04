@@ -4,7 +4,9 @@
 
 # صَوْن · Sawn
 
-### Watch without music, with people covered if you choose.
+### صُن سمعك وبصرك
+
+*Guard your hearing and your sight.*
 
 YouTube, SoundCloud, podcasts, live radio and TV, Quran recitations and Islamic lessons, and your
 own files, with the music removed on the phone and the voices kept, and people covered if you
