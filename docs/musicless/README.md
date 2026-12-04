@@ -13,7 +13,7 @@ Plugin compatibility uses the separate, unscaled `BuildConfig.UPSTREAM_VERSION_C
 not Android's fork/nightly install code, so newer-host requirements still apply.
 Release tags are `v<version>`; their annotated tag messages supply the release notes.
 Source packages remain `org.schabi.newpipe`. Sawn installs alongside upstream and older Musicless prototypes, not as an in-place upgrade. Export a backup from the old installation and import it into Sawn to migrate data. Sawn has no IzzyOnDroid listing.
-Upstream's inherited README, docs and website describe upstream, not fork downloads.
+The fork README is `.github/README.md` (GitHub shows it instead of the root one); the root README, upstream docs and website stay upstream's text.
 
 [Sawn releases](https://github.com/yshalsager/sawn/releases/latest) provide these assets:
 
