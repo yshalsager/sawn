@@ -21,6 +21,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.schabi.newpipe.R
 import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.profiles.ProfileManager
 import org.schabi.newpipe.settings.WizeStreamDefaultPreferences
 import org.schabi.newpipe.settings.sponsorblock.SponsorBlockBehavior
 import org.schabi.newpipe.settings.sponsorblock.SponsorBlockCategoryConfig
@@ -30,6 +31,7 @@ import org.schabi.newpipe.settings.tabs.Tab
 import org.schabi.newpipe.settings.tabs.TabsJsonHelper
 import org.schabi.newpipe.settings.tabs.TabsManager
 import org.schabi.newpipe.util.ServiceHelper
+import org.schabi.newpipe.util.ServiceVisibility
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
@@ -142,6 +144,7 @@ class MusiclessDefaultsTest {
             .putString(context.getString(R.string.saved_tabs_key), TabsJsonHelper.getJsonToSave(listOf(Tab.HistoryTab())))
             .commit()
         HomeStartupTab.save(context, Tab.HistoryTab())
+        ServiceVisibility.showAll(context, ProfileManager.getActiveProfileId(context))
         val before = prefs.all
         MusiclessDefaults.apply(context)
         assertEquals(before, prefs.all - "musicless_defaults_applied")
@@ -172,6 +175,24 @@ class MusiclessDefaultsTest {
         val before = prefs.all
         MusiclessDefaults.apply(context)
         assertEquals(before, prefs.all)
+    }
+
+    @Test
+    fun freshInstallShowsOnlyYouTubeSoundCloudAndPodcasts() {
+        MusiclessDefaults.apply(context)
+        val visible = ServiceVisibility.getEntries(context).filter { it.isVisible }.map { it.key }
+        val expected = listOf(ServiceList.YouTube, ServiceList.SoundCloud, ServiceList.Podcasts).map { "service:${it.serviceId}" }
+        assertEquals(expected.sorted(), visible.sorted())
+        assertFalse(ServiceVisibility.isYoutubeMusicVisible(context))
+    }
+
+    @Test
+    fun existingServiceSelectionIsNotReplaced() {
+        val profile = ProfileManager.getActiveProfileId(context)
+        ServiceVisibility.setVisible(context, profile, "service:${ServiceList.YouTube.serviceId}", false)
+        val before = ServiceVisibility.getEntries(context).map { it.key to it.isVisible }
+        MusiclessDefaults.apply(context)
+        assertEquals(before, ServiceVisibility.getEntries(context).map { it.key to it.isVisible })
     }
 
     @Test
