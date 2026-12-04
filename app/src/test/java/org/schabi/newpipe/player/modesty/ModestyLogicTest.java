@@ -346,12 +346,31 @@ public class ModestyLogicTest {
         vote(m, 100_000, FACE, -1);
         m.cut();
         m.add(400_000, FaceTimeline.NONE);
-        assertSame(FaceTimeline.NONE, m.boxesAt(50_000));
+        assertEquals(4, m.boxesAt(50_000).length);
 
         // everyone: no votes asked for
         FaceTimeline a = new FaceTimeline();
         a.restart(0);
         assertEquals(false, a.wantsVote(a.add(0, FACE)[0]));
+    }
+
+    @Test
+    public void oneVideoVoteDoesNotSettleWhenTrackEnds() {
+        int vote = GenderVoter.decide(0f, 2f, GenderVoter.VIDEO_FLOOR);
+        assertEquals(1, vote);
+
+        FaceTimeline cut = new FaceTimeline(FaceTimeline.WOMEN);
+        vote(cut, 0, FACE, vote);
+        assertEquals(4, cut.boxesAt(0).length);
+        cut.cut();
+        assertEquals(4, cut.boxesAt(0).length);
+
+        FaceTimeline gap = new FaceTimeline(FaceTimeline.WOMEN);
+        vote(gap, 0, FACE, vote);
+        for (long us = 500_000; us <= 2_500_000; us += 500_000) {
+            gap.add(us, FaceTimeline.NONE);
+        }
+        assertEquals(4, gap.boxesAt(0).length);
     }
 
     @Test

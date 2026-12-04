@@ -55,8 +55,10 @@ class ThumbnailsTest {
     @Test
     fun singleSampleKeepsUnsureFacesAndSparesConfirmedOthers() {
         val faces = floatArrayOf(.1f, .1f, .2f, .2f, .7f, .7f, .8f, .8f)
-        val timeline = FaceTimeline(FaceTimeline.WOMEN, FaceTimeline.FACE, false)
-        val cover = Thumbnails.singleSample(timeline, faces, emptyList(), false) { if (it == 0) 1 else 0 }
+        val timeline = FaceTimeline.forStill(FaceTimeline.WOMEN, FaceTimeline.FACE, false)
+        val cover = Thumbnails.singleSample(timeline, faces, emptyList(), false) {
+            GenderVoter.decide(0f, if (it == 0) 3f else 2f, GenderVoter.PICTURE_FLOOR)
+        }
         assertEquals(4, cover.boxes.size)
         check(cover.boxes[0] > .5f)
         assertEquals(0, GenderVoter.decide(0f, 1.6f, GenderVoter.PICTURE_FLOOR))
@@ -65,7 +67,7 @@ class ThumbnailsTest {
     @Test
     fun stillNsfwKeepsTheActualSampleAndDoesNotWaitForFutureFrames() {
         for (flagged in listOf(false, true)) {
-            val timeline = FaceTimeline(ModestyFilter.OFF, FaceTimeline.FACE, true)
+            val timeline = FaceTimeline.forStill(ModestyFilter.OFF, FaceTimeline.FACE, true)
             val cover = Thumbnails.singleSample(timeline, FaceTimeline.NONE, emptyList(), flagged) { error("No faces") }
             assertSame(if (flagged) FaceTimeline.ALL else FaceTimeline.NONE, cover.boxes)
         }
