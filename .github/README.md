@@ -54,6 +54,20 @@ catalog of Quran recitations and Islamic lessons. A fork of [WizeStream](https:/
 - **Its own app**, with its own icon and updates from this repo. You can keep WizeStream
   installed alongside it.
 
+### From WizeStream
+
+Sawn keeps WizeStream's tools, several of which suit families and students of knowledge:
+
+- **Families:** separate local profiles, and **Kids Mode** with a parent PIN protecting settings.
+- **Blocking:** hide channels, videos, or title and uploader keywords from feeds and search.
+- **Study:** **Learning Mode** with timestamped notes and playlist progress; searchable transcripts
+  and chapters.
+- **Memorising:** **A–B repeat** loops a passage you choose, such as an ayah or a page.
+- **Night and car:** sleep timer, audio-only Listen mode, background playback, Android Auto.
+- **Offline:** download whole playlists and queues, or a channel's new videos automatically.
+- **Live radio and TV:** worldwide directories (Quran radio stations among them). They aren't
+  curated: Remove music works on them, and Cover covers live channels whole.
+
 ## Download
 
 Get `sawn_v<version>_arm64-v8a.apk` from the
@@ -154,6 +168,10 @@ YouTube, or a TV? Sawn. They install side by side.
 **الفرق عن NewTube Musicless**: كلاهما من المطوّر نفسه وبالمحرّك نفسه لإزالة الموسيقى وتغطية الأشخاص.
 NewTube Musicless ليوتيوب فقط وعلى الهاتف فقط، مع تسجيل الدخول بحسابك. أما صَوْن فبلا حساب (مع استيراد
 الاشتراكات)، ويضمّ خدمات أكثر ودليلًا لتلاوات القرآن والدروس، ويعمل على الهاتف والتلفاز.
+
+**ومن مزايا WizeStream**: ملفات شخصية لكل فرد و«وضع الأطفال» برمز سرّي، وحجب القنوات والكلمات،
+و«وضع التعلّم» بملاحظات مربوطة بمواضعها في الدرس، و«تكرار النطاق A–B» للحفظ والمراجعة، ومؤقّت النوم
+والاستماع دون فيديو ودعم Android Auto، وتنزيل قوائم الدروس كاملة للاستماع دون اتصال.
 
 **التنزيل**: ملف `arm64-v8a` من [آخر إصدار](https://github.com/yshalsager/sawn/releases/latest)،
 وتفاصيل أكثر في [موقع صَوْن](https://yshalsager.github.io/sawn/).
