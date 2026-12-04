@@ -27,7 +27,7 @@ keeps the voices, and can cover people in videos and pictures. Made for Muslims,
 
 - **Remove music, on by default.** The phone separates each video's sound into voices and music
   with a small AI model and plays only the voices. It works on everything Sawn's own player plays:
-  every service and plugin, podcasts, downloads and phone files. A button in the player's action
+  every service and plugin, podcasts, live streams, downloads and phone files. A button in the player's action
   row and a switch in Settings turn it on or off.
 - **Downloads without music too.** Downloaded videos and audio are saved with only the voices, so
   they play without music in any app. Audio can also be saved without its silent parts.
@@ -116,7 +116,7 @@ Developer notes (fork build, release process, merging upstream): **[docs/musicle
 وتُبقي الأصوات، ويمكنها تغطية الأشخاص في الفيديوهات والصور. موجّهة للمسلمين، والعربية أولًا.
 
 - **إزالة الموسيقى مفعّلة افتراضيًا**: يفصل الهاتف صوت الفيديو إلى أصوات وموسيقى بنموذج ذكاء اصطناعي
-  صغير، ويشغّل الأصوات فقط، في كل الخدمات والإضافات وملفات هاتفك. والمعالجة كلها على هاتفك، فلا يُرسَل
+  صغير، ويشغّل الأصوات فقط، في كل الخدمات والإضافات والبودكاست والبث المباشر وملفات هاتفك. والمعالجة كلها على هاتفك، فلا يُرسَل
   أي صوت إلى أي خادم.
 - **التنزيلات وملفات الهاتف بدون موسيقى أيضًا**: يُحفَظ المحمَّل بالأصوات فقط، و«حفظ بدون موسيقى» يصنع
   نسخة بلا موسيقى من ملفات هاتفك ويبقى الأصل كما هو.
