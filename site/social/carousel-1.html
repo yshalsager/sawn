@@ -4,6 +4,22 @@
   <meta charset="utf-8">
   <title>صَوْن | إزالة الموسيقى</title>
   <link rel="stylesheet" href="social.css">
+  <style>
+    .split { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 44px; padding: 56px; border-radius: 32px; background: rgba(0,0,0,.16); }
+    .track { display: grid; grid-template-columns: 230px 1fr 130px; align-items: center; gap: 28px; }
+    .name { font: 700 44px/1.2 "Noto Kufi Arabic", sans-serif; color: #fff; }
+    .wave { height: 120px; border-radius: 18px;
+      background: repeating-linear-gradient(90deg, currentColor 0 10px, transparent 10px 22px);
+      -webkit-mask: radial-gradient(ellipse 50% 50% at 50% 50%, #000 40%, transparent 100%); }
+    .keep .wave { color: #f8e4ae; }
+    .drop .wave { color: rgba(255,255,255,.35); }
+    .drop { position: relative; }
+    .drop::after { content: ""; position: absolute; inset-inline: 250px 150px; top: 50%; height: 8px; border-radius: 4px; background: #e9a8a0; transform: rotate(-8deg); }
+    .mark { font: 700 38px/1.2 "Noto Kufi Arabic", sans-serif; text-align: center; padding: 10px 0; border-radius: 999px; }
+    .keep .mark { background: #f8e4ae; color: #0a5340; }
+    .drop .mark { background: rgba(255,255,255,.14); color: #fff; }
+    .note { margin: 8px 0 0; font-size: 34px; color: rgba(255,255,255,.85); }
+  </style>
 </head>
 <body>
   <main class="art feature green">
@@ -16,8 +32,10 @@
       <p><strong>مفعّلة افتراضيًا:</strong> يعزل جهازك الموسيقى ويُبقي الأصوات البشرية.</p>
       <p>يوتيوب، ساوندكلاود، البودكاست، الإذاعات، التلفاز المباشر وملفاتك.</p>
     </div>
-    <div class="phones">
-      <figure class="phone"><img src="../screenshots/player.webp" width="720" height="1430" alt="أدوات المشغّل أثناء عرض تلاوة من الهاتف"></figure>
+    <div class="split" role="img" aria-label="يفصل التطبيق الصوت إلى أصوات تبقى وموسيقى تُزال">
+      <div class="track keep"><span class="name">الأصوات</span><span class="wave"></span><span class="mark">تبقى</span></div>
+      <div class="track drop"><span class="name">الموسيقى</span><span class="wave"></span><span class="mark">تُزال</span></div>
+      <p class="note">على جهازك، دون إرسال أي صوت إلى خادم.</p>
     </div>
     <footer class="footer"><bdi lang="en">yshalsager.github.io/sawn</bdi></footer>
   </main>
