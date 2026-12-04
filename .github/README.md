@@ -47,6 +47,8 @@ choose. A fork of [WizeStream](https://github.com/wizdom13/WizeStream) (itself b
   thumbnails; SponsorBlock skips sponsors and self-promotion; quality up to 1080p. Everything can
   be changed in Settings, and restored backups keep their own choices.
 - **Full Arabic translation** of the app.
+- **Phones and Android TV.** It shows up on the TV home screen with its own banner and works
+  with a remote.
 - **Its own app**, with its own icon and updates from this repo. You can keep WizeStream
   installed alongside it.
 
@@ -54,7 +56,8 @@ choose. A fork of [WizeStream](https://github.com/wizdom13/WizeStream) (itself b
 
 Get `sawn_v<version>_arm64-v8a.apk` from the
 **[latest release](https://github.com/yshalsager/sawn/releases/latest)**. That fits almost every
-phone from the last few years. Older 32-bit phones take `armeabi-v7a`; `sawn_v<version>.apk`
+phone from the last few years. Android TVs, TV boxes and older 32-bit phones take `armeabi-v7a`
+(most TVs run 32-bit Android even on 64-bit chips); `sawn_v<version>.apk`
 works on both ARM kinds but is larger; `x86_64` is for emulators and x86 devices. The app checks
 this repo for updates (it asks first).
 
@@ -130,6 +133,7 @@ Developer notes (fork build, release process, merging upstream): **[docs/musicle
 - **التاريخ الهجري** بجانب الميلادي.
 - **إعدادات مناسبة من أول تشغيل**: واجهة عربية، والبدء بالاشتراكات، بلا خلاصات الاستكشاف ولا المقاطع
   القصيرة ولا اقتراحات «التالي»، مع الوضع المقيّد في يوتيوب وإخفاء المحتوى المقيّد بالعمر.
+- **على الهاتف والتلفاز**: يعمل على أجهزة Android TV ويُتحكَّم فيه بجهاز التحكم عن بُعد.
 - **تطبيق مستقل** يُثبَّت بجانب WizeStream ويتحدّث من هذا المستودع.
 
 **التنزيل**: ملف `arm64-v8a` من [آخر إصدار](https://github.com/yshalsager/sawn/releases/latest)،

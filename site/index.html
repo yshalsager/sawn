@@ -30,7 +30,7 @@
         </a>
         <div class="dl-row">
           <a class="dl" data-abi="armeabi-v7a" href="https://github.com/yshalsager/sawn/releases">
-            <span class="dl-title">الهواتف الأقدم</span>
+            <span class="dl-title">أجهزة التلفاز والهواتف الأقدم</span>
             <span class="dl-sub">أجهزة <bdi>ARM</bdi> بنظام ٣٢ بت <bdi class="size" hidden></bdi></span>
           </a>
           <a class="dl" data-abi="arm" href="https://github.com/yshalsager/sawn/releases">
@@ -105,6 +105,8 @@
             <p>الواجهة والمحتوى بالعربية، والبدء بالاشتراكات، بلا استكشاف أو مقاطع قصيرة أو اقتراحات «التالي».</p></div>
           <div class="card"><h3>تطبيق مستقل</h3>
             <p>تطبيق منفصل يمكن تثبيته مع <bdi>WizeStream</bdi> على الهاتف نفسه، ويتحقّق من التحديثات من مستودع صَوْن.</p></div>
+          <div class="card"><h3>على الهاتف والتلفاز</h3>
+            <p>يعمل على الهواتف وعلى أجهزة <bdi>Android TV</bdi>، ويظهر في واجهة التلفاز ويُتحكَّم فيه بجهاز التحكم عن بُعد.</p></div>
           <div class="card"><h3>مجاني ومفتوح المصدر</h3>
             <p>الشيفرة متاحة على <bdi>GitHub</bdi> برخصة <bdi>GPL-3.0</bdi>.</p></div>
         </div>
@@ -135,7 +137,7 @@
     <section aria-labelledby="faq">
       <h2 id="faq">أسئلة شائعة</h2>
       <details><summary>أيّ ملف أنزّل؟</summary>
-        <p>اختر <bdi><code>arm64-v8a</code></bdi> لمعظم الهواتف الحديثة، أو <bdi><code>armeabi-v7a</code></bdi> لهواتف <bdi>ARM</bdi> القديمة بنظام ٣٢ بت. الملف بلا لاحقة معمارية يعمل على النوعين من <bdi>ARM</bdi> لكنه أكبر. اختر <bdi><code>x86_64</code></bdi> للمحاكيات والأجهزة التي تستخدم هذه المعمارية.</p></details>
+        <p>اختر <bdi><code>arm64-v8a</code></bdi> لمعظم الهواتف الحديثة، أو <bdi><code>armeabi-v7a</code></bdi> لأجهزة التلفاز وصناديقها ولهواتف <bdi>ARM</bdi> القديمة بنظام ٣٢ بت؛ فمعظم أجهزة التلفاز تعمل بنظام ٣٢ بت حتى لو كان معالجها ٦٤ بت. الملف بلا لاحقة معمارية يعمل على النوعين من <bdi>ARM</bdi> لكنه أكبر. اختر <bdi><code>x86_64</code></bdi> للمحاكيات والأجهزة التي تستخدم هذه المعمارية.</p></details>
       <details><summary>هل أحتاج إلى حساب جوجل؟</summary><p>لا، يمكنك المشاهدة واستخدام الاشتراكات المحلية دون تسجيل الدخول.</p></details>
       <details><summary>هل يغادر الصوت أو الصورة هاتفي؟</summary><p>لا يُرسَل الصوت أو الصورة إلى خادم لإزالة الموسيقى أو لتغطية الأشخاص. تتم المعالجة على هاتفك؛ أما جلب المحتوى من الإنترنت وتنزيل النماذج والتحديثات فتحتاج إلى اتصال.</p></details>
       <details><summary>هل صَوْن تطبيق يوتيوب الرسمي؟</summary><p>لا. صَوْن مشروع مستقل مبني على <bdi>WizeStream</bdi> و<bdi>NewPipe</bdi>، ولا يتبع جوجل أو يوتيوب ولا يستضيف أي محتوى.</p></details>
@@ -161,8 +163,8 @@
 
     <section id="english" lang="en" dir="ltr" aria-labelledby="english-title">
       <h2 id="english-title">Sawn in English</h2>
-      <p>Sawn plays YouTube, SoundCloud, podcasts, live radio and TV, Quran recitations and Islamic lessons, and your own files. It's a free, open-source Android fork of WizeStream. It removes music by default, on every service and plugin, podcasts, live streams and phone files, and can cover people if you turn that option on: only the people in YouTube videos, downloads and phone files, the whole frame for other services' videos and live streams. Both run on your phone, and while they're on, videos aren't sent to a TV, Kodi or an external player. Sawn installs alongside WizeStream, starts with Arabic defaults, shows Hijri dates, and offers the <bdi lang="ar">«قرآن ودروس»</bdi> Islamic plugin catalog.</p>
-      <p>Visit <a href="https://github.com/yshalsager/sawn/releases">GitHub Releases</a> and pick <b>arm64-v8a</b> for most phones, <b>armeabi-v7a</b> for older 32-bit ARM devices, or <b>x86_64</b> for compatible devices and emulators. The APK without an ABI suffix supports both ARM variants, not x86_64. Music removal requires Android 7 or later and downloads a voice model (~36 MB) once.</p>
+      <p>Sawn, for phones and Android TV, plays YouTube, SoundCloud, podcasts, live radio and TV, Quran recitations and Islamic lessons, and your own files. It's a free, open-source Android fork of WizeStream. It removes music by default, on every service and plugin, podcasts, live streams and phone files, and can cover people if you turn that option on: only the people in YouTube videos, downloads and phone files, the whole frame for other services' videos and live streams. Both run on your phone, and while they're on, videos aren't sent to a TV, Kodi or an external player. Sawn installs alongside WizeStream, starts with Arabic defaults, shows Hijri dates, and offers the <bdi lang="ar">«قرآن ودروس»</bdi> Islamic plugin catalog.</p>
+      <p>Visit <a href="https://github.com/yshalsager/sawn/releases">GitHub Releases</a> and pick <b>arm64-v8a</b> for most phones, <b>armeabi-v7a</b> for Android TVs, TV boxes and older 32-bit ARM devices (most TVs run 32-bit Android even on 64-bit chips), or <b>x86_64</b> for compatible devices and emulators. The APK without an ABI suffix supports both ARM variants, not x86_64. Music removal requires Android 7 or later and downloads a voice model (~36 MB) once.</p>
     </section>
     </div>
   </main>
