@@ -16,14 +16,10 @@ on:
     branches:
       - "release-pre-*"
     tags:
-      - "v*.*.*-sawn.*"
+      - "v*.*.*"
 
 permissions:
   contents: write
-
-env:
-  APP_ID: com.yshalsager.sawn
-  APP_LABEL: Sawn
 
 jobs:
   release:
@@ -79,18 +75,16 @@ jobs:
       - name: Verify release APK identity
         run: |
           set -euo pipefail
-          VERSION_NAME="$(jq -r '.elements[0].versionName' app/build/outputs/apk/release/output-metadata.json)"
-          python3 scripts/prepare-apk-assets.py app/build/outputs/apk/release/output-metadata.json \
-            dist "sawn_v${VERSION_NAME}" arm
+          APK_PATH="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          test -n "$APK_PATH"
           BUILD_TOOLS_VERSION="36.1.0"
           AAPT="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/aapt"
+          "$AAPT" dump badging "$APK_PATH" | tee "$RUNNER_TEMP/release-apk-badging.txt"
+          grep -q "package: name='org.wisso.newpipematerial'" "$RUNNER_TEMP/release-apk-badging.txt"
+          grep -q "application-label:'WizeStream'" "$RUNNER_TEMP/release-apk-badging.txt"
+          scripts/verify-apk-abis.sh "$APK_PATH" arm64-v8a armeabi-v7a
           APKSIGNER="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/apksigner"
-          for APK_PATH in dist/*.apk; do
-            "$AAPT" dump badging "$APK_PATH" | tee "$RUNNER_TEMP/release-apk-badging.txt"
-            grep -Fq "package: name='$APP_ID'" "$RUNNER_TEMP/release-apk-badging.txt"
-            grep -Fq "application-label:'$APP_LABEL'" "$RUNNER_TEMP/release-apk-badging.txt"
-            "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
-          done
+          "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
 
       - name: "Prepare ARM APK"
         id: release_info
@@ -99,8 +93,8 @@ jobs:
           VERSION_CODE="$(jq -r ".elements[0].versionCode" "app/build/outputs/apk/release/output-metadata.json")"
           RELEASE_TAG="v${VERSION_NAME}"
 
-          if [[ ! "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+-sawn\.[1-9][0-9]?$ ]]; then
-            echo "Gradle versionName '$VERSION_NAME' must be X.Y.Z-sawn.N (N=1..99)"
+          if [[ ! "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Gradle versionName '$VERSION_NAME' is not a stable semantic version (X.Y.Z)"
             exit 1
           fi
 
@@ -109,13 +103,12 @@ jobs:
             exit 1
           fi
 
-          APK_NAME="sawn_v${VERSION_NAME}.apk"
+          APK_NAME="wizestream_v${VERSION_NAME}.apk"
           mkdir -p dist
           APK_PATH="dist/${APK_NAME}"
-          # Fork version codes reserve two digits; keep using the matching upstream notes.
-          CHANGELOG_PATH="fastlane/metadata/android/en-US/changelogs/$((VERSION_CODE / 100)).txt"
+          CHANGELOG_PATH="fastlane/metadata/android/en-US/changelogs/${VERSION_CODE}.txt"
 
-          test -s "$APK_PATH"
+          mv app/build/outputs/apk/release/*.apk "$APK_PATH"
 
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
@@ -153,16 +146,16 @@ jobs:
           test "$VERSION_NAME" = "${{ steps.release_info.outputs.version_name }}"
           test "$VERSION_CODE" = "${{ steps.release_info.outputs.version_code }}"
 
-          APK_NAME="sawn_v${VERSION_NAME}_x86_64.apk"
+          APK_NAME="wizestream_v${VERSION_NAME}_x86_64.apk"
           APK_PATH="dist/${APK_NAME}"
-          python3 scripts/prepare-apk-assets.py app/build/outputs/apk/release/output-metadata.json \
-            dist "sawn_v${VERSION_NAME}" x86_64
+          mv app/build/outputs/apk/release/*.apk "$APK_PATH"
 
           BUILD_TOOLS_VERSION="36.1.0"
           AAPT="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/aapt"
           "$AAPT" dump badging "$APK_PATH" | tee "$RUNNER_TEMP/x86-64-release-badging.txt"
-          grep -Fq "package: name='$APP_ID'" "$RUNNER_TEMP/x86-64-release-badging.txt"
-          grep -Fq "application-label:'$APP_LABEL'" "$RUNNER_TEMP/x86-64-release-badging.txt"
+          grep -q "package: name='org.wisso.newpipematerial'" "$RUNNER_TEMP/x86-64-release-badging.txt"
+          grep -q "application-label:'WizeStream'" "$RUNNER_TEMP/x86-64-release-badging.txt"
+          scripts/verify-apk-abis.sh "$APK_PATH" x86_64
 
           APKSIGNER="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/apksigner"
           "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
@@ -176,10 +169,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: wizestream-signed-release-arm-apk
-          path: |
-            dist/sawn_v${{ steps.release_info.outputs.version_name }}.apk
-            dist/sawn_v${{ steps.release_info.outputs.version_name }}_arm64-v8a.apk
-            dist/sawn_v${{ steps.release_info.outputs.version_name }}_armeabi-v7a.apk
+          path: ${{ steps.release_info.outputs.apk_path }}
 
       - name: "Upload x86_64 APK artifact"
         if: ${{ github.event_name == 'workflow_dispatch' && (inputs.release_target == 'artifacts' || inputs.release_target == 'all') }}
@@ -199,10 +189,12 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || steps.release_info.outputs.release_tag }}
-          target_commitish: ${{ github.sha }}
-          name: ${{ env.APP_LABEL }} ${{ steps.release_info.outputs.version_name }}
+          target_commitish: pipe
+          name: WizeStream ${{ steps.release_info.outputs.version_name }}
           body_path: ${{ steps.release_info.outputs.changelog_path }}
-          files: dist/*.apk
+          files: |
+            ${{ steps.release_info.outputs.apk_path }}
+            ${{ steps.x86_release_info.outputs.apk_path }}
           fail_on_unmatched_files: true
           prerelease: ${{ github.ref_type == 'branch' }}
           make_latest: ${{ github.ref_type == 'tag' }}
@@ -212,7 +204,6 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ftp-release
-          cp dist/*.apk ftp-release/
           cp "${{ steps.release_info.outputs.apk_path }}" ftp-release/wizestream-arm.apk
           cp "${{ steps.x86_release_info.outputs.apk_path }}" ftp-release/wizestream-x86_64.apk
           test -s ftp-release/wizestream-arm.apk
@@ -228,5 +219,5 @@ jobs:
           # Large APKs and shared hosting can exceed the old 30-second socket timeout.
           timeout: 180000
           local-dir: ./ftp-release/
-          server-dir: /WizeStream-musicless/downloads/
-          state-name: .ftp-deploy-sync-state-wizestream-musicless-apks.json
+          server-dir: /WizeStream/downloads/
+          state-name: .ftp-deploy-sync-state-wizestream-apks.json

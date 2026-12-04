@@ -11,12 +11,11 @@ and applied by `app/build.gradle.kts`. Debug and nightly append `.debug` / `.nig
 Versions use `<upstream>-sawn.<build>`, starting at `1.59.0-sawn.1`. Increment `WIZESTREAM_MUSICLESS_BUILD` (1..99) independently for fork releases. Android version code = upstream code × 100 + fork build (`105900001` for this release); keep upstream version constants unchanged.
 Plugin compatibility uses the separate, unscaled `BuildConfig.UPSTREAM_VERSION_CODE`,
 not Android's fork/nightly install code, so newer-host requirements still apply.
-Release tags are `v<version>`. The workflow uses the matching upstream changelog
-by removing the two fork-build digits from the version code.
+Release tags are `v<version>`; their annotated tag messages supply the release notes.
 Source packages remain `org.schabi.newpipe`. Sawn installs alongside upstream and older Musicless prototypes, not as an in-place upgrade. Export a backup from the old installation and import it into Sawn to migrate data. Sawn has no IzzyOnDroid listing.
 Upstream's inherited README, docs and website describe upstream, not fork downloads.
 
-[Releases and nightlies](https://github.com/yshalsager/sawn/releases) provide these assets (nightly versions include their suffix):
+[Sawn releases](https://github.com/yshalsager/sawn/releases/latest) provide these assets:
 
 - `sawn_v<ver>_arm64-v8a.apk`: ARM64
 - `sawn_v<ver>_armeabi-v7a.apk`: ARMv7
@@ -25,11 +24,21 @@ Upstream's inherited README, docs and website describe upstream, not fork downlo
 
 The updater compares fork revisions numerically. Install the first Sawn build manually if you are coming from a Musicless prototype.
 
-Nightlies publish to `yshalsager/sawn`, retain 14 nightlies and use
-the release signing key. Stable releases and nightly prereleases share the repository;
-retention only removes `nightly-` tags. FTP releases target
-`/WizeStream-musicless/downloads/`, including versioned files and the legacy aliases
-`wizestream-arm.apk` (universal) and `wizestream-x86_64.apk`.
+## Cutting a release
+
+1. Update `WIZESTREAM_MUSICLESS_BUILD` in `buildSrc/src/main/kotlin/ProjectConfig.kt`, commit on `sawn`, and push the branch. The tag must match the Gradle version exactly.
+2. Create and push an annotated tag. Use one change per line; prefix Arabic lines with `ar: ` and leave English lines unprefixed:
+
+   ```bash
+   git tag -a v1.60.0-sawn.2 -m 'Improve video coverage.
+   ar: تحسين تغطية الأشخاص في الفيديو.'
+   git push origin refs/tags/v1.60.0-sawn.2
+   ```
+
+3. The **Build Sawn release** workflow uses the tag-protected `sawn-release` environment to build and sign the four APKs, generate `SHA256SUMS`, attest the assets, and attach them and the bilingual notes to a draft release. Review the draft, then publish it as a stable release and mark it as latest. The app reads GitHub Releases directly; it does not need a separate update manifest.
+4. Publishing in GitHub triggers the Telegram job. It uses `TELEGRAM_BOT_TOKEN` (a secret for a bot with channel posting rights) and `TELEGRAM_CHAT_ID` from the `telegram` environment. It posts Arabic notes (English fallback) with direct APK links, or does nothing if either setting is absent. To retry, manually run **Build Sawn release** and supply the published tag; rerunning a successful announcement posts again.
+
+Keep the inherited workflows disabled on GitHub. Sawn does not publish nightlies or deploy APKs by FTP. For the [landing page](https://yshalsager.github.io/sawn/), set **Settings → Pages → Source** to **GitHub Actions**, then run **Publish Sawn site** on `sawn` or push changes to `site/`.
 
 ## Building
 
@@ -48,7 +57,7 @@ manifest setting, with no `extractNativeLibs` override. All outputs share a vers
 `scripts/prepare-apk-assets.py` reads ABI filters from `output-metadata.json`, verifies
 the native ABIs and names every output; do not select an arbitrary APK with `find | head`.
 `scripts/reproducible-build.sh --verify` compares every split and preserves both sets
-on mismatch; pass `-- -PreleaseAbi=x86_64` for x86_64. CI verifies identity and signatures.
+on mismatch; pass `-- -PreleaseAbi=x86_64` for x86_64. Release CI verifies APK identity and signatures.
 The inherited benchmark scripts default to upstream; set
 `APP_ID=com.yshalsager.sawn` to benchmark this fork.
 
