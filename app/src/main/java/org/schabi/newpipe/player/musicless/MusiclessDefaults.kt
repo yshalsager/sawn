@@ -43,6 +43,7 @@ object MusiclessDefaults {
             R.string.dearrow_enable_key to true,
             R.string.dearrow_thumbnails_key to true,
             R.string.youtube_restricted_mode_enabled to true,
+            R.string.show_age_restricted_content to false,
             R.string.sponsor_block_enable_key to true,
             R.string.sponsor_block_category_self_promo_key to true
         )) {
@@ -61,6 +62,9 @@ object MusiclessDefaults {
         }
         val contentLanguageKey = context.getString(R.string.content_language_key)
         if (!existing.containsKey(contentLanguageKey)) editor.putString(contentLanguageKey, "ar")
+        // Like NewTube: faster first frame and lighter Cover analysis; 60 fps stays allowed.
+        val resolutionKey = context.getString(R.string.default_resolution_key)
+        if (!existing.containsKey(resolutionKey)) editor.putString(resolutionKey, "1080p60")
         val tabsKey = context.getString(R.string.saved_tabs_key)
         if (!existing.containsKey(tabsKey)) {
             val tabs = TabsJsonHelper.getDefaultTabs().filter { it.tabId != Tab.DefaultKioskTab.ID }
