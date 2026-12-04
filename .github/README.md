@@ -8,9 +8,9 @@
 
 *Guard your hearing and your sight.*
 
-YouTube, SoundCloud, podcasts, live radio and TV, Quran recitations and Islamic lessons, and your
-own files, with the music removed on the phone and the voices kept, and people covered if you
-choose. A fork of [WizeStream](https://github.com/wizdom13/WizeStream) (itself built on
+Removes music from YouTube, SoundCloud, podcasts, live radio and TV, and your own files on the
+phone, keeping the voices, and covers people if you choose. It also offers «قرآن ودروس», a
+catalog of Quran recitations and Islamic lessons. A fork of [WizeStream](https://github.com/wizdom13/WizeStream) (itself built on
 [NewPipe](https://github.com/TeamNewPipe/NewPipe)), made for Muslims, Arabic first.
 
 [![Latest release](https://img.shields.io/github/v/release/yshalsager/sawn?style=flat-square&label=release&color=0a5340)](https://github.com/yshalsager/sawn/releases/latest)
@@ -118,9 +118,9 @@ Developer notes (fork build, release process, merging upstream): **[docs/musicle
 
 ## بالعربية
 
-**صَوْن**: يوتيوب وساوندكلاود والبودكاست والإذاعات والقنوات التلفزيونية المباشرة، والقرآن الكريم
-والدروس، وملفات هاتفك، كلها بلا موسيقى ومع تغطية الأشخاص إن شئت. نسخة من تطبيق WizeStream (المبني
-على NewPipe)، موجّهة للمسلمين، والعربية أولًا.
+**صَوْن** يُزيل الموسيقى من يوتيوب وساوندكلاود والبودكاست والإذاعات والقنوات التلفزيونية المباشرة
+وملفات هاتفك، ويغطّي الأشخاص إن شئت، ويضمّ «قرآن ودروس»: دليلًا لتلاوات القرآن الكريم والدروس.
+نسخة من تطبيق WizeStream (المبني على NewPipe)، موجّهة للمسلمين، والعربية أولًا.
 
 - **إزالة الموسيقى مفعّلة افتراضيًا**: يفصل الهاتف صوت الفيديو إلى أصوات وموسيقى بنموذج ذكاء اصطناعي
   صغير، ويشغّل الأصوات فقط، في كل الخدمات والإضافات والبودكاست والبث المباشر وملفات هاتفك. والمعالجة كلها على هاتفك، فلا يُرسَل
