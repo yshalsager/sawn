@@ -26,14 +26,15 @@ keeps the voices, and can cover people in videos and pictures. Made for Muslims,
 ## What it adds to WizeStream
 
 - **Remove music, on by default.** The phone separates each video's sound into voices and music
-  with a small AI model and plays only the voices. A button in the player's action row and a
-  switch in Settings turn it on or off.
+  with a small AI model and plays only the voices. It works on everything Sawn's own player plays:
+  every service and plugin, podcasts, downloads and phone files. A button in the player's action
+  row and a switch in Settings turn it on or off.
 - **Downloads without music too.** Downloaded videos and audio are saved with only the voices, so
   they play without music in any app. Audio can also be saved without its silent parts.
 - **Your phone's files too.** Files you open from the phone play without music, and
   "Save without music" makes a voices-only copy; the original stays as it is.
-- **Cover people (off by default).** Pixelates people in videos (YouTube, downloads and phone
-  files) and in thumbnails, avatars and artwork: everyone, only women or only men, as a face, a
+- **Cover people (off by default).** Pixelates people in YouTube videos, downloads and phone
+  files, and in thumbnails, avatars and artwork from every service: everyone, only women or only men, as a face, a
   body box, a body outline or the whole frame, plus "Cover indecent scenes". A player button turns
   it on. See [Cover people](#cover-people) for how and its limits.
 - **«قرآن ودروس».** A first-run card offers a pinned catalog of Islamic plugins (Quran
@@ -99,8 +100,13 @@ It takes the cautious side:
   reading; if it changes, the whole frame is covered.
 - With "Women" or "Men", a face stays covered until several readings agree, and anyone it isn't
   sure about stays covered. Telling women from men is a guess from the face; it can be wrong.
+- Videos from other services (PeerTube, Vimeo, Rumble, plugins…) can't be analyzed, so their
+  whole frame is always covered.
 - The first time it's turned on it downloads its models (about 16 MB); until then everything
   stays covered.
+
+While Remove music or Cover people is on, videos aren't handed to a TV, Kodi or an external
+player, since neither feature would work there.
 
 Developer notes (fork build, release process, merging upstream): **[docs/musicless/README.md](../docs/musicless/README.md)**.
 
@@ -110,12 +116,14 @@ Developer notes (fork build, release process, merging upstream): **[docs/musicle
 وتُبقي الأصوات، ويمكنها تغطية الأشخاص في الفيديوهات والصور. موجّهة للمسلمين، والعربية أولًا.
 
 - **إزالة الموسيقى مفعّلة افتراضيًا**: يفصل الهاتف صوت الفيديو إلى أصوات وموسيقى بنموذج ذكاء اصطناعي
-  صغير، ويشغّل الأصوات فقط. والمعالجة كلها على هاتفك، فلا يُرسَل أي صوت إلى أي خادم.
+  صغير، ويشغّل الأصوات فقط، في كل الخدمات والإضافات وملفات هاتفك. والمعالجة كلها على هاتفك، فلا يُرسَل
+  أي صوت إلى أي خادم.
 - **التنزيلات وملفات الهاتف بدون موسيقى أيضًا**: يُحفَظ المحمَّل بالأصوات فقط، و«حفظ بدون موسيقى» يصنع
   نسخة بلا موسيقى من ملفات هاتفك ويبقى الأصل كما هو.
 - **تغطية الأشخاص (معطّلة افتراضيًا)**: تموّه الأشخاص في الفيديوهات والصور المصغّرة: الجميع، أو النساء
   فقط، أو الرجال فقط، بتغطية الوجه أو الجسم أو حدوده أو الصورة كاملة، مع «تغطية المشاهد غير اللائقة».
   وتأخذ بالأحوط: ما لم يُفحَص بعد يبقى مغطًّى، ومن لم يتبيّن التطبيقُ أرجلٌ هو أم امرأة يُغطَّى.
+  وتعمل على فيديوهات يوتيوب والتنزيلات وملفات الهاتف، أما فيديوهات الخدمات الأخرى فتُغطّى صورتها كاملة.
 - **«قرآن ودروس»**: دليل إضافات إسلامية للتلاوات والدروس، تختار منه ما تشاء.
 - **التاريخ الهجري** بجانب الميلادي.
 - **إعدادات مناسبة من أول تشغيل**: واجهة عربية، والبدء بالاشتراكات، بلا خلاصات الاستكشاف ولا المقاطع

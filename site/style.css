@@ -137,3 +137,5 @@ footer p { margin: 8px 0 0; }
   .gallery-heading, .gallery { max-width: 1240px; }
   .gallery { grid-auto-columns: 1fr; }
 }
+
+.name { white-space: nowrap; }
