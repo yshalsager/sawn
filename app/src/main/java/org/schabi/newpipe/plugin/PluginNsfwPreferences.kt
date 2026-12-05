@@ -2,6 +2,7 @@
 package org.schabi.newpipe.plugin
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import androidx.preference.PreferenceManager
 import org.schabi.newpipe.R
 import org.schabi.newpipe.profiles.KidsMode
@@ -11,14 +12,18 @@ import org.schabi.newpipe.profiles.ProfileManager
 object PluginNsfwPreferences {
     private const val AGE_CONFIRMED = "plugins_nsfw_age_confirmed"
 
+    /** Sawn never offers NSFW plugins; upstream tests turn this on to keep covering the opt-in flow. */
+    @VisibleForTesting
+    internal var allowed = false
+
     fun isVisible(context: Context): Boolean {
-        if (KidsMode.isEnabled(context)) return false
+        if (!allowed || KidsMode.isEnabled(context)) return false
         val preferences = PreferenceManager.getDefaultSharedPreferences(context)
         return preferences.getBoolean(context.getString(R.string.plugins_show_nsfw_key), false) &&
             preferences.getBoolean(AGE_CONFIRMED, false)
     }
 
-    fun canEnable(context: Context): Boolean = PluginManager.isEnabled(context) && PluginManager.canManage(context) && !KidsMode.isEnabled(context)
+    fun canEnable(context: Context): Boolean = allowed && PluginManager.isEnabled(context) && PluginManager.canManage(context) && !KidsMode.isEnabled(context)
 
     fun confirmAdult(context: Context, profileId: String): Boolean {
         if (!canEnable(context) || ProfileManager.getActiveProfileId(context) != profileId) return false

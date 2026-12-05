@@ -72,6 +72,7 @@ class PluginNsfwConsentTest {
 
     @Before
     fun setUp() {
+        PluginNsfwPreferences.allowed = true
         context = RuntimeEnvironment.getApplication()
         previousPreferences = listOf(
             preferences,
@@ -110,6 +111,7 @@ class PluginNsfwConsentTest {
 
     @After
     fun tearDown() {
+        PluginNsfwPreferences.allowed = false
         try {
             if (::controller.isInitialized) controller.pause().stop().destroy()
             KidsMode.lock()
