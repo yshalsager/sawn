@@ -184,7 +184,7 @@ class PluginSettingsFragment : BasePreferenceFragment() {
             isEnabled = PluginManager.isPlatformSupported() && canManage
         }
         requirePreference<SwitchPreferenceCompat>(R.string.plugins_show_nsfw_key).apply {
-            isVisible = enabled
+            isVisible = enabled && PluginNsfwPreferences.allowed
             isChecked = PluginNsfwPreferences.isVisible(context)
             isEnabled = PluginNsfwPreferences.canEnable(context)
             setSummary(if (KidsMode.isEnabled(context)) R.string.plugins_nsfw_kids_mode_summary else R.string.plugins_show_nsfw_summary)
