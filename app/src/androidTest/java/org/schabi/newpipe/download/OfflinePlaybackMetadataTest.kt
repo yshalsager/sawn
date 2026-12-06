@@ -17,6 +17,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.schabi.newpipe.extractor.stream.ProviderMusicMetadata
 import org.schabi.newpipe.player.mediaitem.LocalMediaItemTag
 import org.schabi.newpipe.player.playqueue.PlayQueueItem
 
@@ -44,6 +45,77 @@ class OfflinePlaybackMetadataTest {
             assertFalse(tag.maybeStreamInfo.isPresent)
             OfflinePlaybackMetadata.remove(context, alias)
             OfflinePlaybackMetadata.remove(context, item.url)
+        }
+    }
+
+    @Test fun sourceTagsSurviveSerializationAndRenameWithoutAFinishedMission() {
+        OfflineDownloadFixture(context).use { fixture ->
+            fixture.info.tags = listOf("Classical", "#Jazz", "日本語", "Classical")
+            val captured = checkNotNull(OfflinePlaybackMetadata.capture(context, fixture.info, 'v', fixture.source, null))
+            val bytes = ByteArrayOutputStream().apply { ObjectOutputStream(this).use { it.writeObject(captured) } }.toByteArray()
+            val restored = ObjectInputStream(ByteArrayInputStream(bytes)).use { it.readObject() as OfflineDownloadMetadata }
+            fixture.save(fixture.video, 'v', restored)
+            val renamed = File(fixture.directory, "tagged.mp4")
+            assertTrue(fixture.video.renameTo(renamed))
+            val uri = Uri.fromFile(renamed).toString()
+            try {
+                val local = OfflinePlaybackMetadata.resolve(context, uri, knownMissions = emptyList())
+                assertEquals(listOf("Classical", "#Jazz", "日本語"), local.sourceInfo!!.tags)
+                renamed.appendBytes(byteArrayOf(1))
+                assertNull(OfflinePlaybackMetadata.resolve(context, uri, knownMissions = emptyList()).sourceInfo)
+            } finally {
+                OfflinePlaybackMetadata.remove(context, uri)
+            }
+        }
+    }
+
+    @Test fun categoryAndPublicationDateSurviveRenameWithoutAFinishedMission() {
+        OfflineDownloadFixture(context).use { fixture ->
+            fixture.info.category = "Education"
+            fixture.info.textualUploadDate = "2026-01-15"
+            val captured = checkNotNull(OfflinePlaybackMetadata.capture(context, fixture.info, 'v', fixture.source, null))
+            val bytes = ByteArrayOutputStream().apply { ObjectOutputStream(this).use { it.writeObject(captured) } }.toByteArray()
+            val restored = ObjectInputStream(ByteArrayInputStream(bytes)).use { it.readObject() as OfflineDownloadMetadata }
+            fixture.save(fixture.video, 'v', restored)
+            val renamed = File(fixture.directory, "category.mp4")
+            assertTrue(fixture.video.renameTo(renamed))
+            val uri = fixture.uri(renamed)
+            try {
+                val local = OfflinePlaybackMetadata.resolve(context, uri, knownMissions = emptyList())
+                assertTrue(local.verifiedDownload)
+                assertEquals("Education", local.sourceInfo!!.category)
+                assertEquals("2026-01-15", local.sourceInfo!!.textualUploadDate)
+                renamed.appendBytes(byteArrayOf(1))
+                assertNull(OfflinePlaybackMetadata.resolve(context, uri, knownMissions = emptyList()).sourceInfo)
+            } finally {
+                OfflinePlaybackMetadata.remove(context, uri)
+            }
+        }
+    }
+
+    @Test fun explicitMusicFieldsSurviveSerializationRenameAndRejectModifiedFile() {
+        OfflineDownloadFixture(context).use { fixture ->
+            fixture.info.musicMetadata = ProviderMusicMetadata.of("Album", 3, "Artist", "Jazz")
+            val captured = checkNotNull(OfflinePlaybackMetadata.capture(context, fixture.info, 'a', fixture.source, null))
+            val bytes = ByteArrayOutputStream().apply { ObjectOutputStream(this).use { it.writeObject(captured) } }.toByteArray()
+            val restored = ObjectInputStream(ByteArrayInputStream(bytes)).use { it.readObject() as OfflineDownloadMetadata }
+            fixture.save(fixture.video, 'a', restored)
+            val renamed = File(fixture.directory, "music.mp4")
+            assertTrue(fixture.video.renameTo(renamed))
+            val uri = fixture.uri(renamed)
+            try {
+                val local = OfflinePlaybackMetadata.resolve(context, uri, knownMissions = emptyList())
+                assertTrue(local.verifiedDownload)
+                val music = requireNotNull(local.sourceInfo?.musicMetadata)
+                assertEquals("Album", music.album)
+                assertEquals(3, music.trackNumber)
+                assertEquals("Artist", music.artist)
+                assertEquals("Jazz", music.genre)
+                renamed.appendBytes(byteArrayOf(1))
+                assertNull(OfflinePlaybackMetadata.resolve(context, uri, knownMissions = emptyList()).sourceInfo)
+            } finally {
+                OfflinePlaybackMetadata.remove(context, uri)
+            }
         }
     }
 

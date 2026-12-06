@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.SearchView
 import androidx.core.os.bundleOf
 import androidx.fragment.app.DialogFragment
@@ -29,6 +30,8 @@ import org.schabi.newpipe.download.DownloadedStreamInfo
 import org.schabi.newpipe.download.ResolvedOfflineMedia
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.SubtitlesStream
+import org.schabi.newpipe.fragments.detail.ContentTextActions
+import org.schabi.newpipe.fragments.detail.ContentTranslationDialog
 import org.schabi.newpipe.learning.LearningNoteManager
 import org.schabi.newpipe.learning.LearningNoteTime
 import org.schabi.newpipe.local.history.IncognitoMode
@@ -53,6 +56,7 @@ class TranscriptDialog : DialogFragment() {
     private lateinit var language: MaterialButton
     private lateinit var list: ListView
     private lateinit var adapter: ArrayAdapter<String>
+    private var lineActionsDialog: AlertDialog? = null
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         selectedLanguage = savedInstanceState?.getString("language").orEmpty()
@@ -194,12 +198,32 @@ class TranscriptDialog : DialogFragment() {
 
     private fun actions(line: TranscriptLine) {
         if (!valid()) return
-        MaterialAlertDialogBuilder(requireContext()).setItems(
-            if (info == null) arrayOf(getString(R.string.transcript_copy)) else arrayOf(getString(R.string.transcript_copy), getString(R.string.transcript_save_note))
-        ) { _, index ->
-            if (!valid()) return@setItems
-            if (index == 0) ShareUtils.copyToClipboard(requireContext(), label(line)) else saveNote(line)
-        }.show()
+        lineActionsDialog?.dismiss()
+        val actions = buildList {
+            add(R.string.transcript_copy)
+            if (info != null) add(R.string.transcript_save_note)
+            if (ContentTextActions.canTranslate(line.text)) add(R.string.comment_translate)
+        }
+        val menu = MaterialAlertDialogBuilder(requireContext())
+            .setItems(actions.map { getString(it) }.toTypedArray()) { _, index ->
+                if (!valid()) return@setItems
+                when (actions[index]) {
+                    R.string.transcript_copy -> ShareUtils.copyToClipboard(requireContext(), label(line))
+                    R.string.transcript_save_note -> saveNote(line)
+                    R.string.comment_translate -> ContentTranslationDialog.show(this, line.text)
+                }
+            }.create()
+        menu.setOnDismissListener {
+            if (lineActionsDialog === menu) lineActionsDialog = null
+        }
+        lineActionsDialog = menu
+        menu.show()
+    }
+
+    override fun onStop() {
+        lineActionsDialog?.dismiss()
+        lineActionsDialog = null
+        super.onStop()
     }
 
     private fun saveNote(line: TranscriptLine) {
@@ -212,7 +236,14 @@ class TranscriptDialog : DialogFragment() {
             setText(line.text)
             filters = arrayOf(InputFilter.LengthFilter(LearningNoteManager.MAX_NOTE_LENGTH))
         }
-        MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.transcript_save_note).setView(input)
+        val content = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            val horizontalPadding = (24 * resources.displayMetrics.density).toInt()
+            val verticalPadding = (8 * resources.displayMetrics.density).toInt()
+            setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding)
+            addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.transcript_save_note).setView(content)
             .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.save) { _, _ ->
                 val text = input.text?.toString()?.trim().orEmpty()
                 if (valid() && !IncognitoMode.isEnabled(requireContext()) && text.isNotEmpty()) {
@@ -233,6 +264,8 @@ class TranscriptDialog : DialogFragment() {
     }
 
     override fun onDestroyView() {
+        lineActionsDialog?.dismiss()
+        lineActionsDialog = null
         work.clear()
         info = null
         tracks = emptyList()

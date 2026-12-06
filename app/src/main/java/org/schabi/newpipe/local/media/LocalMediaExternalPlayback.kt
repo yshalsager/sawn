@@ -38,6 +38,13 @@ object LocalMediaExternalPlayback {
         ) {
             return false
         }
+        return playExplicit(context, item)
+    }
+
+    /** Explicit Open with never changes the user's default audio or video preference. */
+    internal fun playExplicit(context: Context, item: PlayQueueItem): Boolean {
+        if (!item.isLocalMedia) return false
+        if (org.schabi.newpipe.player.musicless.ProtectedPlayback.refuseHandoff(context)) return true
         try {
             context.startActivity(chooser(context, item))
         } catch (_: ActivityNotFoundException) {

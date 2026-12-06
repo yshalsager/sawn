@@ -82,8 +82,26 @@ public abstract class BaseDescriptionFragment extends BaseFragment {
     }
 
     @Override
-    public void onDestroy() {
+    public void onDestroyView() {
+        // The fragment may survive a tab switch or navigation while its old view does not.
         descriptionDisposables.clear();
+        if (learningPanelSubscription != null) {
+            learningPanelSubscription.dispose();
+            learningPanelSubscription = null;
+        }
+        if (binding != null) {
+            binding.detailSelectDescriptionButton.setOnClickListener(null);
+            binding.detailTranslateDescriptionButton.setOnClickListener(null);
+            binding.detailDescriptionView.setOnLongClickListener(null);
+            binding.detailDescriptionView.setMovementMethod(null);
+        }
+        super.onDestroyView();
+        binding = null;
+    }
+
+    @Override
+    public void onDestroy() {
+        descriptionDisposables.dispose();
         super.onDestroy();
     }
 
@@ -137,12 +155,33 @@ public abstract class BaseDescriptionFragment extends BaseFragment {
             return;
         }
 
+        showLinkedDescription(description, getService(), getStreamUrl());
+    }
+
+    /**
+     * Allows a local download to use its source service for hashtags without remote timestamps.
+     *
+     * @param description the description to display
+     * @param service the service used for links, or null if unavailable
+     * @param timestampUrl the remote stream URL, or null to disable remote timestamps
+     */
+    protected final void showLinkedDescription(@NonNull final Description description,
+                                               @Nullable final StreamingService service,
+                                               @Nullable final String timestampUrl) {
+        binding.detailDescriptionView.setVisibility(View.VISIBLE);
+        binding.detailSelectDescriptionButton.setVisibility(View.VISIBLE);
+        binding.detailTranslateDescriptionButton.setVisibility(
+                ContentTranslationDialog.isAvailable() ? View.VISIBLE : View.GONE);
+        binding.detailTranslateDescriptionButton.setOnClickListener(v ->
+                ContentTranslationDialog.show(this,
+                        binding.detailDescriptionView.getText().toString()));
+
         // start with disabled state. This also loads description content (!)
-        disableDescriptionSelection();
+        disableDescriptionSelection(description, service, timestampUrl);
 
         binding.detailSelectDescriptionButton.setOnClickListener(v -> {
             if (binding.detailDescriptionNoteView.getVisibility() == View.VISIBLE) {
-                disableDescriptionSelection();
+                disableDescriptionSelection(description, service, timestampUrl);
             } else {
                 // enable selection only when button is clicked to prevent flickering
                 enableDescriptionSelection();
@@ -160,18 +199,16 @@ public abstract class BaseDescriptionFragment extends BaseFragment {
         binding.detailSelectDescriptionButton.setImageResource(R.drawable.ic_close);
     }
 
-    private void disableDescriptionSelection() {
-        // show description content again, otherwise some links are not clickable
-        final Description description = displayDescription();
-        if (description != null) {
-            TextLinkifier.fromDescription(binding.detailDescriptionView,
-                    description, HtmlCompat.FROM_HTML_MODE_LEGACY,
-                    getService(), getStreamUrl(),
-                    descriptionDisposables, SET_LINK_MOVEMENT_METHOD);
-        }
-
+    private void disableDescriptionSelection(@NonNull final Description description,
+                                             @Nullable final StreamingService service,
+                                             @Nullable final String timestampUrl) {
         binding.detailDescriptionNoteView.setVisibility(View.GONE);
         binding.detailDescriptionView.setTextIsSelectable(false);
+
+        // Rebuild the spans after leaving the text-selection mode.
+        TextLinkifier.fromDescription(binding.detailDescriptionView,
+                description, HtmlCompat.FROM_HTML_MODE_LEGACY,
+                service, timestampUrl, descriptionDisposables, SET_LINK_MOVEMENT_METHOD);
 
         final String buttonLabel = getString(R.string.description_select_enable);
         binding.detailSelectDescriptionButton.setContentDescription(buttonLabel);
@@ -193,8 +230,7 @@ public abstract class BaseDescriptionFragment extends BaseFragment {
 
         itemBinding.metadataTypeView.setText(type);
         itemBinding.metadataTypeView.setOnLongClickListener(v -> {
-            ShareUtils.copyToClipboard(requireContext(), content);
-            return true;
+            return ContentTextActions.show(this, content);
         });
 
         if (linkifyContent) {
@@ -205,6 +241,8 @@ public abstract class BaseDescriptionFragment extends BaseFragment {
         }
 
         itemBinding.metadataContentView.setClickable(true);
+        itemBinding.metadataContentView.setOnLongClickListener(v ->
+                ContentTextActions.show(this, content));
 
         layout.addView(itemBinding.getRoot());
     }
@@ -300,7 +338,6 @@ public abstract class BaseDescriptionFragment extends BaseFragment {
     }
 
     private boolean onTagLongClick(final View chip) {
-        ShareUtils.copyToClipboard(requireContext(), ((Chip) chip).getText().toString());
-        return true;
+        return ContentTextActions.show(this, ((Chip) chip).getText().toString());
     }
 }

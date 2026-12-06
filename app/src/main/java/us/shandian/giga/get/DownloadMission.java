@@ -276,6 +276,11 @@ public class DownloadMission extends Mission {
             conn.setRequestProperty("Accept", "*/*");
             conn.setRequestProperty("Accept-Encoding", "*");
             for (final java.util.Map.Entry<String, String> header : requestHeaders.entrySet()) {
+                if (CaptionTransferPolicy.usesWholeResponse(this) && rangeStart < 0
+                        && ("Range".equalsIgnoreCase(header.getKey())
+                        || "If-Range".equalsIgnoreCase(header.getKey()))) {
+                    continue;
+                }
                 conn.setRequestProperty(header.getKey(), header.getValue());
             }
 
@@ -434,10 +439,10 @@ public class DownloadMission extends Mission {
         }
 
         if (err instanceof IOException) {
-            if (err.getMessage().contains("Permission denied")) {
+            if (Objects.toString(err.getMessage(), "").contains("Permission denied")) {
                 code = ERROR_PERMISSION_DENIED;
                 err = null;
-            } else if (err.getMessage().contains("ENOSPC")) {
+            } else if (Objects.toString(err.getMessage(), "").contains("ENOSPC")) {
                 code = ERROR_INSUFFICIENT_STORAGE;
                 err = null;
             } else if (!storage.canWrite()) {
@@ -578,7 +583,10 @@ public class DownloadMission extends Mission {
             return;
         }
 
-        if (blocks == null) {
+        if (CaptionTransferPolicy.usesWholeResponse(this)) {
+            // Dynamic caption endpoints need not support HEAD or byte ranges.
+            blocks = new int[0];
+        } else if (blocks == null) {
             initializer();
             return;
         }
@@ -588,7 +596,9 @@ public class DownloadMission extends Mission {
         blockAcquired = new boolean[blocks.length];
 
         if (blocks.length < 1) {
-            threads = new Thread[]{runAsync(1, new DownloadRunnableFallback(this))};
+            final Thread worker = new DownloadRunnableFallback(this);
+            threads = new Thread[]{worker};
+            runAsync(1, worker);
         } else {
             int remainingBlocks = 0;
             for (int block : blocks) if (block >= 0) remainingBlocks++;
@@ -598,10 +608,14 @@ public class DownloadMission extends Mission {
                 return;
             }
 
-            threads = new Thread[Math.min(threadCount, remainingBlocks)];
-
-            for (int i = 0; i < threads.length; i++) {
-                threads[i] = runAsync(i + 1, new DownloadRunnable(this, i));
+            final Thread[] workers = new Thread[Math.min(threadCount, remainingBlocks)];
+            for (int i = 0; i < workers.length; i++) {
+                workers[i] = new Thread(new DownloadRunnable(this, i));
+            }
+            // Publish a fully initialized worker array before any worker can report an error.
+            threads = workers;
+            for (int i = 0; i < workers.length; i++) {
+                runAsync(i + 1, workers[i]);
             }
         }
     }
@@ -670,7 +684,9 @@ public class DownloadMission extends Mission {
             init.interrupt();
         }
         for (final Thread thread : threads) {
-            thread.interrupt();
+            if (thread != null) {
+                thread.interrupt();
+            }
         }
         if (psAlgorithm != null && !postprocessingWasRunning) {
             psAlgorithm.cleanupTemporalDir();
@@ -997,8 +1013,9 @@ public class DownloadMission extends Mission {
      *
      * @param millis the time to wait in milliseconds
      */
-    private void joinForThreads(int millis) {
+    void joinForThreads(int millis) {
         final Thread currentThread = Thread.currentThread();
+        final Thread[] activeThreads = threads;
 
         if (init != null && init != currentThread && init.isAlive()) {
             init.interrupt();
@@ -1018,13 +1035,15 @@ public class DownloadMission extends Mission {
         //      the user is spamming start/pause buttons
         //      start() method called quickly after pause()
 
-        for (Thread thread : threads) {
+        for (Thread thread : activeThreads) {
+            if (thread == null) continue;
             if (!thread.isAlive() || thread == Thread.currentThread()) continue;
             thread.interrupt();
         }
 
         try {
-            for (Thread thread : threads) {
+            for (Thread thread : activeThreads) {
+                if (thread == null) continue;
                 if (!thread.isAlive()) continue;
                 if (DEBUG) {
                     Log.w(TAG, "thread alive: " + thread.getName());

@@ -123,6 +123,62 @@ class HistoryInitialLoadingTest {
     }
 
     @Test
+    fun keysetPagesMatchFullChronologicalHistoryIncludingTiesAndProfileState() {
+        seedHistory(210)
+        val history = database.streamHistoryDAO()
+        val state = database.streamStateDAO()
+        history.insert(StreamHistoryEntity(150, date(BASE_TIME - 86_400_000), 7, profile))
+        history.insert(StreamHistoryEntity(150, date(BASE_TIME + 86_400_000), 999, "other-profile"))
+        state.insert(StreamStateEntity(150, 90_000, "other-profile"))
+        val reader = HistoryPageReader(history, profile)
+        val expected = manager.streamStatistics.blockingFirst()
+        assertEquals(210L, reader.count().blockingGet())
+        // A size of 2 deliberately splits equal latestAccess dates across pages.
+        for (size in listOf(2, 100, 200)) {
+            var cursor: HistoryPageCursor? = null
+            var offset = 0
+            do {
+                val page = reader.read(cursor, size).blockingGet()
+                assertTrue(page.entries.size <= size)
+                assertEquals(expected.drop(offset).take(size), page.entries)
+                offset += page.entries.size
+                cursor = page.next
+                assertTrue(offset <= expected.size)
+            } while (cursor != null)
+            assertEquals(expected.size, offset)
+        }
+        val other = HistoryPageReader(history, "other-profile")
+        assertEquals(1L, other.count().blockingGet())
+        val page = other.read().blockingGet()
+        assertEquals(999L, page.entries.single().watchCount)
+        assertEquals(90_000L, page.entries.single().progressMillis)
+        assertEquals(null, page.next)
+    }
+
+    @Test
+    fun historyPageInvalidationIncludesProgressAndNewVisits() {
+        seedHistory(12)
+        val history = database.streamHistoryDAO()
+        val reader = HistoryPageReader(history, profile)
+        val changes = reader.changes().test()
+        try {
+            changes.awaitCount(1).assertNoErrors()
+            assertEquals(1L, reader.read().blockingGet().entries.first().streamId)
+            assertEquals(1, database.streamStateDAO().update(StreamStateEntity(1, 42_000, profile)))
+            changes.awaitCount(2).assertNoErrors()
+            assertTrue(changes.values().size >= 2)
+            assertEquals(42_000L, reader.read().blockingGet().entries.first().progressMillis)
+            val previous = changes.values().size
+            history.insert(StreamHistoryEntity(12, date(BASE_TIME + 86_400_000), 2, profile))
+            changes.awaitCount(previous + 1).assertNoErrors()
+            assertTrue(changes.values().size > previous)
+            assertEquals(12L, reader.read().blockingGet().entries.first().streamId)
+        } finally {
+            changes.cancel()
+        }
+    }
+
+    @Test
     fun completeOnlyLoadingAndEmptyHistoryNeverReportAPartialResultAsComplete() {
         val empty = manager.getStreamStatisticsForDisplay(true).take(2).toList().blockingGet()
         assertEquals(listOf(false, true), empty.map { it.isComplete })
@@ -154,7 +210,7 @@ class HistoryInitialLoadingTest {
             }
             awaitCondition {
                 var ready = false
-                withList { _, adapter -> ready = adapter.itemsList.size == 250 }
+                withList { _, adapter -> ready = adapter.logicalItemCount == 250 && adapter.residentItemCount > 0 }
                 ready
             }
             withList { list, adapter ->
@@ -167,7 +223,7 @@ class HistoryInitialLoadingTest {
                 var ready = false
                 withList { list, adapter ->
                     val layout = list.layoutManager as LinearLayoutManager
-                    ready = adapter.itemsList.size == 250 &&
+                    ready = adapter.logicalItemCount == 250 && adapter.residentItemCount > 0 &&
                         adapter.getItemIndex(layout.findFirstVisibleItemPosition()) == 180
                 }
                 return ready
@@ -175,6 +231,51 @@ class HistoryInitialLoadingTest {
             awaitCondition { atSavedPosition() }
             scenario.recreate()
             awaitCondition { atSavedPosition() }
+        }
+    }
+
+    @Test
+    fun indexedDisplayLoadsDeepWindowsAndBuildsTheCompleteSelectedQueue() {
+        seedHistory(650)
+        launchMainActivity().use { scenario ->
+            lateinit var fragment: StatisticsPlaylistFragment
+            scenario.onActivity { activity ->
+                fragment = StatisticsPlaylistFragment()
+                activity.supportFragmentManager.beginTransaction()
+                    .replace(R.id.fragment_holder, fragment).addToBackStack(null).commit()
+                activity.supportFragmentManager.executePendingTransactions()
+            }
+            fun adapter() = fragment.requireView().findViewById<RecyclerView>(R.id.items_list).adapter as LocalItemListAdapter
+            awaitCondition {
+                var ready = false
+                scenario.onActivity {
+                    ready = adapter().logicalItemCount == 650 && adapter().residentItemCount > 0
+                }
+                ready
+            }
+            scenario.onActivity {
+                val list = fragment.requireView().findViewById<RecyclerView>(R.id.items_list)
+                (list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(adapter().getAdapterPositionForItemIndex(540), 0)
+            }
+            awaitCondition {
+                var ready = false
+                scenario.onActivity {
+                    ready = adapter().getItemAt(540) != null
+                    assertTrue(adapter().residentItemCount <= HistoryPagedDisplay.PAGE_SIZE * HistoryPagedDisplay.MAX_WINDOWS)
+                    assertTrue(adapter().itemsList.isEmpty())
+                }
+                ready
+            }
+            val completed = CountDownLatch(1)
+            val urls = java.util.concurrent.atomic.AtomicReference<List<String>>()
+            scenario.onActivity {
+                fragment.requestPlayQueue { queue ->
+                    urls.set(queue.streams.map { item -> item.url })
+                    completed.countDown()
+                }
+            }
+            assertTrue("Full selected queue was not delivered", completed.await(20, TimeUnit.SECONDS))
+            assertEquals(manager.streamStatistics.blockingFirst().map { it.streamEntity.url }, urls.get())
         }
     }
 
@@ -229,13 +330,16 @@ class HistoryInitialLoadingTest {
                 })
                 list.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
                     override fun onPreDraw(): Boolean {
-                        val rows = (list.adapter as LocalItemListAdapter).itemsList.size
-                        if (rows > 0 && list.childCount > 0 && firstLayout.count > 0) {
-                            firstLayoutRows = rows
+                        val adapter = list.adapter as LocalItemListAdapter
+                        val rows = adapter.logicalItemCount
+                        val resident = adapter.residentItemCount
+                        if (resident > 0 && list.childCount > 0 && firstLayout.count > 0) {
+                            firstLayoutRows = resident
                             firstLayoutMs = elapsedMillis(start)
                             firstLayout.countDown()
                         }
-                        if (rows == count && list.childCount > 0) {
+                        if (rows == count && resident > 0 && list.childCount > 0) {
+                            assertTrue(resident <= HistoryPagedDisplay.PAGE_SIZE * HistoryPagedDisplay.MAX_WINDOWS)
                             completeLayoutMs = elapsedMillis(start)
                             maxAttachedChildren = attachedChildrenPeak
                             completeViewportHeight = list.height

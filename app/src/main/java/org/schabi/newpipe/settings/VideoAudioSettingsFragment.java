@@ -55,6 +55,8 @@ public class VideoAudioSettingsFragment extends BasePreferenceFragment {
                     org.schabi.newpipe.settings.VisualDanmakuPreviewDialog.show(requireContext());
                     return true;
                 });
+        requirePreference(R.string.danmaku_realtime_translation_key)
+                .setVisible(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S);
         org.schabi.newpipe.player.ui.PlayerActionVisibilityDialog.bind(this);
         requirePreference(R.string.portrait_player_actions_key)
                 .setOnPreferenceClickListener(preference -> {
@@ -129,6 +131,16 @@ public class VideoAudioSettingsFragment extends BasePreferenceFragment {
         autoTranslate.setIconSpaceReserved(false);
         autoTranslate.setSingleLineTitle(false);
         category.addPreference(autoTranslate);
+
+        final SwitchPreferenceCompat onDevice = new SwitchPreferenceCompat(requireContext());
+        onDevice.setKey(getString(R.string.caption_realtime_translation_key));
+        onDevice.setDefaultValue(false);
+        onDevice.setTitle(R.string.caption_realtime_translation_title);
+        onDevice.setSummary(R.string.caption_realtime_translation_summary);
+        onDevice.setIconSpaceReserved(false);
+        onDevice.setSingleLineTitle(false);
+        onDevice.setVisible(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S);
+        category.addPreference(onDevice);
 
         final ListPreference language = new ListPreference(requireContext());
         language.setKey(getString(R.string.caption_translation_language_key));

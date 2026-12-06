@@ -133,6 +133,7 @@ import org.schabi.newpipe.player.playqueue.SinglePlayQueue;
 import org.schabi.newpipe.player.playqueue.TimestampedPlayQueue;
 import org.schabi.newpipe.player.ui.FullscreenCommentsSidebar;
 import org.schabi.newpipe.player.ui.FullscreenOrientationPolicy;
+import org.schabi.newpipe.player.ui.FullscreenVideoOrientation;
 import org.schabi.newpipe.player.ui.PendingFullscreenTransition;
 import org.schabi.newpipe.player.ui.CollapsedResumeOrientationPolicy;
 import org.schabi.newpipe.player.ui.FullscreenOrientationPreference;
@@ -416,6 +417,7 @@ public final class VideoDetailFragment
     @Override
     public void onPlayerDisconnected() {
         player = null;
+        refreshNativePipParams();
         stack.trim(null);
         updateDirectStreamDetails();
         updateMinimizedVideo();
@@ -1002,6 +1004,7 @@ public final class VideoDetailFragment
         super.onDestroyView();
         detailNavigation = null;
         binding = null;
+        refreshNativePipParams();
     }
 
     @Override
@@ -1107,9 +1110,7 @@ public final class VideoDetailFragment
                 openDownloadDialog();
             }
         });
-        binding.detailControlsShare.setOnClickListener(makeOnClickListener(info ->
-                ShareUtils.shareText(requireContext(), info.getName(), info.getUrl(),
-                        ExtractorImageCompat.thumbnailImages(info))));
+        binding.detailControlsShare.setOnClickListener(makeOnClickListener(this::showShareActions));
         binding.detailControlsOpenInBrowser.setOnClickListener(makeOnClickListener(info ->
                 ShareUtils.openUrlInBrowser(requireContext(), info.getUrl())));
         binding.detailControlsCast.setOnClickListener(makeOnClickListener(info ->
@@ -1127,8 +1128,7 @@ public final class VideoDetailFragment
         binding.overlayThumbnail.setOnClickListener(overlayListener);
         binding.overlayMetadataLayout.setOnClickListener(overlayListener);
         binding.overlayButtonsLayout.setOnClickListener(overlayListener);
-        RadioDetailPresentation.bindClose(binding, () -> bottomSheetBehavior
-                .setState(BottomSheetBehavior.STATE_HIDDEN));
+        RadioDetailPresentation.bindClose(binding, this::dismissPlayerSheet);
         binding.overlayPlayQueueButton.setOnClickListener(v -> openPlayQueue(requireContext()));
         binding.overlayPlayPauseButton.setOnClickListener(v -> {
             if (playerIsNotStopped()) {
@@ -1153,13 +1153,28 @@ public final class VideoDetailFragment
     }
 
     private String currentTimestampUrl(final StreamInfo info) {
-        if (player == null || player.getCurrentItem() == null
-                || player.getCurrentItem().getServiceId() != info.getServiceId()
-                || !Objects.equals(player.getCurrentItem().getUrl(), info.getUrl())) {
-            return info.getUrl();
+        final String timestamped = org.schabi.newpipe.player.CurrentPlaybackShare.timestampedUrl(
+                player, info.getUrl(), info.getServiceId());
+        return timestamped == null ? info.getUrl() : timestamped;
+    }
+
+    private void showShareActions(final StreamInfo info) {
+        final Runnable share = () -> ShareUtils.shareText(requireContext(), info.getName(),
+                info.getUrl(), ExtractorImageCompat.thumbnailImages(info));
+        final PlayQueueItem item = player == null ? null : player.getCurrentItem();
+        if (item == null || item.getServiceId() != info.getServiceId()
+                || !Objects.equals(item.getUrl(), info.getUrl())) {
+            share.run();
+            return;
         }
-        return org.schabi.newpipe.util.TimestampedUrl.atPosition(info.getUrl(),
-                info.getServiceId(), player.getExoPlayer().getCurrentPosition(), player.isLive());
+        final java.util.function.Supplier<String> timestamped = () ->
+                org.schabi.newpipe.player.CurrentPlaybackShare.timestampedUrlForItem(player, item);
+        if (timestamped.get() == null) {
+            share.run();
+        } else {
+            org.schabi.newpipe.player.ui.PlaybackShareMenu.create(
+                    binding.detailControlsShare, share, timestamped).show();
+        }
     }
 
     private void setOnLongClickListeners() {
@@ -1177,12 +1192,22 @@ public final class VideoDetailFragment
                         binding.detailVideoTitleView.getText().toString());
             } else {
                 final String timestampUrl = currentTimestampUrl(currentInfo);
+                final String originalTitle = binding.detailVideoTitleView.getText().toString();
+                final String[] actions = ContentTranslationDialog.isAvailable()
+                        ? new String[] {getString(R.string.copy_video_title),
+                            getString(R.string.copy_timestamped_link),
+                            getString(R.string.content_translate_title)}
+                        : new String[] {getString(R.string.copy_video_title),
+                            getString(R.string.copy_timestamped_link)};
                 new MaterialAlertDialogBuilder(requireContext())
-                        .setItems(new String[] {getString(R.string.copy_video_title),
-                            getString(R.string.copy_timestamped_link)}, (dialog, which) ->
-                                ShareUtils.copyToClipboard(requireContext(), which == 0
-                                        ? binding.detailVideoTitleView.getText().toString()
-                                        : timestampUrl))
+                        .setItems(actions, (dialog, which) -> {
+                            if (which == 2) {
+                                ContentTranslationDialog.show(this, originalTitle);
+                            } else {
+                                ShareUtils.copyToClipboard(requireContext(),
+                                        which == 0 ? originalTitle : timestampUrl);
+                            }
+                        })
                         .show();
             }
             return true;
@@ -1398,6 +1423,9 @@ public final class VideoDetailFragment
             }
         });
 
+        // Details may be shown before the bound service delivers its player callback.
+        // Size this view without touching a separately owned playback surface.
+        DetailThumbnailLayout.ensureInitialLayout(binding);
         setupBottomPlayer();
         if (!playerHolder.isBound()) {
             setHeightThumbnail();
@@ -2797,7 +2825,7 @@ public final class VideoDetailFragment
                 isPlayerAvailable() && player.videoPlayerSelected(), playerAttached,
                 isFullscreen(), phoneDetailLayout,
                 DeviceUtils.isTv(requireContext()), DeviceUtils.isTablet(requireContext()));
-        final int layoutHeight = binding.detailThumbnailImageView.getLayoutParams().height;
+        final int layoutHeight = DetailThumbnailLayout.ensureInitialLayout(binding);
         final int thumbnailHeight = resolveThumbnailHeight(requestedThumbnailHeight, layoutHeight,
                 binding.detailThumbnailImageView.getHeight());
         final int playerHeight = usePinnedMode ? thumbnailHeight : 0;
@@ -2858,6 +2886,10 @@ public final class VideoDetailFragment
     }
 
     private void showContent() {
+        // Opening a downloaded or local item can reveal its metadata before the main-player
+        // surface is attached. Do not wait for the next scroll/layout callback to set spacing.
+        DetailThumbnailLayout.ensureInitialLayout(binding);
+        updatePinnedPlayerLayout();
         binding.detailContentRootHiding.setVisibility(View.VISIBLE);
     }
 
@@ -2990,7 +3022,7 @@ public final class VideoDetailFragment
                         bottomSheetBehavior.setState(BottomSheetBehavior.STATE_EXPANDED);
                         break;
                     case ACTION_HIDE_MAIN_PLAYER:
-                        bottomSheetBehavior.setState(BottomSheetBehavior.STATE_HIDDEN);
+                        dismissPlayerSheet();
                         break;
                     case ACTION_PLAYER_STARTED:
                         // If the state is not hidden we don't need to show the mini player
@@ -3472,6 +3504,7 @@ public final class VideoDetailFragment
                                  final int repeatMode,
                                  final boolean shuffled,
                                  final PlaybackParameters parameters) {
+        refreshNativePipParams();
         if (binding != null && player != null) {
             applyPendingFullscreenTransition(player.UIs().get(MainPlayerUi.class).orElse(null),
                     getResources().getConfiguration().orientation);
@@ -3651,6 +3684,7 @@ public final class VideoDetailFragment
 
     @Override
     public void onPlaybackPresentationModeChanged(@NonNull final PlaybackPresentationMode mode) {
+        refreshNativePipParams();
         // Switching between video/listen/background modes changes whether the mini player
         // should host the retained surface or fall back to the thumbnail.
         if (binding != null) {
@@ -3776,9 +3810,7 @@ public final class VideoDetailFragment
         }
 
         final FullscreenOrientationPolicy.VideoContentOrientation contentOrientation =
-                ui == null
-                        ? FullscreenOrientationPolicy.VideoContentOrientation.UNKNOWN
-                        : ui.getVideoContentOrientation();
+                FullscreenVideoOrientation.forCurrentItem(player);
         final int targetOrientation = FullscreenOrientationPreference.targetOrientation(
                 activity, fullscreen, contentOrientation);
         pendingFullscreenOrientation = targetOrientation;
@@ -3786,23 +3818,27 @@ public final class VideoDetailFragment
         // If Android is already in the requested orientation it will not emit another
         // configuration callback. Portrait fullscreen must still lock the activity so rotating
         // the device cannot override the video's content orientation.
+        // Replace a previous player-owned lock even if the configuration has not moved
+        // away from the new target yet. Do not acquire a new landscape lock when Android
+        // is already landscape and the player did not own the previous orientation.
+        if (targetOrientation == Configuration.ORIENTATION_PORTRAIT) {
+            if (activity.getRequestedOrientation() != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
+                activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            }
+            playerOwnsFullscreenOrientation = true;
+        } else if (currentOrientation != targetOrientation || playerOwnsFullscreenOrientation) {
+            final int requestedOrientation =
+                    FullscreenOrientationPolicy.requestedLandscapeOrientation(
+                            PlayerRotationMode.get(activity));
+            if (activity.getRequestedOrientation() != requestedOrientation) {
+                activity.setRequestedOrientation(requestedOrientation);
+            }
+            playerOwnsFullscreenOrientation = true;
+        }
         if (FullscreenOrientationPolicy.isTargetOrientation(
                 currentOrientation, targetOrientation)) {
-            if (fullscreen && targetOrientation == Configuration.ORIENTATION_PORTRAIT) {
-                activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-                playerOwnsFullscreenOrientation = true;
-            }
             applyPendingFullscreenTransition(ui, currentOrientation);
-            return;
         }
-
-        final int requestedOrientation =
-                targetOrientation == Configuration.ORIENTATION_LANDSCAPE
-                        ? FullscreenOrientationPolicy.requestedLandscapeOrientation(
-                                PlayerRotationMode.get(activity))
-                        : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
-        activity.setRequestedOrientation(requestedOrientation);
-        playerOwnsFullscreenOrientation = true;
     }
 
     @Override
@@ -3889,8 +3925,8 @@ public final class VideoDetailFragment
     }
 
     public boolean isNativePipEligible() {
-        if (!isPlayerAvailable() || binding == null || !player.videoPlayerSelected()
-                || player.isAudioOnly()) {
+        if (binding == null || !org.schabi.newpipe.player.pip.NativePipVideoOwner
+                .isEligible(player, playerDismissed)) {
             return false;
         }
         final int state = player.getCurrentState();
@@ -3903,7 +3939,13 @@ public final class VideoDetailFragment
     }
 
     public boolean isNativePipPlaying() {
-        return isPlayerAvailable() && (player.isPlaying() || player.isLoading());
+        return isNativePipEligible() && (player.isPlaying() || player.isLoading());
+    }
+
+    private void refreshNativePipParams() {
+        if (getActivity() instanceof org.schabi.newpipe.MainActivity mainActivity) {
+            mainActivity.refreshNativePipAspectRatio();
+        }
     }
 
     public float getNativePipAspectRatio() {
@@ -3953,7 +3995,7 @@ public final class VideoDetailFragment
     public void onNativePipModeChanged(final boolean inPictureInPictureMode) {
         if (inPictureInPictureMode) {
             prepareNativePipEntry();
-            if (player != null) {
+            if (nativePipPrepared && player != null) {
                 player.UIs().get(MainPlayerUi.class)
                         .ifPresent(ui -> {
                             ui.hideControls(0, 0);
@@ -4194,8 +4236,18 @@ public final class VideoDetailFragment
     /*
      * Remove unneeded information while waiting for a next task
      * */
+    private void dismissPlayerSheet() {
+        // Disable auto-enter before the asynchronous bottom-sheet hide animation.
+        playerDismissed = true;
+        refreshNativePipParams();
+        if (bottomSheetBehavior != null) {
+            bottomSheetBehavior.setState(BottomSheetBehavior.STATE_HIDDEN);
+        }
+    }
+
     private void cleanUp() {
         playerDismissed = true;
+        refreshNativePipParams();
         if (previousPlayback != null) {
             previousPlayback.clear();
         }
@@ -4625,6 +4677,9 @@ public final class VideoDetailFragment
             }
         }
         bottomSheetState = newState;
+        if (newState == BottomSheetBehavior.STATE_HIDDEN) {
+            refreshNativePipParams();
+        }
         if (newState != BottomSheetBehavior.STATE_DRAGGING
                 && newState != BottomSheetBehavior.STATE_SETTLING) {
             lastStableBottomSheetState = newState;

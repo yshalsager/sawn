@@ -15,6 +15,8 @@ import io.reactivex.rxjava3.core.Maybe
 import io.reactivex.rxjava3.core.Single
 import java.time.OffsetDateTime
 import org.schabi.newpipe.database.BasicDAO
+import org.schabi.newpipe.database.history.model.HistoryChronologicalRow
+import org.schabi.newpipe.database.history.model.HistoryIndexRow
 import org.schabi.newpipe.database.history.model.StreamHistoryEntity
 import org.schabi.newpipe.database.history.model.StreamHistoryEntry
 import org.schabi.newpipe.database.stream.StreamStatisticsEntry
@@ -265,6 +267,126 @@ abstract class StreamHistoryDAO : BasicDAO<StreamHistoryEntity> {
         profileId: String,
         limit: Int
     ): Single<List<StreamStatisticsEntry>>
+
+    /** Chronological page: aggregate visits before applying the stable cursor and row limit. */
+    @Transaction
+    @RewriteQueriesToDropUnusedColumns
+    @Query(
+        """
+        SELECT streams.*, page.stream_id, page.latestAccess, page.watchCount,
+            COALESCE(state.progress_time, 0) AS progress_time
+        FROM (
+            SELECT stream_id, MAX(access_date) AS latestAccess, SUM(repeat_count) AS watchCount
+            FROM stream_history
+            WHERE profile_id = :profileId
+            GROUP BY stream_id
+            HAVING :hasCursor = 0 OR MAX(access_date) < :afterMillis OR
+                (MAX(access_date) = :afterMillis AND stream_id > :afterStreamId)
+            ORDER BY latestAccess DESC, stream_id ASC
+            LIMIT :limit
+        ) AS page
+        INNER JOIN streams ON streams.uid = page.stream_id
+        LEFT JOIN stream_state AS state
+            ON state.stream_id = streams.uid AND state.profile_id = :profileId
+        ORDER BY latestAccess DESC, page.stream_id ASC
+        """
+    )
+    abstract fun getStatisticsPageForProfile(
+        profileId: String,
+        hasCursor: Boolean,
+        afterMillis: Long,
+        afterStreamId: Long,
+        limit: Int
+    ): Single<List<StreamStatisticsEntry>>
+
+    @Query(
+        """
+        SELECT COUNT(DISTINCT stream_history.stream_id)
+        FROM stream_history
+        INNER JOIN streams ON streams.uid = stream_history.stream_id
+        WHERE profile_id = :profileId
+        """
+    )
+    abstract fun countStatisticsForProfile(profileId: String): Single<Long>
+
+    /** Only IDs and timestamps are needed for an unfiltered chronological selection. */
+    @Transaction
+    @Query(
+        """
+        SELECT stream_history.stream_id AS streamId, MAX(access_date) AS latestAccessMillis
+        FROM stream_history
+        INNER JOIN streams ON streams.uid = stream_history.stream_id
+        WHERE stream_history.profile_id = :profileId
+        GROUP BY stream_history.stream_id
+        ORDER BY CASE WHEN :earliest THEN latestAccessMillis END ASC,
+            latestAccessMillis DESC, streamId ASC
+        """
+    )
+    abstract fun getChronologicalIndexForProfile(
+        profileId: String,
+        earliest: Boolean
+    ): Single<List<HistoryChronologicalRow>>
+
+    /** A compact selection projection: no artwork, media metadata or UI items are hydrated. */
+    @Transaction
+    @Query(
+        """
+        SELECT history.stream_id AS streamId, history.latestAccess AS latestAccessDate,
+            history.watchCount AS watchCount, COALESCE(state.progress_time, 0) AS progressMillis,
+            streams.title, streams.uploader, streams.service_id AS serviceId, streams.url,
+            streams.stream_type AS streamType, streams.duration, streams.upload_date AS uploadDate,
+            streams.is_short_form_content AS shortFormContent,
+            streams.upcoming_status AS upcomingStatus, streams.content_category AS contentCategory
+        FROM (
+            SELECT stream_id, MAX(access_date) AS latestAccess, SUM(repeat_count) AS watchCount
+            FROM stream_history
+            WHERE profile_id = :profileId
+            GROUP BY stream_id
+        ) AS history
+        INNER JOIN streams ON streams.uid = history.stream_id
+        LEFT JOIN stream_state AS state
+            ON state.stream_id = streams.uid AND state.profile_id = :profileId
+        ORDER BY history.latestAccess DESC, history.stream_id ASC
+        """
+    )
+    abstract fun getStatisticsIndexForProfile(profileId: String): Single<List<HistoryIndexRow>>
+
+    /** Hydrate only the bounded IDs requested by a selection-index window. */
+    @Transaction
+    @RewriteQueriesToDropUnusedColumns
+    @Query(
+        """
+        SELECT streams.*, history.stream_id, history.latestAccess, history.watchCount,
+            COALESCE(state.progress_time, 0) AS progress_time
+        FROM (
+            SELECT stream_id, MAX(access_date) AS latestAccess, SUM(repeat_count) AS watchCount
+            FROM stream_history
+            WHERE profile_id = :profileId AND stream_id IN (:streamIds)
+            GROUP BY stream_id
+        ) AS history
+        INNER JOIN streams ON streams.uid = history.stream_id
+        LEFT JOIN stream_state AS state
+            ON state.stream_id = streams.uid AND state.profile_id = :profileId
+        """
+    )
+    abstract fun getStatisticsWindowForProfile(
+        profileId: String,
+        streamIds: List<Long>
+    ): Single<List<StreamStatisticsEntry>>
+
+    /** Deliberately do not distinctUntilChanged: equal results still invalidate a page. */
+    @Query(
+        """
+        SELECT EXISTS(
+            SELECT 1 FROM stream_history
+            INNER JOIN streams ON streams.uid = stream_history.stream_id
+            LEFT JOIN stream_state AS state
+                ON state.stream_id = streams.uid AND state.profile_id = :profileId
+            WHERE stream_history.profile_id = :profileId
+        )
+        """
+    )
+    abstract fun observeStatisticsPageChanges(profileId: String): Flowable<Boolean>
 
     @Query(
         """

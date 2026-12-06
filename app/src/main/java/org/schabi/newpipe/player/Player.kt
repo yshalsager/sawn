@@ -369,6 +369,9 @@ class Player(
 
     fun setExoPlayerForLifecycle(exoPlayer: ExoPlayer) {
         media3Player = exoPlayer
+        if (org.schabi.newpipe.BuildConfig.DEBUG) {
+            org.schabi.newpipe.player.diagnostics.ProcessPerformanceDiagnostics.engineAttached(exoPlayer)
+        }
         radioNowPlayingController.attach(exoPlayer)
         protection.attach()
         // A new engine starts at full volume; restore the selected channel before preparing media.
@@ -380,6 +383,9 @@ class Player(
         streamController.onPlayerReleasing()
         protection.detach()
         media3ListenerController.clearVideoSize()
+        if (org.schabi.newpipe.BuildConfig.DEBUG) {
+            org.schabi.newpipe.player.diagnostics.ProcessPerformanceDiagnostics.engineDetached(media3Player)
+        }
         media3Player = null
     }
 
@@ -411,6 +417,12 @@ class Player(
 
     fun setAudioReactorForLifecycle(reactor: AudioReactor) {
         activeAudioReactor = reactor
+    }
+
+    internal fun disposeAudioReactorForLifecycle() {
+        val reactor = activeAudioReactor
+        activeAudioReactor = null
+        reactor?.dispose()
     }
 
     fun destroy() {

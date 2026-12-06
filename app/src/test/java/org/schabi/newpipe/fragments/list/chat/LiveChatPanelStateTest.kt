@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
 import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
@@ -12,11 +13,13 @@ import android.widget.ListView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.preference.PreferenceManager
+import io.reactivex.rxjava3.disposables.Disposable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -27,11 +30,13 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowPopupMenu
 import org.schabi.newpipe.R
 import org.schabi.newpipe.extractor.bulletComments.BulletCommentsInfoItem
 import org.schabi.newpipe.player.LiveChatUnavailableException
+import org.schabi.newpipe.util.RealtimeTranslationSession
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
@@ -124,6 +129,27 @@ class LiveChatPanelStateTest {
     }
 
     @Test
+    @Config(sdk = [35])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun longChatRowsWrapWithoutEllipsizingUrls() {
+        val body = "https://example.com/" + "longsegment".repeat(30)
+        send(Result.success(listOf(message(body))))
+        val list = fragment.requireView().findViewById<ListView>(R.id.liveChatMessages)
+        val row = list.adapter.getView(0, null, list) as TextView
+        row.measure(
+            View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+        assertEquals("Fixture: $body", row.text.toString())
+        assertNull(row.ellipsize)
+        assertTrue(row.maxLines > 1)
+        assertTrue("The real text layout must wrap the long URL", row.lineCount > 1)
+        val textLayout = requireNotNull(row.layout)
+        assertEquals(row.text.length, textLayout.getLineEnd(textLayout.lineCount - 1))
+    }
+
+    @Test
     fun copyKeepsTheCompleteSelectedMessageWhenIncomingRowsReplaceIt() {
         val completeMessage = "A long chat message with a URL https://example.com/watch and several lines\n".repeat(8)
         send(Result.success(listOf(message(completeMessage))))
@@ -135,12 +161,72 @@ class LiveChatPanelStateTest {
         messages.layout(0, 0, 400, 600)
         assertTrue(messages.onItemLongClickListener.onItemLongClick(messages, messages.getChildAt(0), 0, 0L))
         val popup = ShadowPopupMenu.getLatestPopupMenu()
+        assertNull(popup.menu.findItem(LiveChatFragment.TRANSLATE_MESSAGE_ACTION))
 
         send(Result.success((1..201).map { message("New message $it") }))
         assertEquals(200, messages.count)
         assertTrue(popup.menu.performIdentifierAction(android.R.id.copy, 0))
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         assertEquals("Fixture: ${completeMessage.trim()}", clipboard.primaryClip!!.getItemAt(0).text.toString())
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun translationKeepsTheSelectedBodyWithoutAuthorAfterTheChatRollsOver() {
+        val original = "日本語のメッセージ"
+        var selected: String? = null
+        fragment.translateMessage = { _, text -> selected = text }
+        send(Result.success(listOf(message(original))))
+        val messages = fragment.requireView().findViewById<ListView>(R.id.liveChatMessages)
+        messages.measure(
+            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY)
+        )
+        messages.layout(0, 0, 400, 600)
+        assertTrue(messages.onItemLongClickListener.onItemLongClick(messages, messages.getChildAt(0), 0, 0L))
+        val popup = ShadowPopupMenu.getLatestPopupMenu()
+        assertNull(selected)
+        send(Result.success((1..201).map { message("New message $it") }))
+        assertEquals(200, messages.count)
+        assertTrue(popup.menu.performIdentifierAction(LiveChatFragment.TRANSLATE_MESSAGE_ACTION, 0))
+        assertEquals(original, selected)
+        assertEquals("Fixture: New message 2", messages.adapter.getItem(0).toString())
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun continuousTranslationIsOptInAndPreservesTheOriginalMessage() {
+        val reads = mutableListOf<Pair<String, (String?) -> Unit>>()
+        fragment.createRealtimeSession = { _, changed ->
+            RealtimeTranslationSession(
+                { text, result ->
+                    reads.add(text to result)
+                    Disposable.empty()
+                },
+                SystemClock::elapsedRealtime,
+                { _, _ -> Disposable.empty() },
+                { "en" },
+                changed
+            )
+        }
+        val original = "日本語"
+        send(Result.success(listOf(message(original))))
+        assertTrue(reads.isEmpty())
+        fragment.requireView().findViewById<View>(R.id.liveChatMore).performClick()
+        val menu = ShadowPopupMenu.getLatestPopupMenu().menu
+        assertFalse(menu.findItem(R.id.live_chat_realtime_translation).isChecked)
+        assertTrue(menu.performIdentifierAction(R.id.live_chat_realtime_translation, 0))
+        assertEquals(original, reads.single().first)
+        val messages = fragment.requireView().findViewById<ListView>(R.id.liveChatMessages)
+        reads.single().second("Japanese")
+        assertEquals("Fixture: Japanese", (messages.adapter.getView(0, null, messages) as TextView).text.toString())
+        assertEquals("Fixture: $original", messages.adapter.getItem(0).toString())
+        send(Result.success(listOf(message("another"))))
+        val late = reads.last().second
+        fragment.requireView().findViewById<View>(R.id.liveChatMore).performClick()
+        assertTrue(ShadowPopupMenu.getLatestPopupMenu().menu.performIdentifierAction(R.id.live_chat_realtime_translation, 0))
+        late("stale")
+        assertEquals("Fixture: another", (messages.adapter.getView(1, null, messages) as TextView).text.toString())
     }
 
     private fun send(result: Result<List<BulletCommentsInfoItem>>) {

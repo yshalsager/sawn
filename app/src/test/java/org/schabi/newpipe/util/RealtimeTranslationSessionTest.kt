@@ -1,0 +1,180 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+package org.schabi.newpipe.util
+
+import io.reactivex.rxjava3.disposables.Disposable
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RealtimeTranslationSessionTest {
+    private class Harness {
+        data class Read(val text: String, val callback: (String?) -> Unit, val disposable: Disposable)
+        data class Timeout(val task: Runnable, val disposable: Disposable)
+
+        var time = 0L
+        var target = "en"
+        var changes = 0
+        val reads = mutableListOf<Read>()
+        val timeouts = mutableListOf<Timeout>()
+        val session = RealtimeTranslationSession(
+            { text, callback ->
+                Disposable.empty().also { reads += Read(text, callback, it) }
+            },
+            { time },
+            { _, task -> Disposable.empty().also { timeouts += Timeout(task, it) } },
+            { target },
+            { changes++ }
+        )
+
+        fun offer(text: String, deadline: Long = time + 10_000) = session.offer(text, deadline)
+
+        fun finish(text: String?) = reads.last().callback(text)
+    }
+
+    @Test
+    fun burstKeepsOnlyLatestPendingTextsAndNeverStartsParallelRequests() {
+        val h = Harness()
+        h.offer("first")
+        repeat(10_000) { h.offer("message $it") }
+        assertEquals(1, h.reads.size)
+        assertEquals(RealtimeTranslationSession.MAX_PENDING, h.session.pendingCount)
+        assertTrue(h.session.hasActiveRequest)
+        h.finish("translated")
+        assertEquals("translated", h.session.displayText("first"))
+        assertEquals("message 9999", h.reads.last().text)
+        assertEquals(2, h.reads.size)
+        assertEquals(1, h.changes)
+    }
+
+    @Test
+    fun duplicateAndCacheHitsDoNotScheduleRepeatedBackendRequests() {
+        val h = Harness()
+        repeat(100) { h.offer("same") }
+        assertEquals(1, h.reads.size)
+        assertEquals(0, h.session.pendingCount)
+        h.finish("result")
+        repeat(100) {
+            h.offer("same")
+            assertEquals("result", h.session.displayText("same"))
+        }
+        assertEquals(1, h.reads.size)
+        h.offer("unsupported")
+        h.finish(null)
+        h.offer("unsupported")
+        assertEquals("unsupported", h.session.displayText("unsupported"))
+        assertEquals(2, h.reads.size)
+    }
+
+    @Test
+    fun cacheIsBoundedAndEvictsOldEntries() {
+        val h = Harness()
+        repeat(1000) { index ->
+            h.offer("source $index")
+            h.finish("result $index")
+            assertTrue(h.session.cacheCount <= RealtimeTranslationSession.MAX_CACHE)
+        }
+        assertEquals(RealtimeTranslationSession.MAX_CACHE, h.session.cacheCount)
+        assertEquals("source 0", h.session.displayText("source 0"))
+        assertEquals("result 999", h.session.displayText("source 999"))
+    }
+
+    @Test
+    fun expiredResultsAndPendingTextsCannotUpdateTheSurface() {
+        val h = Harness()
+        h.offer("old", 10)
+        h.offer("also old", 10)
+        h.time = 11
+        h.finish("late")
+        assertEquals(0, h.changes)
+        assertEquals("old", h.session.displayText("old"))
+        assertEquals(1, h.reads.size)
+        assertFalse(h.session.hasActiveRequest)
+        assertEquals(0, h.session.pendingCount)
+    }
+
+    @Test
+    fun timeoutRetiresTheRequestAndLateCompletionCannotReplaceNewContent() {
+        val h = Harness()
+        h.offer("stuck")
+        val old = h.reads.last()
+        h.offer("next")
+        h.timeouts.last().task.run()
+        assertTrue(old.disposable.isDisposed())
+        assertEquals("next", h.reads.last().text)
+        old.callback("late")
+        assertEquals("stuck", h.session.displayText("stuck"))
+        h.finish("current")
+        assertEquals("current", h.session.displayText("next"))
+        assertEquals(1, h.changes)
+    }
+
+    @Test
+    fun resetTargetChangeAndCloseClearOwnedStateAndIgnoreOldCallbacks() {
+        val h = Harness()
+        h.offer("cached")
+        h.finish("translation")
+        h.offer("running")
+        h.offer("queued")
+        val old = h.reads.last()
+        h.target = "fr"
+        assertEquals("cached", h.session.displayText("cached"))
+        assertTrue(old.disposable.isDisposed())
+        old.callback("stale")
+        assertEquals(0, h.session.pendingCount)
+        assertEquals(0, h.session.cacheCount)
+        h.offer("new source")
+        h.session.reset()
+        h.finish("retired")
+        assertEquals(1, h.changes)
+        h.session.close()
+        h.offer("after close")
+        assertEquals(3, h.reads.size)
+        assertFalse(h.session.hasActiveRequest)
+    }
+
+    @Test
+    fun oversizedAndBlankInputsAndOutputsFallBackToOriginal() {
+        val h = Harness()
+        h.offer(" ")
+        h.offer("x".repeat(RealtimeTranslationSession.MAX_INPUT + 1))
+        assertTrue(h.reads.isEmpty())
+        h.offer("valid")
+        h.finish("x".repeat(RealtimeTranslationSession.MAX_OUTPUT + 1))
+        assertEquals("valid", h.session.displayText("valid"))
+        assertEquals(0, h.changes)
+    }
+
+    @Test
+    fun expiredActiveRequestDoesNotDelayNewVisibleText() {
+        val h = Harness()
+        h.offer("expired", 10)
+        val old = h.reads.single()
+        val timeout = h.timeouts.single()
+        h.time = 11
+        h.offer("visible", 100)
+        assertTrue(old.disposable.isDisposed())
+        assertTrue(timeout.disposable.isDisposed())
+        assertEquals("visible", h.reads.last().text)
+        assertEquals(2, h.reads.size)
+        old.callback("stale")
+        timeout.task.run()
+        assertEquals("expired", h.session.displayText("expired"))
+        h.finish("fresh")
+        assertEquals("fresh", h.session.displayText("visible"))
+        assertEquals(1, h.changes)
+    }
+
+    @Test
+    fun duplicatePendingOffersKeepTheLongestUsefulDeadline() {
+        val h = Harness()
+        h.offer("active")
+        h.offer("shared", 100)
+        h.offer("shared", 20)
+        h.time = 30
+        h.finish("active translated")
+        assertEquals("shared", h.reads.last().text)
+        h.finish("shared translated")
+        assertEquals("shared translated", h.session.displayText("shared"))
+    }
+}

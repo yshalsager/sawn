@@ -122,16 +122,19 @@ This README describes the current `pipe` branch; recently merged features may ar
 release. See the [release history](docs/changelogs.md) and [published releases](https://github.com/wizdom13/WizeStream/releases)
 for version-specific availability.
 
-The latest release checked for this documentation is
-[**WizeStream 1.59.0 (2 December 2026)**](https://github.com/wizdom13/WizeStream/releases/tag/v1.59.0),
-tagged at [`d97287cd`](https://github.com/wizdom13/WizeStream/tree/d97287cd142496a81ee97f09ef53830844696869).
-The source review on **3 December 2026** covers that same commit, with Android version code
-**1059000**. See the [numbered release notes](docs/changelogs.md#wizestream-1590-1059000)
-and [release availability page](https://wizestream.org/releases.html) for version-specific details.
+The latest published release is
+[**WizeStream 1.61.0 (5 December 2026)**](https://github.com/wizdom13/WizeStream/releases/tag/v1.61.0),
+tagged at [`04d5f9cb`](https://github.com/wizdom13/WizeStream/tree/04d5f9cb53fab997efcb5b3c40a5e98bf18ac957),
+with Android version code **1061000**. See the
+[numbered release notes](docs/changelogs.md#wizestream-1610-1061000)
+and [published releases](https://github.com/wizdom13/WizeStream/releases) for version-specific details.
 
-The current source is being prepared as **WizeStream 1.60.0 (`1060000`)**, with
-[numbered release notes](docs/changelogs.md#wizestream-1600-1060000) dated 3 December 2026.
-**1.59.0 remains the latest published release.**
+The existing comparison below remains pinned to its reviewed 1.59.0 snapshot. Changes
+merged to `pipe` after the 1.61.0 tag are development changes, not yet part of that release.
+
+The current source is being prepared as **WizeStream 1.62.0 (`1062000`)**, with
+[numbered release notes](docs/changelogs.md#wizestream-1620-1062000) dated 5 December 2026.
+**1.61.0 remains the latest published release.**
 
 Recent releases add completed-HLS downloads, muted and single-channel feed refresh, retained alerts,
 plugin installation from projects/files and reviewed updates, richer playlist filters, channel activity,
@@ -154,11 +157,22 @@ controls from station artwork, and M3U/PLS import and export for saved radio sta
 also cover Details header spacing, Learning playlists with missing uploader names, unavailable
 podcast subscriber counts, and recovery when video adjustments cannot initialize.
 
-**Prepared for 1.60.0 (unreleased):** configurable What’s New refresh limits, optional VPN
+**Included in 1.60.0:** configurable What’s New refresh limits, optional VPN
 requirements, downloaded-media likes, larger podcast feeds, saved radio station editing and
 ordering, player action customization, and full radio/TV backups. Further fixes improve
 fullscreen sizing, downloaded captions and artwork, notification seeking, live buffering,
 Cast startup, and retained playback resources.
+
+**Included in 1.61.0:** expanded on-device translation for metadata, chat,
+transcripts, danmaku and captions; bounded History paging and playback resource ownership;
+local-media popup playback and chapters; upcoming-stream feed improvements; Material 3
+and tablet layouts; MP3 conversion I/O and offline SponsorBlock cancellation improvements.
+Translation requires compatible Android 12+ on-device language support.
+
+**Prepared for 1.62.0 (unreleased):** expanded local-media filters, Bandcamp and SoundCloud
+metadata, verified MP3 metadata copies, additional chapter and subtitle details, fullscreen
+and live-chat improvements, channel refresh, country changes, timed URL copying, and backup,
+synchronization, playback and memory improvements. Device-specific verification remains outstanding.
 
 ---
 

@@ -1,0 +1,116 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+package org.schabi.newpipe.local.history
+
+import io.reactivex.rxjava3.core.Flowable
+import io.reactivex.rxjava3.core.Single
+import io.reactivex.rxjava3.schedulers.Schedulers
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.Locale
+import org.schabi.newpipe.database.history.dao.StreamHistoryDAO
+import org.schabi.newpipe.database.history.model.HistoryChronologicalRow
+import org.schabi.newpipe.database.history.model.HistoryIndexRow
+import org.schabi.newpipe.database.stream.StreamStatisticsEntry
+import org.schabi.newpipe.player.playqueue.LocalMediaPlayQueue
+import org.schabi.newpipe.player.playqueue.PlayQueue
+import org.schabi.newpipe.player.playqueue.PlayQueueItem
+
+/** Stable ordered IDs and dates only; no StreamEntity, thumbnail, or filter projection is retained. */
+internal class HistorySelectionIndex private constructor(
+    private val ids: LongArray,
+    private val dates: LongArray
+) {
+    val size: Int get() = ids.size
+    fun idAt(position: Int): Long = ids[position]
+    fun positionOf(streamId: Long): Int = ids.indexOf(streamId)
+    fun dateAt(position: Int): LocalDate = Instant.ofEpochMilli(dates[position]).atOffset(ZoneOffset.UTC).toLocalDate()
+
+    fun windowIds(offset: Int, size: Int): List<Long> {
+        require(offset in 0..this.size)
+        require(size in 1..HistoryPageReader.MAX_PAGE_SIZE)
+        val count = size.coerceAtMost(this.size - offset)
+        return List(count) { ids[offset + it] }
+    }
+
+    companion object {
+        /** The chronological projection is already ordered, including equal-time ties. */
+        fun chronological(rows: List<HistoryChronologicalRow>): HistorySelectionIndex = HistorySelectionIndex(
+            LongArray(rows.size) { rows[it].streamId },
+            LongArray(rows.size) { rows[it].latestAccessMillis }
+        )
+
+        /** The database supplies latest-played order with stream ID as its stable tie breaker. */
+        fun build(
+            rows: List<HistoryIndexRow>,
+            criteria: HistorySelectionCriteria,
+            sortMode: String
+        ): HistorySelectionIndex {
+            val selected = if (criteria.isUnfiltered()) rows else rows.filter(criteria::matches)
+            val ordered = when (sortMode) {
+                "EARLIEST_PLAYED" -> selected.sortedWith(compareBy<HistoryIndexRow> { it.latestAccessDate }.thenBy { it.streamId })
+                "MOST_PLAYED" -> selected.sortedWith(compareByDescending<HistoryIndexRow> { it.watchCount }.thenByDescending { it.latestAccessDate })
+                "LEAST_PLAYED" -> selected.sortedWith(compareBy<HistoryIndexRow> { it.watchCount }.thenByDescending { it.latestAccessDate })
+                "TITLE" -> selected.sortedWith(compareBy<HistoryIndexRow> { it.title.lowercase(Locale.ROOT) }.thenByDescending { it.latestAccessDate })
+                else -> selected
+            }
+            return HistorySelectionIndex(
+                LongArray(ordered.size) { ordered[it].streamId },
+                LongArray(ordered.size) { ordered[it].latestAccessDate.toInstant().toEpochMilli() }
+            )
+        }
+    }
+}
+
+/** Each read is transactional, but the index and windows are not a shared database snapshot. */
+internal class HistoryIndexedReader(
+    private val dao: StreamHistoryDAO,
+    private val profileId: String
+) {
+    init {
+        require(profileId.isNotBlank())
+    }
+
+    fun readIndex(criteria: HistorySelectionCriteria, sortMode: String): Single<HistorySelectionIndex> {
+        val index = if (criteria.isUnfiltered() &&
+            (sortMode == "LAST_PLAYED" || sortMode == "EARLIEST_PLAYED")
+        ) {
+            dao.getChronologicalIndexForProfile(profileId, sortMode == "EARLIEST_PLAYED")
+                .map { HistorySelectionIndex.chronological(it) }
+        } else {
+            dao.getStatisticsIndexForProfile(profileId)
+                .map { HistorySelectionIndex.build(it, criteria, sortMode) }
+        }
+        return index.subscribeOn(Schedulers.io())
+    }
+
+    fun readWindow(index: HistorySelectionIndex, offset: Int, size: Int): Single<List<StreamStatisticsEntry>> {
+        val ids = index.windowIds(offset, size)
+        if (ids.isEmpty()) return Single.just(emptyList())
+        return dao.getStatisticsWindowForProfile(profileId, ids)
+            .map { rows ->
+                val byId = rows.associateBy { it.streamId }
+                check(byId.size == ids.size) { "History selection changed; reload the index" }
+                ids.map { id -> checkNotNull(byId[id]) { "History selection changed; reload the index" } }
+            }
+            .subscribeOn(Schedulers.io())
+    }
+
+    /** Explicit playback owns a full queue, but does not retain display rows between batches. */
+    fun readQueue(index: HistorySelectionIndex, start: Int): Single<PlayQueue> {
+        require(start in 0 until index.size)
+        val pageSize = HistoryPageReader.MAX_PAGE_SIZE
+        val pageCount = (index.size - 1) / pageSize + 1
+        return Flowable.range(0, pageCount)
+            .concatMapSingle { page ->
+                readWindow(index, page * pageSize, pageSize).map { rows ->
+                    rows.map(StreamStatisticsEntry::toPlayQueueItem)
+                }
+            }
+            .collect({ ArrayList<PlayQueueItem>(index.size) }, { queue, page -> queue.addAll(page) })
+            .map<PlayQueue> { LocalMediaPlayQueue(it, start) }
+            .subscribeOn(Schedulers.io())
+    }
+
+    fun changes() = dao.observeStatisticsPageChanges(profileId).subscribeOn(Schedulers.io())
+}

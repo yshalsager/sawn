@@ -771,6 +771,15 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
         if (id == R.id.download_on_device && metadataMission != null) {
             downloadOnThisDevice(metadataMission);
             return true;
+        } else if (id == R.id.open_download_popup) {
+            if (h.item.mission instanceof FinishedMission && metadataMission == null
+                    && org.schabi.newpipe.download.DownloadPlayback.canPlay(
+                            (FinishedMission) h.item.mission)
+                    && !checkInvalidFile(h.item.mission)) {
+                org.schabi.newpipe.download.DownloadPlayback.playPopup(mContext,
+                        (FinishedMission) h.item.mission);
+            }
+            return true;
         } else if (id == R.id.open_download_externally) {
             viewWithFileProvider(h.item.mission);
             return true;
@@ -1029,6 +1038,7 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
         MenuItem pause;
         MenuItem open;
         MenuItem openExternally;
+        MenuItem openPopup;
         MenuItem queue;
         MenuItem showError;
         MenuItem delete;
@@ -1073,6 +1083,7 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
             pause = menu.findItem(R.id.pause);
             open = menu.findItem(R.id.menu_item_share);
             openExternally = menu.findItem(R.id.open_download_externally);
+            openPopup = menu.findItem(R.id.open_download_popup);
             queue = menu.findItem(R.id.queue);
             showError = menu.findItem(R.id.error_message_view);
             delete = menu.findItem(R.id.delete);
@@ -1105,6 +1116,7 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
             pause.setVisible(false);
             open.setVisible(false);
             openExternally.setVisible(false);
+            openPopup.setVisible(false);
             queue.setVisible(false);
             showError.setVisible(false);
             delete.setVisible(false);
@@ -1154,6 +1166,9 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
             } else {
                 open.setVisible(true);
                 openExternally.setVisible(true);
+                openPopup.setVisible(item.mission instanceof FinishedMission
+                        && org.schabi.newpipe.download.DownloadPlayback.canPlay(
+                                (FinishedMission) item.mission));
                 delete.setVisible(true);
                 deleteEntry.setVisible(true);
                 checksum.setVisible(true);

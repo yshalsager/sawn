@@ -344,9 +344,8 @@ public class ContentSettingsFragment extends BasePreferenceFragment {
         super.onDestroy();
 
         final Context context = requireContext();
-        NewPipe.setupLocalization(
-            Localization.getPreferredLocalization(context),
-            Localization.getPreferredContentCountry(context));
+        NewPipe.setPreferredLocalization(Localization.getPreferredLocalization(context));
+        ContentCountryPreferences.applyCurrent(context);
         PlayerHelper.resetFormat();
     }
 }
