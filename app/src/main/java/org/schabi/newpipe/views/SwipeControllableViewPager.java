@@ -13,7 +13,7 @@ import androidx.viewpager.widget.ViewPager;
 /**
  * A {@link ViewPager} that allows enabling or disabling horizontal swipe navigation via touch.
  */
-public class SwipeControllableViewPager extends ViewPager {
+public class SwipeControllableViewPager extends RtlViewPager {
 
     private boolean swipeEnabled = true;
 

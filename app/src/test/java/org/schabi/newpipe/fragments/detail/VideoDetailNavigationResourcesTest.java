@@ -144,7 +144,7 @@ public class VideoDetailNavigationResourcesTest {
                 navigation.getAttribute("app:itemTextColor"));
 
         final var viewPagers = document.getElementsByTagName(
-                "androidx.viewpager.widget.ViewPager");
+                "org.schabi.newpipe.views.RtlViewPager");
         assertEquals(1, viewPagers.getLength());
         final var viewPager = (Element) viewPagers.item(0);
         assertEquals("@dimen/video_detail_navigation_height",
@@ -181,7 +181,7 @@ public class VideoDetailNavigationResourcesTest {
                 navigation.getAttribute("app:itemTextColor"));
 
         final var viewPagers = document.getElementsByTagName(
-                "androidx.viewpager.widget.ViewPager");
+                "org.schabi.newpipe.views.RtlViewPager");
         assertEquals(1, viewPagers.getLength());
         final var viewPager = (Element) viewPagers.item(0);
         assertEquals("", viewPager.getAttribute("android:layout_marginStart"));
