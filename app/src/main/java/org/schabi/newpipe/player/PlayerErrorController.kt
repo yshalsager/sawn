@@ -130,7 +130,7 @@ internal class PlayerErrorController(
             cancelPendingLiveSegmentRecovery()
             livePreparationRecovery.reset()
             liveMedia403Policy.clearFailureWindow()
-            if (!player.exoPlayerIsNull()) player.exoPlayer.pause()
+            if (!player.exoPlayerIsNull()) player.requestPlayWhenReady(false)
             player.changeState(Player.STATE_PAUSED)
             createErrorNotification(error, toastMessageRes = R.string.invidious_media_origin_blocked)
             eventDispatcher.notifyPlayerError(error, true)
