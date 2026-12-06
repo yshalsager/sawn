@@ -15,7 +15,6 @@ import android.view.MenuItem
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
-import androidx.core.net.toUri
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.grack.nanojson.JsonWriter
 import com.jakewharton.processphoenix.ProcessPhoenix
@@ -60,9 +59,6 @@ class ErrorActivity : AppCompatActivity() {
             return "$name $osBase ${Build.VERSION.RELEASE} - ${Build.VERSION.SDK_INT}"
         }
 
-    private val errorEmailSubject: String
-        get() = "$ERROR_EMAIL_SUBJECT ${getString(R.string.app_name)} ${BuildConfig.VERSION_NAME}"
-
     // /////////////////////////////////////////////////////////////////////
     // Activity lifecycle
     // /////////////////////////////////////////////////////////////////////
@@ -92,6 +88,7 @@ class ErrorActivity : AppCompatActivity() {
         // print current time, as zoned ISO8601 timestamp
         currentTimeStamp = ZonedDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
 
+        binding.errorReportEmailButton.setText(R.string.sawn_error_report_telegram)
         binding.errorReportEmailButton.setOnClickListener { _ ->
             openPrivacyPolicyDialog(this, "EMAIL")
         }
@@ -174,13 +171,9 @@ class ErrorActivity : AppCompatActivity() {
                 ShareUtils.openUrlInApp(context, context.getString(R.string.privacy_policy_url))
             }
             .setPositiveButton(R.string.accept) { _, _ ->
-                if (action == "EMAIL") { // send on email
-                    val intent = Intent(Intent.ACTION_SENDTO)
-                        .setData("mailto:".toUri()) // only email apps should handle this
-                        .putExtra(Intent.EXTRA_EMAIL, arrayOf(ERROR_EMAIL_ADDRESS))
-                        .putExtra(Intent.EXTRA_SUBJECT, errorEmailSubject)
-                        .putExtra(Intent.EXTRA_TEXT, buildJson())
-                    ShareUtils.openIntentInApp(context, intent)
+                if (action == "EMAIL") { // Sawn: copy the report, then open the Telegram channel to paste it
+                    ShareUtils.copyToClipboard(context, buildMarkdown())
+                    ShareUtils.openUrlInApp(context, ERROR_TELEGRAM_URL)
                 } else if (action == "GITHUB") { // open the WizeStream issue form on GitHub
                     ShareUtils.openUrlInApp(this, ERROR_GITHUB_ISSUE_URL)
                 }
@@ -305,8 +298,7 @@ class ErrorActivity : AppCompatActivity() {
         // BUNDLE TAGS
         const val ERROR_INFO = "error_info"
 
-        private const val ERROR_EMAIL_ADDRESS = "wizdom13@gmail.com"
-        private const val ERROR_EMAIL_SUBJECT = "Exception in "
+        private const val ERROR_TELEGRAM_URL = "https://t.me/SawnAndroid"
 
         private const val ERROR_GITHUB_ISSUE_URL = "https://github.com/yshalsager/sawn/issues/new/choose"
     }

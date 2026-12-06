@@ -11,7 +11,7 @@
     <string name="radio_playlist_export_empty">احفظ بعض المحطات قبل تصدير قائمة التشغيل.</string>
     <string name="radio_playlist_file_error">تعذّرت قراءة قائمة التشغيل أو كتابتها. استورد ملفًا بصيغة ⁦M3U⁩ أو ⁦PLS⁩ يحتوي على روابط محطات عبر ⁦HTTPS⁩ من دون بيانات اعتماد، وتأكّد من إمكانية الوصول إلى الملف المحدّد.</string>
     <string name="radio_playlist_limit_error">قائمة التشغيل كبيرة جدًا. استخدم ملفًا لا يتجاوز حجمه ٤ ميغابايت ولا يضمّ أكثر من ٥٬٠٠٠ محطة. يجب ألّا يتجاوز عدد المحطات المحفوظة ٥٬٠٠٠ محطة بعد الاستيراد.</string>
-    <string name="radio_playlist_profile_changed">تغيّر الملف الشخصي أو أُزيل. افتح «الإذاعة المباشرة» في الملف الشخصي المطلوب وحاول مجددًا.</string>
+    <string name="radio_playlist_profile_changed">تغيّر الملف الشخصي أو أُزيل. افتح «المِذيَاع» في الملف الشخصي المطلوب وحاول مجددًا.</string>
     <string name="radio_volume_device">مستوى صوت الوسائط على الجهاز</string>
     <string name="radio_volume_failed">تعذّر تغيير مستوى صوت الوسائط على الجهاز.</string>
     <string name="radio_volume_percent">⁦%1$d%%⁩</string>
