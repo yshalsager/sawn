@@ -81,7 +81,7 @@ class LocalMediaDescriptionFragment : BaseDescriptionFragment() {
                         addMetadataItem(inflater, binding.detailMetadataLayout, false, R.string.metadata_category, source.category.orEmpty())
                     }
                     source.textualUploadDate?.takeIf { it.isNotBlank() }?.let { published ->
-                        showPublishedDate(runCatching { Localization.formatDate(OffsetDateTime.parse(published)) }.getOrDefault(published))
+                        showPublishedDate(runCatching { Localization.formatDate(appContext, OffsetDateTime.parse(published)) }.getOrDefault(published))
                     }
                 }
             }
