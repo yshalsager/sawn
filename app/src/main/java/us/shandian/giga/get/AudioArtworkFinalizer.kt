@@ -85,6 +85,7 @@ object AudioArtworkFinalizer {
             }.onFailure {
                 if (!mission.isCancellationRequested) DownloadArtworkDiagnostics.report("music_tags_read_failed", it)
             }.getOrDefault(false)
+            val picturePolicy = Thumbnails.policy(context)
             val artwork = if (request.includeArtwork != false) {
                 val cover = runCatching { openDestination(mission).use { AudioArtworkTags.readCover(SharpSource(it), request.format) } }
                     .onFailure {
@@ -93,7 +94,7 @@ object AudioArtworkFinalizer {
                 if (cover == null) {
                     val source = request.sourceCover ?: DownloadArtworkImages.fetch(request, mission::isCancellationRequested)
                     source?.let {
-                        runCatching { ModestyDownloadArtwork.cover(context, it, Thumbnails.policy(context)) }
+                        runCatching { ModestyDownloadArtwork.cover(context, it, picturePolicy) }
                             .onFailure { DownloadArtworkDiagnostics.report("thumbnail_cover_failed", it) }.getOrNull()
                     }
                 } else {
@@ -174,7 +175,7 @@ object AudioArtworkFinalizer {
                 if (!mission.isCancellationRequested) DownloadArtworkDiagnostics.report("${preparationStage}_failed", it)
             }.getOrDefault(false)
             if (mission.isCancellationRequested) throw InterruptedIOException()
-            if (!prepared || picturePolicy != Thumbnails.policy(context)) return
+            if (!prepared || (preparedFile == tagged && picturePolicy != Thumbnails.policy(context))) return
 
             val journalReady = runCatching {
                 FileOutputStream(journal).use {
