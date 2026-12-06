@@ -12,6 +12,7 @@ def splitArmApks = releaseAbi == 'arm' && gradle.startParameter.taskNames.any { 
 }
 
 android {
+    sourceSets.main.assets.srcDir('src/musicless/assets')
     splits.abi {
         enable = splitArmApks
         reset()

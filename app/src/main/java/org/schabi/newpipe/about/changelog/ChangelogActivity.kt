@@ -51,8 +51,7 @@ class ChangelogActivity : AppCompatActivity() {
         title = getString(R.string.changelog_title)
         val scroll = savedInstanceState?.getInt(SCROLL) ?: 0
         searchQuery = savedInstanceState?.getString(SEARCH_QUERY).orEmpty()
-        val context = applicationContext
-        load = Single.fromCallable { context.assets.open("changelog.html").bufferedReader().use { it.readText() } }
+        load = Single.fromCallable { assets.open(getString(R.string.sawn_changelog_asset)).bufferedReader().use { it.readText() } }
             .subscribeOn(Schedulers.io())
             .observeOn(AndroidSchedulers.mainThread())
             .subscribe(
