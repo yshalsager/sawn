@@ -70,10 +70,8 @@ class CommunityReviewPromptStateTest {
             val deadline = 1_000_000L + CommunityReviewPromptState.FIVE_DAYS_MS
             state.remindLater(1_000_000L)
             CommunityReviews.openPage(context)
-            val intent = shadowOf(context).nextStartedActivity
-            assertEquals("https://wizestream.org/reviews/", intent.data.toString())
-            assertEquals(null, intent.data?.query)
-            assertEquals(null, intent.data?.fragment)
+            // Sawn has no review page, so opening it does nothing.
+            assertEquals(null, shadowOf(context).nextStartedActivity)
             assertFalse(state.shouldPrompt(Long.MAX_VALUE))
             state.recordOpening()
             assertEquals(deadline, state.reminderAt)
