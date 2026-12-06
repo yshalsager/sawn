@@ -219,6 +219,74 @@ class AudioArtworkDeviceTest {
     }
 
     @Test
+    fun cancellationDuringOriginalVerificationStopsReadingBeforeAnyDestinationWrite() {
+        withDirectory { directory ->
+            val bytes = fixture("tone.mp3")
+            val output = File(directory, "cancel-verification.mp3").apply { writeBytes(bytes) }
+            lateinit var download: DownloadMission
+            var opens = 0
+            var verificationReads = 0
+            var writes = 0
+            val storage = object : StoredFileHelper(context, null, Uri.fromFile(output), "audio") {
+                override fun getStream(): SharpStream {
+                    opens++
+                    // Existing-cover inspection, original copy, then original verification.
+                    if (opens != 3) return super.getStream()
+                    return object : FileStream(output) {
+                        override fun read(buffer: ByteArray): Int {
+                            verificationReads++
+                            return super.read(buffer).also { download.cancel(false) }
+                        }
+                    }
+                }
+
+                override fun openAndTruncateStream(): SharpStream {
+                    writes++
+                    return super.openAndTruncateStream()
+                }
+            }
+            download = mission(directory, storage, "mp3", fixture("cover.png"))
+            AudioArtworkFinalizer.finish(download)
+            assertEquals(1, verificationReads)
+            assertEquals(0, writes)
+            assertFalse(download.isFinished)
+            assertArrayEquals(bytes, output.readBytes())
+            assertTrue(File(directory, "artwork").listFiles().orEmpty().isEmpty())
+        }
+    }
+
+    @Test
+    fun directMp3TextFinalizationWorksWithoutArtworkOptIn() {
+        withDirectory { directory ->
+            val original = fixture("tone.mp3")
+            val end = 10 + (6..9).fold(0) { size, index -> (size shl 7) or (original[index].toInt() and 127) }
+            val audio = original.copyOfRange(end, original.size)
+            val output = File(directory, "direct.mp3").apply { writeBytes(audio) }
+            val storage = StoredFileHelper(context, null, Uri.fromFile(output), "audio")
+            val download = mission(directory, storage, "mp3", null).apply {
+                artworkRequest = DownloadArtworkRequest(
+                    "mp3",
+                    arrayListOf(),
+                    false,
+                    linkedMapOf("TIT2" to "Source title", "TALB" to "Source album", "TRCK" to "4")
+                )
+            }
+            AudioArtworkFinalizer.finish(download)
+            assertTrue(download.isFinished)
+            assertArrayEquals(audio, output.readBytes().takeLast(audio.size).toByteArray())
+            val reader = MediaMetadataRetriever()
+            try {
+                reader.setDataSource(output.path)
+                assertEquals("Source title", reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE))
+                assertEquals("Source album", reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM))
+                assertEquals("4", reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER))
+            } finally {
+                reader.release()
+            }
+        }
+    }
+
+    @Test
     fun artworkSelectionUsesActualResolutionAndKeepsOriginalBytesAfterFailures() {
         val small = AudioArtwork(fixture("cover.png"), "image/png")
         val large = AudioArtwork(fixture("cover.jpg"), "image/jpeg")

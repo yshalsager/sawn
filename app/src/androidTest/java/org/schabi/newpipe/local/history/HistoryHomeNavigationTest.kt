@@ -25,6 +25,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.viewpager.widget.ViewPager
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.navigation.NavigationBarView
+import com.google.android.material.tabs.TabLayout
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -36,6 +37,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -157,6 +159,85 @@ class HistoryHomeNavigationTest {
         }
     }
 
+    /**
+     * Opt-in: the reporter's 67k-entry, six-tab workload is deliberately larger than
+     * the ordinary CI smoke test. Run with historyMemoryStress=true.
+     */
+    @Test(timeout = 240_000)
+    fun historySixTabLargeLibraryMemoryStress() {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue("Explicitly opt into the large-history stress workload", args.getString("historyMemoryStress") == "true")
+        require(streamCount == 67_000) { "Set historyNavigationStreams=67000 for the matched workload" }
+        val playback = args.getString("historyMemoryPlayback") == "true"
+        preferences.edit().putBoolean(key(R.string.main_tabs_position_key), false).commit()
+        TabsManager.getManager(context).saveTabs(
+            listOf(
+                Tab.Type.BLANK.tab,
+                Tab.Type.SUBSCRIPTIONS.tab,
+                Tab.Type.BOOKMARKS.tab,
+                Tab.Type.FEED.tab,
+                Tab.Type.RECOMMENDATIONS.tab,
+                Tab.Type.HISTORY.tab
+            )
+        )
+        HistoryNavigationTrace(context, if (playback) "six-tabs-playing" else "six-tabs-idle").use { trace ->
+            trace.event("streams=$streamCount tabs=6 playback=$playback")
+            trace.memory("before Activity")
+            ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW)).use { owner ->
+                try {
+                    await(owner, trace, "six scrollable Home tabs") { activity ->
+                        activity.findViewById<TabLayout>(R.id.main_tab_layout)?.let {
+                            it.isShown && it.tabCount == 6 && it.selectedTabPosition == 0
+                        } == true
+                    }
+                    trace.memory("initial Home")
+                    if (playback) startPlayback(owner, trace)
+                    trace.beginNavigation()
+                    selectStressTab(owner, trace, 5)
+                    awaitHistory(owner, trace, "first large History", 5)
+                    trace.memory("first full History")
+                    repeat(4) { round ->
+                        trace.phase("six-tab rapid navigation round ${round + 1}")
+                        for (tab in listOf(0, 5, 1, 4, 2, 5, 3, 0)) {
+                            selectStressTab(owner, trace, tab)
+                            SystemClock.sleep(25)
+                        }
+                        trace.memory("round ${round + 1} away from History")
+                        selectStressTab(owner, trace, 5)
+                        awaitHistory(owner, trace, "large History after round ${round + 1}", 5)
+                        trace.memory("round ${round + 1} full History")
+                        if (playback) assertPlaybackAdvances(owner, trace)
+                    }
+                    selectStressTab(owner, trace, 0)
+                    await(owner, trace, "History view retired") { activity ->
+                        home(activity).childFragmentManager.fragments.none { it is StatisticsPlaylistFragment && it.view != null }
+                    }
+                    SystemClock.sleep(2_000)
+                    trace.memory("settled away from History")
+                    assertTrue("Main thread stopped responding: ${trace.summary()}", trace.maximumMainDelayMillis() < 5_000)
+                } catch (failure: Throwable) {
+                    trace.dumpThreads(failure.toString())
+                    throw failure
+                } finally {
+                    onActivity(owner, trace) {
+                        PlayerHolder.getInstance().stopService()
+                        it.finish()
+                    }
+                }
+            }
+            trace.memory("after Activity close")
+        }
+    }
+
+    private fun selectStressTab(scenario: ActivityScenario<MainActivity>, trace: HistoryNavigationTrace, position: Int) {
+        onActivity(scenario, trace) { activity ->
+            val tabs = activity.findViewById<TabLayout>(R.id.main_tab_layout)
+            requireNotNull(tabs.getTabAt(position)).select()
+            assertEquals(position, activity.findViewById<ViewPager>(R.id.pager).currentItem)
+            if (position == 5) observeHistoryLayout(activity, trace)
+        }
+    }
+
     @Test(timeout = 120_000)
     fun historyPagerSurvivesRapidVisitsWithoutPlayback() = exerciseHome(playback = false)
 
@@ -246,6 +327,11 @@ class HistoryHomeNavigationTest {
                     awaitHistory(owner, trace, "History while refresh completes")
                     assertTrue("Refresh did not complete", completed.await(20, TimeUnit.SECONDS))
                     assertTrue("Refresh must persist its episode", database.feedDAO().getMemberships(subscriptionId).isNotEmpty())
+                    await(owner, trace, "History owns toolbar after feed refresh") { activity ->
+                        val actionBar = activity.supportActionBar
+                        actionBar?.title?.toString() == activity.getString(R.string.title_activity_history) &&
+                            actionBar?.customView?.id != R.id.feed_group_toolbar
+                    }
                     assertTrue("Main thread stopped responding: ${trace.summary()}", trace.maximumMainDelayMillis() < 5_000)
                 } catch (failure: Throwable) {
                     trace.dumpThreads(failure.toString())
@@ -413,7 +499,7 @@ class HistoryHomeNavigationTest {
         list.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
             private var previousCount = -1
             override fun onPreDraw(): Boolean {
-                val count = (list.adapter as? LocalItemListAdapter)?.itemsList?.size ?: 0
+                val count = (list.adapter as? LocalItemListAdapter)?.logicalItemCount ?: 0
                 if (count != previousCount && count > 0 && list.childCount > 0) {
                     previousCount = count
                     trace.event("history_layout_ms=${SystemClock.uptimeMillis() - selectedAt} rows=$count children=${list.childCount} resumed=${history.isResumed}")
@@ -424,16 +510,23 @@ class HistoryHomeNavigationTest {
         })
     }
 
-    private fun awaitHistory(scenario: ActivityScenario<MainActivity>, trace: HistoryNavigationTrace, description: String) {
+    private fun awaitHistory(
+        scenario: ActivityScenario<MainActivity>,
+        trace: HistoryNavigationTrace,
+        description: String,
+        tabPosition: Int = HISTORY_TAB
+    ) {
         await(scenario, trace, description) { activity ->
             val main = home(activity)
             val history = main.childFragmentManager.fragments.filterIsInstance<StatisticsPlaylistFragment>().singleOrNull { it.isResumed }
             val list = history?.view?.findViewById<RecyclerView>(R.id.items_list)
-            val count = (list?.adapter as? LocalItemListAdapter)?.itemsList?.size ?: 0
-            val ready = count >= streamCount && list != null && list.childCount > 0 && list.height > 0
+            val count = (list?.adapter as? LocalItemListAdapter)?.logicalItemCount ?: 0
+            val resident = (list?.adapter as? LocalItemListAdapter)?.residentItemCount ?: 0
+            val ready = count >= streamCount && resident > 0 && list != null && list.childCount > 0 && list.height > 0
             if (ready) {
                 assertSame("History must belong to the Home pager, not a direct fragment host", main, history!!.parentFragment)
-                assertEquals(HISTORY_TAB, activity.findViewById<ViewPager>(R.id.pager).currentItem)
+                assertEquals(tabPosition, activity.findViewById<ViewPager>(R.id.pager).currentItem)
+                assertTrue("History must retain only bounded metadata windows", resident <= HistoryPagedDisplay.PAGE_SIZE * HistoryPagedDisplay.MAX_WINDOWS)
                 assertTrue("History must keep recycling offscreen rows", list!!.childCount < HistoryRecordManager.INITIAL_HISTORY_SIZE)
                 assertTrue(list.height <= activity.findViewById<ViewPager>(R.id.pager).height)
                 assertFalse(history.isRemoving)

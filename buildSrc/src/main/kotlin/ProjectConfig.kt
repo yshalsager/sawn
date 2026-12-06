@@ -9,7 +9,7 @@ const val ANDROID_MIN_SDK = 23
 const val ANDROID_TARGET_SDK = 35
 
 const val WIZESTREAM_VERSION_MAJOR = 1
-const val WIZESTREAM_VERSION_MINOR = 60
+const val WIZESTREAM_VERSION_MINOR = 62
 const val WIZESTREAM_VERSION_PATCH = 0
 
 const val WIZESTREAM_VERSION_NAME =
@@ -28,4 +28,4 @@ const val NEWPIPE_APPLICATION_ID_NEW = "net.newpipe.app"
 const val WIZESTREAM_APPLICATION_ID = "com.yshalsager.sawn"
 const val WIZESTREAM_APP_NAME = "Sawn"
 // Increment independently for fork releases; reserve 1..99 within each upstream version.
-const val WIZESTREAM_MUSICLESS_BUILD = 2
+const val WIZESTREAM_MUSICLESS_BUILD = 1

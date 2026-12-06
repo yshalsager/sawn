@@ -172,7 +172,8 @@ class DeviceSyncManager private constructor(context: Context) {
         val attempts = peers.map { peer ->
             var activePeer = peer
             val retryDiagnostics = linkedMapOf<DeviceSyncLogCategory, String>()
-            val diagnostics = exchangeDiagnostics(activePeer)
+            val (diagnosticPeer, diagnostics) = exchangeDiagnostics(activePeer, retryDiagnostics)
+            activePeer = diagnosticPeer
             val profileAttempt = runSyncStage(
                 activePeer,
                 DeviceSyncLogCategory.PROFILES,
@@ -250,7 +251,8 @@ class DeviceSyncManager private constructor(context: Context) {
             var activePeer = peer
             val transportGate = PeerSyncTransportGate()
             val retryDiagnostics = linkedMapOf<DeviceSyncLogCategory, String>()
-            val diagnostics = exchangeDiagnostics(activePeer)
+            val (diagnosticPeer, diagnostics) = exchangeDiagnostics(activePeer, retryDiagnostics)
+            activePeer = diagnosticPeer
 
             val profileAttempt = runSyncStage(
                 activePeer,
@@ -494,16 +496,40 @@ class DeviceSyncManager private constructor(context: Context) {
         return DeviceSyncSummary(attempts)
     }
 
-    private fun exchangeDiagnostics(peer: TrustedPeer): SyncPeerDiagnostics {
+    private fun exchangeDiagnostics(
+        peer: TrustedPeer,
+        retryDiagnostics: MutableMap<DeviceSyncLogCategory, String>
+    ): Pair<TrustedPeer, SyncPeerDiagnostics> {
         val attemptId = UUID.randomUUID().toString()
-        return runCatching {
-            node.exchangeDiagnostics(peer, attemptId)
-        }.getOrElse {
+        val measure = isPerformanceDiagnosticsEnabled()
+        val start = if (measure) SystemClock.elapsedRealtime() else 0L
+        val attempt = DeviceSyncTransportRecovery.run(
+            peer = peer,
+            refreshPeer = node::refreshPeerAddresses,
+            clock = if (measure) SystemClock::elapsedRealtime else null
+        ) { candidate ->
+            node.exchangeDiagnostics(candidate, attemptId)
+        }
+        DeviceSyncTransportRecovery.requireActive(attempt.result.exceptionOrNull())
+        if (measure) {
+            val diagnostic = DeviceSyncTransportRecovery.describeStep(
+                "Diagnostics handshake",
+                DeviceSyncTransportRecovery.outcomeLabel(attempt.result.exceptionOrNull()),
+                SystemClock.elapsedRealtime() - start
+            )
+            retryDiagnostics[DeviceSyncLogCategory.PROFILES] =
+                SyncStagePerformanceDiagnostics.combine(diagnostic, attempt.transportTrace)
+                    ?: diagnostic
+        }
+        val result = attempt.result.getOrElse {
+            // Older peers may not implement this optional protocol. Profile sync still gets
+            // its own authenticated transport recovery, with the most recent candidate addresses.
             SyncPeerDiagnostics(
                 attemptId = attemptId,
                 localAppVersion = localAppVersion
             )
         }
+        return attempt.peer to result
     }
 
     private fun Throwable?.diagnosticMessage(): String? {
@@ -519,6 +545,11 @@ class DeviceSyncManager private constructor(context: Context) {
             .take(MAX_LOG_ERROR_LENGTH)
     }
 
+    private fun isPerformanceDiagnosticsEnabled(): Boolean = defaultPreferences.getBoolean(
+        applicationContext.getString(R.string.device_sync_performance_diagnostics_key),
+        false
+    )
+
     private fun <T> runSyncStage(
         peer: TrustedPeer,
         category: DeviceSyncLogCategory,
@@ -526,21 +557,20 @@ class DeviceSyncManager private constructor(context: Context) {
         transportGate: PeerSyncTransportGate? = null,
         operation: (TrustedPeer) -> T
     ): Pair<TrustedPeer, Result<T>> {
+        DeviceSyncTransportRecovery.requireActive()
         if (transportGate?.isOpen == true) {
             retryDiagnostics[category] = PeerSyncTransportGate.SKIPPED_DIAGNOSTIC
             return peer to Result.failure<T>(
                 IllegalStateException(PeerSyncTransportGate.SKIPPED_DIAGNOSTIC)
             )
         }
-        val measurePerformance = defaultPreferences.getBoolean(
-            applicationContext.getString(R.string.device_sync_performance_diagnostics_key),
-            false
-        )
+        val measurePerformance = isPerformanceDiagnosticsEnabled()
         val startWall = if (measurePerformance) SystemClock.elapsedRealtime() else 0L
         val startCpu = if (measurePerformance) Process.getElapsedCpuTime() else 0L
         val attempt = DeviceSyncTransportRecovery.run(
             peer = peer,
             refreshPeer = node::refreshPeerAddresses,
+            clock = if (measurePerformance) SystemClock::elapsedRealtime else null,
             operation = operation
         )
         val performance = if (measurePerformance) {
@@ -551,12 +581,17 @@ class DeviceSyncManager private constructor(context: Context) {
         } else {
             null
         }
-        SyncStagePerformanceDiagnostics.combine(
+        val stageDiagnostic = SyncStagePerformanceDiagnostics.combine(
             attempt.retryDiagnostic,
-            performance
+            SyncStagePerformanceDiagnostics.combine(attempt.transportTrace, performance)
+        )
+        SyncStagePerformanceDiagnostics.combine(
+            retryDiagnostics[category],
+            stageDiagnostic
         )?.let { diagnostic ->
             retryDiagnostics[category] = diagnostic
         }
+        DeviceSyncTransportRecovery.requireActive(attempt.result.exceptionOrNull())
         transportGate?.record(attempt.result.exceptionOrNull())
         return attempt.peer to attempt.result
     }

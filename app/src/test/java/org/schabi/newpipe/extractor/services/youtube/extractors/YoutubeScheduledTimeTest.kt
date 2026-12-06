@@ -109,10 +109,78 @@ class YoutubeScheduledTimeTest {
     }
 
     @Test
+    fun explicitScheduleMetadataWorksWithoutEnglishThumbnailBadge() {
+        val card = fixture()
+        val badge = card.getObject("contentImage").getObject("thumbnailViewModel")
+            .getArray("overlays").getObject(0).getObject("thumbnailOverlayBadgeViewModel")
+            .getArray("thumbnailBadges").getObject(0).getObject("thumbnailBadgeViewModel")
+        badge["text"] = "provider-localized label"
+        val expected = OffsetDateTime.parse("2026-12-14T13:05:00Z")
+        for ((label, locale) in listOf(
+            "Scheduled for Dec 14, 2026, 1:05 PM" to american,
+            "Трансляция запланирована на 14.12.2026, 13:05" to Localization("ru", "RU")
+        )) {
+            schedulePart(card).getObject("text")["content"] = label
+            for (item in collected(card, locale)) {
+                assertEquals(true, item.upcomingStatus)
+                assertEquals(expected, item.uploadDate!!.offsetDateTime())
+            }
+        }
+        schedulePart(card).getObject("text")["content"] = "Starts in 2 hours"
+        for (item in collected(card, british)) {
+            assertEquals(true, item.upcomingStatus)
+            assertNull(item.uploadDate)
+        }
+    }
+
+    @Test
+    fun legacyScheduledTextSuppliesExactDateWithoutPublicationFallback() {
+        val renderer = JsonParser.`object`().from("""{"videoId":"abcdefghijk","title":{"simpleText":"Broadcast"},"publishedTimeText":{"simpleText":"Scheduled for Dec 14, 2026, 1:05 PM"}}""")
+        val parser = TimeAgoPatternsManager.getTimeAgoParserFor(american)
+        val extractor = YoutubeStreamInfoItemExtractor(renderer, parser)
+        assertEquals(true, extractor.upcomingStatus)
+        assertEquals(OffsetDateTime.parse("2026-12-14T13:05:00Z"), extractor.uploadDate!!.offsetDateTime())
+        renderer.getObject("publishedTimeText")["simpleText"] = "Starts in 2 hours"
+        assertNull(extractor.uploadDate)
+    }
+
+    @Test
     fun startedStreamTypesDoNotReviveAStaleScheduledDate() {
         for (type in listOf(StreamType.LIVE_STREAM, StreamType.AUDIO_LIVE_STREAM, StreamType.POST_LIVE_STREAM, StreamType.POST_LIVE_AUDIO_STREAM)) {
             assertNull(YoutubeScheduledTime.read(fixture(), type, british))
         }
+    }
+
+    @Test
+    fun modernUpcomingBadgeCanSupplyTheOnlyExactSchedule() {
+        val card = fixture()
+        schedulePart(card).getObject("text")["content"] = "Starts in 2 hours"
+        val badge = card.getObject("contentImage").getObject("thumbnailViewModel")
+            .getArray("overlays").getObject(0).getObject("thumbnailOverlayBadgeViewModel")
+            .getArray("thumbnailBadges").getObject(0).getObject("thumbnailBadgeViewModel")
+        badge["badgeStyle"] = "THUMBNAIL_OVERLAY_BADGE_STYLE_UPCOMING"
+        badge["text"] = "Upcoming"
+        badge["accessibilityLabel"] = "Premieres 14/12/2026, 13:05"
+        val expected = OffsetDateTime.parse("2026-12-14T13:05:00Z")
+        for (item in collected(card, british)) {
+            assertEquals(true, item.upcomingStatus)
+            assertEquals(expected, item.uploadDate!!.offsetDateTime())
+        }
+        badge.remove("accessibilityLabel")
+        for (item in collected(card, british)) assertNull(item.uploadDate)
+    }
+
+    @Test
+    fun legacyUpcomingOverlaySuppliesItsAccessibleScheduleButLiveStateWins() {
+        val renderer = JsonParser.`object`().from(
+            """{"videoId":"abcdefghijk","title":{"simpleText":"Broadcast"},"thumbnailOverlays":[{"thumbnailOverlayTimeStatusRenderer":{"style":"UPCOMING","text":{"simpleText":"Upcoming","accessibility":{"accessibilityData":{"label":"Scheduled for 14/12/2026, 13:05"}}}}}]}"""
+        )
+        val extractor = YoutubeStreamInfoItemExtractor(renderer, TimeAgoPatternsManager.getTimeAgoParserFor(british))
+        assertEquals(true, extractor.upcomingStatus)
+        assertEquals(OffsetDateTime.parse("2026-12-14T13:05:00Z"), extractor.uploadDate!!.offsetDateTime())
+        val overlay = renderer.getArray("thumbnailOverlays").getObject(0).getObject("thumbnailOverlayTimeStatusRenderer")
+        overlay["style"] = "LIVE"
+        assertNull(YoutubeScheduledTime.read(renderer, StreamType.LIVE_STREAM, british))
     }
 
     private fun collected(card: JsonObject, locale: Localization?): List<StreamInfoItem> {

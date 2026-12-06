@@ -27,6 +27,8 @@ import androidx.collection.LruCache;
 
 import org.schabi.newpipe.MainActivity;
 import org.schabi.newpipe.extractor.Info;
+import org.schabi.newpipe.extractor.NewPipe;
+import org.schabi.newpipe.extractor.localization.ContentCountry;
 
 import java.util.Map;
 
@@ -35,13 +37,21 @@ public final class InfoCache {
     private static final boolean DEBUG = MainActivity.DEBUG;
 
     private static final InfoCache INSTANCE = new InfoCache();
-    private static final int MAX_ITEMS_ON_CACHE = 60;
+    private static final int MAX_CACHE_UNITS = 60;
     /**
      * Trim the cache to this size.
      */
     private static final int TRIM_CACHE_TO = 30;
 
-    private static final LruCache<String, CacheData> LRU_CACHE = new LruCache<>(MAX_ITEMS_ON_CACHE);
+    private static final LruCache<String, CacheData> LRU_CACHE =
+            new LruCache<>(MAX_CACHE_UNITS) {
+                @Override
+                protected int sizeOf(@NonNull final String key, @NonNull final CacheData value) {
+                    return value.cost;
+                }
+            };
+
+    private static long generation;
 
     private InfoCache() {
         // no instance
@@ -118,8 +128,15 @@ public final class InfoCache {
         final long expirationMillis = StreamCacheLifetime.expiration(info,
                 ServiceHelper.getCacheExpirationMillis(info.getServiceId()));
         synchronized (LRU_CACHE) {
-            final CacheData data = new CacheData(info, expirationMillis);
-            LRU_CACHE.put(keyOf(serviceId, url, cacheType), data);
+            final String key = keyOf(serviceId, url, cacheType);
+            final int cost = InfoCacheCost.units(info);
+            if (cost > MAX_CACHE_UNITS) {
+                // A single huge extractor result must not displace the entire warm cache.
+                LRU_CACHE.remove(key);
+                return;
+            }
+            final CacheData data = new CacheData(info, expirationMillis, cost);
+            LRU_CACHE.put(key, data);
         }
     }
 
@@ -135,11 +152,44 @@ public final class InfoCache {
         }
     }
 
+    public long getGeneration() {
+        synchronized (LRU_CACHE) {
+            return generation;
+        }
+    }
+
+    public void putInfoIfGeneration(final long expectedGeneration,
+                                    final int serviceId,
+                                    @NonNull final String url,
+                                    @NonNull final Info info,
+                                    @NonNull final Type cacheType) {
+        synchronized (LRU_CACHE) {
+            if (generation == expectedGeneration) {
+                putInfo(serviceId, url, info, cacheType);
+            }
+        }
+    }
+
+    /**
+     * Apply the new country and invalidate extraction results under the same cache lock.
+     * @param country the newly selected content country
+     */
+    public void updateContentCountry(@NonNull final ContentCountry country) {
+        synchronized (LRU_CACHE) {
+            if (!country.equals(NewPipe.getPreferredContentCountry())) {
+                NewPipe.setPreferredContentCountry(country);
+                generation++;
+                LRU_CACHE.evictAll();
+            }
+        }
+    }
+
     public void clearCache() {
         if (DEBUG) {
             Log.d(TAG, "clearCache() called");
         }
         synchronized (LRU_CACHE) {
+            generation++;
             LRU_CACHE.evictAll();
         }
     }
@@ -156,17 +206,19 @@ public final class InfoCache {
 
     public long getSize() {
         synchronized (LRU_CACHE) {
-            return LRU_CACHE.size();
+            return LRU_CACHE.snapshot().size();
         }
     }
 
     private static final class CacheData {
         private final long expireTimestamp;
         private final Info info;
+        private final int cost;
 
-        private CacheData(@NonNull final Info info, final long timeoutMillis) {
+        private CacheData(@NonNull final Info info, final long timeoutMillis, final int cost) {
             this.expireTimestamp = System.currentTimeMillis() + timeoutMillis;
             this.info = info;
+            this.cost = cost;
         }
 
         private boolean isExpired() {

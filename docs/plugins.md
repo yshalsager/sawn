@@ -10,11 +10,13 @@ Plugin support requires WizeStream **1.52.0 or newer** and is included in the re
 [**1.57.0 release**](https://github.com/wizdom13/WizeStream/releases/tag/v1.57.0).
 This guide was checked against `pipe` at
 [`d960b185`](https://github.com/wizdom13/WizeStream/tree/d960b185302a63564b9ffadb8e4229de42abdbb2)
-on 1 December 2026. That historical development snapshot reports version 1.57.1. The current
-source is being prepared as **1.60.0 (`1060000`)**; the latest published release is
-[**1.59.0**](https://github.com/wizdom13/WizeStream/releases/tag/v1.59.0). See the
-[prepared release notes](changelogs.md#wizestream-1600-1060000) for the
-unreleased changes. External plugins require Android **7/API 24 or newer**; the app and built-in
+on 1 December 2026. That historical development snapshot reports version 1.57.1. The
+latest published release is [**1.61.0 (5 December 2026)**](https://github.com/wizdom13/WizeStream/releases/tag/v1.61.0),
+version code `1061000`, at [`04d5f9cb`](https://github.com/wizdom13/WizeStream/tree/04d5f9cb53fab997efcb5b3c40a5e98bf18ac957).
+See the [numbered release notes](changelogs.md#wizestream-1610-1061000) for the
+published changes. The current source is being prepared as **1.62.0 (`1062000`)**;
+see the [prepared release notes](changelogs.md#wizestream-1620-1062000) for unreleased changes.
+External plugins require Android **7/API 24 or newer**; the app and built-in
 services remain available on Android **6/API 23**.
 
 Project/URL/local-file [source actions](#install-from-projects-urls-and-files) arrived in **1.53.0**;
