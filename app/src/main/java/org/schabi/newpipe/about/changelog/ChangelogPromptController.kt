@@ -12,6 +12,7 @@ import io.reactivex.rxjava3.core.Maybe
 import io.reactivex.rxjava3.disposables.Disposable
 import io.reactivex.rxjava3.schedulers.Schedulers
 import org.schabi.newpipe.BuildConfig
+import org.schabi.newpipe.R
 import org.schabi.newpipe.util.KEY_LINK_TYPE
 import org.schabi.newpipe.util.KEY_OPEN_SEARCH
 
@@ -24,7 +25,7 @@ class ChangelogPromptController internal constructor(
         {
             val context = activity.applicationContext
             Maybe.fromCallable {
-                val html = context.assets.open("changelog.html").bufferedReader().use { it.readText() }
+                val html = activity.assets.open(activity.getString(R.string.sawn_changelog_asset)).bufferedReader().use { it.readText() }
                 ChangelogCatalog.parse(html).notice(BuildConfig.VERSION_NAME, ChangelogPreferences(context).lastSeenCode)
             }.subscribeOn(Schedulers.io())
         }

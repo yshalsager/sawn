@@ -57,8 +57,15 @@ jobs:
           tag_ref="refs/tags/$TAG"
           test "$(git cat-file -t "$tag_ref")" = tag
           test "$(git rev-parse "$tag_ref^{commit}")" = "$(git rev-parse HEAD)"
-          git for-each-ref "$tag_ref" --format='%(contents)' | sed '/^-----BEGIN .*SIGNATURE-----$/,$d' |
-            python3 tools/sawn_telegram.py --format-notes > "$RUNNER_TEMP/sawn-notes.md"
+
+          python3 scripts/generate-sawn-changelog.py --check
+          expected_notes=$(python3 scripts/generate-sawn-changelog.py --tag-message "${TAG#v}")
+          tag_notes=$(git for-each-ref "$tag_ref" --format='%(contents)' | sed '/^-----BEGIN .*SIGNATURE-----$/,$d')
+          if [[ "$tag_notes" != "$expected_notes" ]]; then
+            echo '::error::The tag message must match docs/sawn/changelog.md. Generate it with --tag-message.'
+            exit 1
+          fi
+          printf '%s\n' "$expected_notes" | python3 tools/sawn_telegram.py --format-notes > "$RUNNER_TEMP/sawn-notes.md"
 
       - name: Set up JDK 21
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1

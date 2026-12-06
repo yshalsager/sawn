@@ -26,13 +26,14 @@ The updater compares fork revisions numerically. Install the first Sawn build ma
 
 ## Cutting a release
 
-1. Update `WIZESTREAM_MUSICLESS_BUILD` in `buildSrc/src/main/kotlin/ProjectConfig.kt`, commit on `sawn`, and push the branch. The tag must match the Gradle version exactly.
-2. Create and push an annotated tag. Use one change per line; prefix Arabic lines with `ar: ` and leave English lines unprefixed:
+1. Update `WIZESTREAM_MUSICLESS_BUILD` in `buildSrc/src/main/kotlin/ProjectConfig.kt`. Add the release at the top of [Sawn's changelog](../sawn/changelog.md), including the exact Gradle version, version code (upstream code × 100 + fork build), and date. Use one change per line; prefix Arabic lines with `ar: ` and leave English lines unprefixed. Run `python3 scripts/generate-sawn-changelog.py`, then commit the changelog and both generated assets with the version change on `sawn` and push the branch.
+2. Create and push an annotated tag using the same notes (substitute the new version):
 
    ```bash
-   git tag -a v1.60.0-sawn.2 -m 'Improve video coverage.
-   ar: تحسين تغطية الأشخاص في الفيديو.'
-   git push origin refs/tags/v1.60.0-sawn.2
+   version=1.62.0-sawn.2
+   notes=$(python3 scripts/generate-sawn-changelog.py --tag-message "$version") &&
+     git tag -a "v$version" -m "$notes" &&
+     git push origin "refs/tags/v$version"
    ```
 
 3. The **Build Sawn release** workflow uses the tag-protected `sawn-release` environment to build and sign the four APKs, generate `SHA256SUMS`, attest the assets, and attach them and the bilingual notes to a draft release. Review the draft, then publish it as a stable release and mark it as latest. The app reads GitHub Releases directly; it does not need a separate update manifest.

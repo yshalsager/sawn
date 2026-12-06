@@ -1,0 +1,47 @@
+# Sawn release notes
+
+One change per line; prefix Arabic notes with `ar: `. Add new releases at the top.
+
+## 1.62.0-sawn.1 (`106200001`) — 2026-12-06
+
+Based on WizeStream 1.62.0.
+Swiping between tabs now follows the tab bar in Arabic, on the home screen, channel pages and video details.
+Fixed a crash in What's New after restoring a settings backup.
+Bug reports from the error screen now go to the Sawn Telegram channel, and the FAQ and privacy links open Sawn's own pages.
+Live Radio is now called «المِذيَاع» in Arabic.
+New from WizeStream: optional on-device translation of video details, captions, transcripts and live chat.
+New from WizeStream: your own audio files can play in the pop-up player, with richer details, chapters and more filters for local media.
+New from WizeStream: pull to refresh on channel pages, copy a link at the current time, and smoother History, fullscreen and casting.
+New from WizeStream: more reliable backups and device sync, and better Bandcamp and SoundCloud details.
+ar: مبني على WizeStream 1.62.0.
+ar: السحب بين التبويبات صار يتبع اتجاه شريط التبويبات بالعربية، في الشاشة الرئيسية وصفحات القنوات وتفاصيل الفيديو.
+ar: إصلاح توقّف «ما الجديد» بعد استعادة نسخة احتياطية من الإعدادات.
+ar: الإبلاغ عن الأخطاء من شاشة الخطأ صار عبر قناة صَوْن على تيليجرام، وروابط الأسئلة الشائعة وسياسة الخصوصية تفتح صفحات صَوْن.
+ar: صار اسم «الإذاعة المباشرة» «المِذيَاع».
+ar: جديد من WizeStream: ترجمة اختيارية على جهازك لتفاصيل الفيديو والترجمات النصية والنصوص والدردشة المباشرة.
+ar: جديد من WizeStream: تشغيل ملفاتك الصوتية في المشغّل المنبثق، مع تفاصيل وفصول أغنى وعوامل تصفية أكثر للوسائط المحلية.
+ar: جديد من WizeStream: السحب للتحديث في صفحات القنوات، ونسخ الرابط عند الدقيقة الحالية، وتحسين السجل وملء الشاشة والإرسال إلى التلفاز.
+ar: جديد من WizeStream: نسخ احتياطي ومزامنة بين الأجهزة أكثر موثوقية، وتفاصيل أفضل من Bandcamp وSoundCloud.
+
+## 1.60.0-sawn.2 (`106000002`) — 2026-12-05
+
+ar: إصلاح بعض الأخطاء
+
+## 1.60.0-sawn.1 (`106000001`) — 2026-12-04
+
+First public release of Sawn (صُن سمعك وبصرك: guard your hearing and your sight), a WizeStream fork that removes music and covers people if you choose, based on WizeStream 1.60.0.
+Remove music, on by default: the phone separates voices from music and plays only the voices, on every service and plugin, live streams and podcasts included, and in downloads and your own files. It downloads a 36 MB voice model the first time.
+Cover people (off by default): pixelates everyone, only women or only men in videos and pictures, as a face, a body, an outline or the whole frame, and can cover indecent scenes. Anything not checked yet stays covered.
+Remove music and Cover people buttons at the front of the player's action row.
+«قرآن ودروس»: a catalog of Islamic plugins for recitations and lessons, offered on first launch.
+Hijri dates next to Gregorian ones.
+For phones and Android TV (TVs take the armeabi-v7a APK).
+Defaults for new installs: Arabic interface and content, starts on Subscriptions, no Explore feeds, Shorts or Up next, Restricted Mode on, age-restricted videos hidden, only YouTube, SoundCloud and Podcasts shown, SponsorBlock and DeArrow on, quality up to 1080p.
+ar: أول إصدار عام من صَوْن: صُن سمعك وبصرك. نسخة من WizeStream تُزيل الموسيقى وتغطّي الأشخاص إن شئت، مبنية على WizeStream 1.60.0.
+ar: إزالة الموسيقى مفعّلة افتراضيًا: يفصل الهاتف الأصوات عن الموسيقى ويشغّل الأصوات فقط، في كل الخدمات والإضافات ومنها البث المباشر والبودكاست، وفي التنزيلات وملفات هاتفك. ويُنزّل نموذج الأصوات (36 ميغابايت) أول مرة.
+ar: تغطية الأشخاص (معطّلة افتراضيًا): تُموّه الجميع أو النساء فقط أو الرجال فقط في الفيديوهات والصور، بتغطية الوجه أو الجسم أو حدوده أو الصورة كاملة، ويمكنها تغطية المشاهد غير اللائقة. وما لم يُفحَص بعد يبقى مغطًّى.
+ar: زرّا «إزالة الموسيقى» و«تغطية الأشخاص» في أول أزرار المشغّل.
+ar: «قرآن ودروس»: دليل إضافات إسلامية للتلاوات والدروس، يُعرَض عند أول تشغيل.
+ar: التاريخ الهجري بجانب الميلادي.
+ar: يعمل على الهواتف وأجهزة Android TV (ملف armeabi-v7a لأجهزة التلفاز).
+ar: إعدادات أول تثبيت: واجهة ومحتوى بالعربية، والبدء بالاشتراكات، بلا خلاصات الاستكشاف ولا المقاطع القصيرة ولا اقتراحات «التالي»، مع الوضع المقيّد وإخفاء المحتوى المقيّد بالعمر، وإظهار يوتيوب وساوندكلاود والبودكاست فقط، وتفعيل SponsorBlock وDeArrow، وجودة حتى 1080p.

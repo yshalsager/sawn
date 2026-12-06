@@ -55,7 +55,8 @@
     <string name="changelog_search_next">النتيجة التالية</string>
 
     <!-- changelog_strings.xml -->
-    <string name="changelog_new_version_title">ما الجديد في ⁦WizeStream %1$s⁩</string>
+    <string name="changelog_new_version_title">ما الجديد في صَوْن ⁦%1$s⁩</string>
+    <string name="sawn_changelog_asset" translatable="false">sawn-changelog-ar.html</string>
 
     <!-- channel_group_creation_strings.xml -->
     <string name="channel_groups_create_from_channel">إنشاء مجموعة قنوات جديدة</string>
