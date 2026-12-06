@@ -1052,7 +1052,7 @@
     <string name="radio_song_search_unavailable">لا تتوفر خدمات بحث لهذا الملف الشخصي</string>
 
     <!-- radio_strings.xml -->
-    <string name="live_radio">الإذاعة المباشرة</string>
+    <string name="live_radio">المِذيَاع</string>
     <string name="radio_station_search">البحث في أسماء المحطات</string>
     <string name="radio_filters">عوامل التصفية</string>
     <string name="radio_clear_filters">مسح عوامل التصفية</string>
@@ -1077,7 +1077,7 @@
     <string name="radio_no_saved">لا توجد محطات محفوظة بعد. اضغط مطولًا على محطة في الدليل لحفظها.</string>
     <string name="radio_station_hint">انقر للاستماع. اضغط مطولًا لحفظ المحطة أو إزالتها.</string>
     <string name="radio_playback_failed">تعذّر تشغيل هذه المحطة. قد يكون بثها متوقفًا أو غير متاح في منطقتك.</string>
-    <string name="device_sync_category_radio_filters">عوامل تصفية الإذاعة المباشرة</string>
+    <string name="device_sync_category_radio_filters">عوامل تصفية المِذيَاع</string>
 
     <!-- recent_undo_actions.xml -->
     <string name="recent_actions_title">الإجراءات الأخيرة</string>
@@ -1415,6 +1415,7 @@
     <string name="sawn_upstream_title">نسب العمل إلى المشاريع الأصلية</string>
     <string name="sawn_wizestream_credit">مبني على ⁦WizeStream⁩ من تطوير ⁦Wissam Shehadeh (Wisso)⁩</string>
     <string name="sawn_project_page">صفحة المشروع</string>
+    <string name="sawn_error_report_telegram">الإبلاغ عبر تيليجرام (يُنسخ التقرير)</string>
     <string name="wizestream_upstream_title">الإشادة بمشروع NewPipe الأصلي</string>
     <string name="wizestream_upstream_attribution">يستند WizeStream إلى NewPipe ويحتفظ بترخيص البرمجيات الحرة الخاص به، وبنَسب العمل إلى المساهمين في المشروع الأصلي، وبإشعارات تراخيص الجهات الخارجية.</string>
     <string name="wizestream_contribution_title">المساهمة في WizeStream</string>

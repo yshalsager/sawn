@@ -6,5 +6,10 @@
     <string name="sawn_upstream_title">Upstream attribution</string>
     <string name="sawn_wizestream_credit">Based on WizeStream by Wissam Shehadeh (Wisso)</string>
     <string name="sawn_project_page">Project page</string>
-    <string name="faq_url" translatable="false">https://github.com/yshalsager/sawn/blob/pipe/docs/faq.md</string>
+    <string name="sawn_error_report_telegram">Report on Telegram (copies the report)</string>
+    <string name="faq_url" translatable="false">https://yshalsager.github.io/sawn/#faq</string>
+    <string name="website_url" translatable="false">https://yshalsager.github.io/sawn/</string>
+    <string name="privacy_policy_url" translatable="false">https://github.com/yshalsager/sawn/blob/sawn/PRIVACY.md</string>
+    <!-- Sawn has no review page; a blank URL hides the rating prompt and its About entry. -->
+    <string name="community_reviews_url" translatable="false"></string>
 </resources>
