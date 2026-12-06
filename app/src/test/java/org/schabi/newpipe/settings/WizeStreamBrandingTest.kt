@@ -74,10 +74,8 @@ class WizeStreamBrandingTest {
             "https://github.com/yshalsager/sawn/blob/pipe/PRIVACY.md",
             shared["privacy_policy_url"]
         )
-        assertEquals(
-            "https://github.com/yshalsager/sawn/blob/pipe/docs/faq.md",
-            fork["faq_url"]
-        )
+        assertEquals("https://yshalsager.github.io/sawn/#faq", fork["faq_url"])
+        assertEquals("https://github.com/yshalsager/sawn/blob/sawn/PRIVACY.md", fork["privacy_policy_url"])
     }
 
     private fun readStrings(path: Path): Map<String, String> {
