@@ -733,8 +733,9 @@ class FeedFragment : BaseStateFragment<FeedState>(), ContextualSearchable {
     }
 
     private fun readFeedCutoffDate(preferences: SharedPreferences): LocalDate? {
-        val key = getString(R.string.feed_date_filter_epoch_day_key)
-        return if (preferences.contains(key)) LocalDate.ofEpochDay(preferences.getLong(key, 0L)) else null
+        // Restored JSON backups store this small Long as an Int.
+        val day = preferences.all[getString(R.string.feed_date_filter_epoch_day_key)] as? Number
+        return day?.let { LocalDate.ofEpochDay(it.toLong()) }
     }
 
     override fun onDestroyOptionsMenu() {
