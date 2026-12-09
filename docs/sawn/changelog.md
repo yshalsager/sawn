@@ -8,6 +8,7 @@ Based on WizeStream 1.64.0.
 The What's New dialog now shows Sawn's release notes in Arabic.
 The player remembers the last video quality you picked.
 Fixed the order of quality names and download sizes in the Arabic download list.
+New installs show videos' original titles instead of YouTube's automatic translations.
 New from WizeStream: customize the Home tabs and sidebar, with your own names, icons and colors, and expandable settings with markers for new options.
 New from WizeStream: mark a whole group's videos as watched, with undo, and give groups their own colors.
 New from WizeStream: optional original YouTube titles, a test for blocked keywords, and the option to block saving while in incognito.
@@ -16,10 +17,11 @@ ar: مبني على WizeStream 1.64.0.
 ar: نافذة «ما الجديد» تعرض الآن ملاحظات إصدارات صَوْن بالعربية.
 ar: المشغّل يتذكّر آخر جودة فيديو اخترتها.
 ar: إصلاح ترتيب أسماء الجودة وأحجام الملفات في قائمة التنزيل بالعربية.
+ar: التثبيتات الجديدة تعرض عناوين الفيديو الأصلية بدل ترجمة يوتيوب الآلية.
 ar: جديد من WizeStream: تخصيص علامات تبويب الرئيسية والشريط الجانبي بأسماء وأيقونات وألوان من اختيارك، وإعدادات قابلة للطيّ مع علامات للخيارات الجديدة.
 ar: جديد من WizeStream: وسم فيديوهات المجموعة كلها كمشاهَدة مع إمكانية التراجع، وألوان خاصة بالمجموعات.
-ar: جديد من WizeStream: عناوين YouTube الأصلية اختياريًا، واختبار للكلمات المحظورة، وخيار منع الحفظ في وضع التخفّي.
-ar: جديد من WizeStream: عوامل تصفية لصفحات الاستكشاف، والبحث عن المحطات الإذاعية والتحكم بها، وزر عكس الاتجاه الأفقي، وتحسين السجل وقوائم التشغيل وملء الشاشة.
+ar: جديد من WizeStream: عناوين يوتيوب الأصلية اختياريًا، واختبار للكلمات المحظورة، وخيار منع الحفظ في وضع التخفّي.
+ar: جديد من WizeStream: عوامل تصفية لصفحات الاستكشاف، والبحث عن المحطات الإذاعية والتحكم بها، وزر لقلب الشاشة الأفقية، وتحسين السجل وقوائم التشغيل وملء الشاشة.
 
 ## 1.62.0-sawn.1 (`106200001`) — 2026-12-06
 
