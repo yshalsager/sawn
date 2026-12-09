@@ -182,6 +182,7 @@ internal class PlayerStreamController(
             )
         }
         videoResolver.setPlaybackQuality(quality)
+        org.schabi.newpipe.player.musicless.RememberedQuality.save(context, !player.videoPlayerSelected(), quality)
         player.reloadPlayQueueManager()
     }
 
