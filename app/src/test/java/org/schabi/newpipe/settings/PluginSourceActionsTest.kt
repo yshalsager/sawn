@@ -24,6 +24,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -214,6 +215,60 @@ class PluginSourceActionsTest {
         assertEquals(CATALOG_URL, fixture.remoteInstalls.single().source)
         assertEquals(PLUGIN_ID, fixture.remoteInstalls.single().entry.pluginId)
         assertEquals(before, PluginManager.getRepositories(context))
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h360dp-land")
+    fun projectInputAndLongConfirmationKeepActionButtonsOutsideScrollableContent() {
+        val source = PluginUpdateSource(CATALOG_URL, PROJECT_URL)
+        fixture.resolve = { listOf(ResolvedPluginSource(fixture.signed.repository(), updateSource = source)) }
+        actions.showInstallFromProject()
+        shadowOf(Looper.getMainLooper()).idle()
+        val input = latestDialog()
+        val field = requireNotNull(input.findViewById<EditText>(R.id.dialogEditText))
+        assertIndependentActionPanel(input, field)
+        field.setText(PROJECT_URL)
+        field.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_GO)
+        drain()
+        val warning = latestDialog()
+        val checkbox = requireNotNull(warning.findViewById<MaterialCheckBox>(R.id.plugin_update_source_follow))
+        assertIndependentActionPanel(warning, checkbox)
+        assertEquals(context.getString(R.string.install), warning.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
+        assertTrue(warning.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled)
+        assertTrue(fixture.remoteUpdates.isEmpty())
+        click(warning, AlertDialog.BUTTON_POSITIVE)
+        assertEquals(source, fixture.remoteUpdates.single().updateSource)
+    }
+
+    private fun assertIndependentActionPanel(dialog: AlertDialog, content: View) {
+        val bodyScroll = generateSequence(content.parent) { it.parent }
+            .filterIsInstance<ScrollView>().first()
+        val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        val buttonAncestors = generateSequence(button.parent) { it.parent }.toList()
+        // Material 3's own buttonPanel is a ScrollView on 1.11.0. It must be
+        // independent of the custom scrolling body, not necessarily non-scrollable.
+        assertTrue("Action is outside the custom content scroll", bodyScroll !in buttonAncestors)
+        val actionScroll = buttonAncestors.filterIsInstance<ScrollView>().firstOrNull()
+        if (actionScroll != null) {
+            assertTrue("The action panel must not contain the input or warning", generateSequence(content.parent) { it.parent }.none { it === actionScroll })
+        }
+        assertTrue(button.isEnabled)
+
+        val decor = requireNotNull(dialog.window).decorView
+        val density = decor.resources.displayMetrics.density
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec((320 * density).toInt(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec((360 * density).toInt(), View.MeasureSpec.AT_MOST)
+        )
+        decor.layout(0, 0, decor.measuredWidth, decor.measuredHeight)
+        assertTrue("The compact dialog must allocate space to the content", bodyScroll.height > 0)
+        assertTrue("The positive action must have a usable size", button.width > 0 && button.height > 0)
+        if (actionScroll != null) {
+            val bounds = android.graphics.Rect(0, 0, button.width, button.height)
+            actionScroll.offsetDescendantRectToMyCoords(button, bounds)
+            actionScroll.scrollTo(0, (bounds.bottom - actionScroll.height).coerceAtLeast(0))
+            assertTrue("The independent action viewport must reveal the positive button", actionScroll.height > 0 && bounds.bottom <= actionScroll.scrollY + actionScroll.height)
+        }
     }
 
     @Test
@@ -891,6 +946,7 @@ class PluginSourceActionsTest {
                 val screen = PluginSettingsFragment()
                 mount(screen, "settings")
                 drain()
+                assertTrue(requireNotNull(screen.findPreference<Preference>("plugins_check_installed_updates")).isEnabled)
                 val installedCategory = (0 until screen.preferenceScreen.preferenceCount)
                     .map { screen.preferenceScreen.getPreference(it) }
                     .filterIsInstance<PreferenceGroup>()
@@ -900,6 +956,7 @@ class PluginSourceActionsTest {
                 assertTrue(row.summary.toString().contains(context.getString(R.string.plugin_update) + " 2.0"))
                 row.onPreferenceClickListener!!.onPreferenceClick(row)
                 val menu = latestDialog().listView
+                assertTrue((0 until menu.adapter.count).any { menu.adapter.getItem(it).toString() == context.getString(R.string.plugin_updates_check_now) })
                 val update = (0 until menu.adapter.count).single { menu.adapter.getItem(it).toString() == context.getString(R.string.plugin_update) }
                 menu.performItemClick(menu.adapter.getView(update, null, menu), update, menu.adapter.getItemId(update))
                 shadowOf(Looper.getMainLooper()).idle()
@@ -1042,6 +1099,7 @@ class PluginSourceActionsTest {
         val placeholder = Request.Builder().url(catalogUrl).build()
         Mockito.`when`(client.newCall(Mockito.any(Request::class.java) ?: placeholder)).thenAnswer { invocation ->
             val request = invocation.getArgument<Request>(0)
+            assertEquals("no-cache", request.header("Cache-Control"))
             val catalog = if (request.url.toString() == catalogUrl) {
                 fixture.signed.catalog
             } else {

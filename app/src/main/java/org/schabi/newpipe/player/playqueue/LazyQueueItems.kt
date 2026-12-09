@@ -1,0 +1,121 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+package org.schabi.newpipe.player.playqueue
+
+import java.io.ObjectOutputStream
+import java.io.Serializable
+import java.util.Collections
+import java.util.RandomAccess
+
+/**
+ * Owns a complete ordered metadata snapshot, without creating all PlayQueueItems at once.
+ * The mutable lists for shuffle and unshuffle share slots, so an item's identity and
+ * mutable playback state survive either order. No slot performs database or network I/O.
+ */
+class LazyQueueItems private constructor(private val slots: ArrayList<Slot>) : AbstractMutableList<PlayQueueItem>(), RandomAccess, Serializable {
+    private class Slot(private var seed: QueueItemSeed?, private var item: PlayQueueItem?) : Serializable {
+        @Suppress("unused")
+        @Synchronized
+        private fun writeObject(output: ObjectOutputStream) {
+            // Do not serialize a half-materialized slot if another thread reads it.
+            output.defaultWriteObject()
+        }
+
+        @Synchronized
+        fun get(): PlayQueueItem {
+            item?.let { return it }
+            val value = checkNotNull(seed).materialize()
+            item = value
+            seed = null
+            return value
+        }
+
+        @Synchronized
+        fun identity(): QueueStreamIdentity = item?.let { QueueStreamIdentity.from(it) }
+            ?: checkNotNull(seed).identity()
+
+        @Synchronized
+        fun holds(value: PlayQueueItem): Boolean = item === value
+
+        @Synchronized
+        fun isMaterialized(): Boolean = item != null
+    }
+
+    override val size: Int get() = slots.size
+
+    override fun get(index: Int): PlayQueueItem = slots[index].get()
+
+    override fun set(index: Int, element: PlayQueueItem): PlayQueueItem = slots.set(index, Slot(null, element)).get()
+
+    override fun add(index: Int, element: PlayQueueItem) {
+        slots.add(index, Slot(null, element))
+        modCount++
+    }
+
+    override fun removeAt(index: Int): PlayQueueItem {
+        val removed = slots.removeAt(index)
+        modCount++
+        return removed.get()
+    }
+
+    // PlayQueueItem equality is identity. Looking for an existing object must not
+    // instantiate every earlier slot merely to determine its current position.
+    override fun indexOf(element: PlayQueueItem): Int = slots.indexOfFirst { it.holds(element) }
+
+    override fun lastIndexOf(element: PlayQueueItem): Int = slots.indexOfLast { it.holds(element) }
+
+    override fun contains(element: PlayQueueItem): Boolean = indexOf(element) >= 0
+
+    override fun remove(element: PlayQueueItem): Boolean {
+        val index = indexOf(element)
+        if (index < 0) return false
+        removeAt(index)
+        return true
+    }
+
+    /** Compare ordered stream identities without instantiating dormant queue items. */
+    fun sameStreams(other: List<PlayQueueItem>): Boolean {
+        if (size != other.size) return false
+        for (index in slots.indices) {
+            val slot = slots[index]
+            if (other is LazyQueueItems) {
+                val candidate = other.slots[index]
+                if (slot !== candidate && slot.identity() != candidate.identity()) return false
+            } else if (slot.identity() != QueueStreamIdentity.from(other[index])) {
+                return false
+            }
+        }
+        return true
+    }
+
+    fun copyForQueue(): LazyQueueItems = LazyQueueItems(ArrayList(slots))
+
+    fun shuffleSlots() {
+        Collections.shuffle(slots)
+    }
+
+    internal fun materializedCount(): Int = slots.count { it.isMaterialized() }
+
+    /** Persistent serialization retains the existing ArrayList wire format. */
+    @Suppress("unused")
+    private fun writeReplace(): Any = if (compactCacheCopy.get() == true) this else ArrayList(this)
+
+    companion object {
+        private val compactCacheCopy = ThreadLocal<Boolean>()
+
+        /** Only SerializedCache's process-local deep copy may keep unmaterialized seeds. */
+        @JvmStatic
+        fun writeForMemoryCache(output: ObjectOutputStream, value: Serializable) {
+            val previous = compactCacheCopy.get()
+            compactCacheCopy.set(true)
+            try {
+                output.writeObject(value)
+            } finally {
+                if (previous == null) compactCacheCopy.remove() else compactCacheCopy.set(previous)
+            }
+        }
+
+        internal fun fromSeeds(seeds: List<QueueItemSeed>): LazyQueueItems = LazyQueueItems(
+            ArrayList<Slot>(seeds.size).apply { seeds.forEach { add(Slot(it, null)) } }
+        )
+    }
+}

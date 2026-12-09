@@ -41,6 +41,9 @@ val pluginCompatibilityTest = providers.gradleProperty("pluginCompatibilityTest"
 
 require(WIZESTREAM_MUSICLESS_BUILD in 1..99) { "Musicless build must be between 1 and 99" }
 
+val nativeMp3Candidate = providers.gradleProperty("nativeMp3Candidate")
+    .map(String::toBoolean).getOrElse(false)
+
 val releaseAbi = providers.gradleProperty("releaseAbi").orElse("arm").get()
 val releaseAbiFilters = when (releaseAbi) {
     "arm" -> setOf("arm64-v8a", "armeabi-v7a")
@@ -83,6 +86,7 @@ configure<ApplicationExtension> {
     defaultConfig {
         applicationId = WIZESTREAM_APPLICATION_ID
         resValue("string", "app_name", WIZESTREAM_APP_NAME)
+        buildConfigField("boolean", "NATIVE_MP3_CANDIDATE", nativeMp3Candidate.toString())
         minSdk {
             version = release(ANDROID_MIN_SDK)
         }
@@ -170,9 +174,16 @@ configure<ApplicationExtension> {
     }
 
     sourceSets {
+        if (nativeMp3Candidate) {
+            getByName("main") {
+                jniLibs.directories += "$buildDir/generated/native-mp3-candidate/jniLibs"
+                assets.directories += "$buildDir/generated/native-mp3-candidate/licenses"
+            }
+        }
         getByName("androidTest") {
             assets.directories += "$projectDir/schemas"
             assets.directories += "$buildDir/generated/plugin-test-assets"
+            jniLibs.directories += "$buildDir/generated/native-mp3-probe/jniLibs"
         }
         if (pluginCompatibilityTest) {
             // Common Android test sources reference these theme fixtures during compilation.

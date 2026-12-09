@@ -19,10 +19,16 @@ downloads. Keep the original test input intact between runs. Compare logcat
 overall duration. Verify the output plays to completion with the expected
 duration, bitrate, metadata and artwork. Test cancellation before replacement.
 
-The aggregate timing includes extractor and decoder work, encoding and writes to
-the temporary file. It does not isolate LAME CPU time, and excludes later
-artwork finalization. No content URI, filename or title is logged. These changes
-remove repeated I/O work; an end-to-end speedup has not been measured.
+The successful conversion log also separates `codecAndInput` (extractor reads,
+codec queueing and dequeue waits), `encode` (PCM preparation and Java LAME,
+excluding measured output writes), `tempOutput` (buffered destination writes,
+flush and close, including metadata), and `encoderFinish` (encoder finalization
+excluding output writes). These are wall-clock intervals, not CPU utilization
+or independent measurements of asynchronous decoder execution. Setup, buffer
+release, cleanup and other unclassified time remain in the aggregate transcode
+duration, and later artwork finalization is excluded. No content URI, filename
+or title is logged. Compare the stage measurements before selecting a native
+backend or changing the pipeline; an end-to-end speedup has not been measured.
 
 ## Opt-in host encoder comparison (#1709)
 
@@ -52,3 +58,70 @@ speedup on the reporter's phone. A native Android backend is a separate decision
 requiring matched-device measurements, binary-size/ABI and license review,
 metadata and cancellation/rollback verification. Do not infer a numerical
 improvement until the benchmark has actually run.
+
+## Android native LAME probe (experimental)
+
+Build the pinned LAME 3.100 source with the repository's NDK on a Linux host:
+
+```sh
+scripts/build-native-mp3-probe.sh x86_64
+./gradlew :app:connectedDebugAndroidTest \\
+  -Pandroid.testInstrumentationRunnerArguments.class=us.shandian.giga.postprocessing.NativeMp3AndroidBenchmarkTest \\
+  -Pandroid.testInstrumentationRunnerArguments.nativeMp3Benchmark=true
+```
+
+For an ARM device, select `arm64-v8a` or `armeabi-v7a` instead. The script
+verifies the official source archive's SHA-256 before extracting it and uses
+only its encoder library, not its command-line frontend or decoder. The
+wrapper and generated JNI library are used only in the instrumentation APK.
+Ordinary tests skip this experiment unless explicitly enabled. Default debug
+and release application APKs retain the existing Java encoder.
+
+The Android test compares warm Java and JNI runs on the same deterministic
+PCM at identical bitrate, sample rate, channel count and requested quality;
+it validates each output's MP3 MIME, sample rate, channels, estimated bitrate
+and duration with Android's extractor. It does not establish perceptual quality
+or end-to-end conversion speed. The workflow publishes observed timings, without
+a speed assertion. A physical-device run, codec/metadata/cancellation coverage,
+ABI/size review and distribution/license review are still required before any
+production integration.
+
+Source provenance: https://sourceforge.net/projects/lame/files/lame/3.100/lame-3.100.tar.gz/download
+(LAME 3.100, LGPL-2.0-or-later). The pinned archive and license can be obtained
+from that release; https://download.videolan.org/pub/contrib/lame/ mirrors the
+same archive. No prebuilt native binaries are committed.
+
+## Opt-in application encoder candidate
+
+This draft connects the tested native LAME bridge to the normal MP3 conversion
+pipeline, but **normal releases remain Java-only**. Build the candidate library
+for each ABI required by the target APK, then opt in explicitly:
+
+```sh
+bash scripts/build-native-mp3-probe.sh x86_64 candidate
+./gradlew :app:assembleDebug -PnativeMp3Candidate=true
+```
+
+The native library is loaded only for the opted-in APK. If the library is missing
+or initialization fails, Java LAME is used before PCM is written. A native
+encoding failure after output begins discards the temporary result and restarts
+from the unchanged download; cancellation and storage errors are not treated as
+encoder fallback conditions. Existing metadata and final replacement paths are
+retained. Native LAME's license and pinned source reference are included in the
+candidate assets. Do not distribute the candidate as a production release before
+completing corresponding-source/relinking obligations, license review, release
+reproducibility, installed ABI tests, end-to-end conversion and cancellation tests,
+and physical ARM device performance measurements.
+
+### Candidate-specific automated qualification
+
+The `Native MP3 application candidate` workflow builds the actual application JNI
+library for ARM64, ARMv7 and x86-64, checks its exports and ELF alignment, and
+runs the mono/stereo candidate test on an API 35 emulator with
+`-PnativeMp3Candidate=true`. The required-test flag fails instead of skipping
+if the application backend was not enabled; the test also requires the native
+encoder and its packaged source/license assets. The workflow checks the debug
+APK for the expected candidate library and absence of the instrumentation probe.
+These are candidate checks only, not evidence of physical ARM-device results,
+end-to-end cancellation/metadata verification, release reproducibility with
+native code, or completed distribution-license review.

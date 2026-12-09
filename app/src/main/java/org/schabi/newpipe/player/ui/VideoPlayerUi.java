@@ -76,6 +76,7 @@ import org.schabi.newpipe.player.playqueue.PlayQueueItem;
 import org.schabi.newpipe.player.seekbarpreview.SeekbarPreviewThumbnailHelper;
 import org.schabi.newpipe.player.seekbarpreview.SeekbarPreviewThumbnailHolder;
 import org.schabi.newpipe.util.DeviceUtils;
+import org.schabi.newpipe.util.OriginalVideoTitles;
 import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.sync.RemotePlaybackCastUi;
@@ -1148,7 +1149,8 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         dualCaptionController.onMetadata(info);
         updateStreamRelatedViews();
 
-        binding.titleTextView.setText(info.getName());
+        OriginalVideoTitles.bind(binding.titleTextView, info.getServiceId(),
+                info.getUrl(), info.getName());
         binding.channelTextView.setText(info.getUploaderName());
         binding.channelAvatarView.setContentDescription(info.getUploaderName());
         CoilHelper.INSTANCE.loadAvatar(binding.channelAvatarView,
@@ -1178,7 +1180,8 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         updateEndScreenThumbnail(player.getThumbnail());
         buildPlaybackSpeedMenu();
         binding.playbackSpeed.setVisibility(View.VISIBLE);
-        binding.titleTextView.setText(tag.getTitle());
+        OriginalVideoTitles.bind(binding.titleTextView, tag.getServiceId(),
+                tag.getStreamUrl(), tag.getTitle());
         binding.channelTextView.setText(tag.getUploaderName());
         binding.channelAvatarView.setContentDescription(tag.getUploaderName());
         CoilHelper.INSTANCE.clearAvatar(binding.channelAvatarView);

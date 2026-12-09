@@ -29,6 +29,7 @@ import org.schabi.newpipe.MainActivity;
 import org.schabi.newpipe.extractor.Info;
 import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.extractor.localization.ContentCountry;
+import org.schabi.newpipe.extractor.localization.Localization;
 
 import java.util.Map;
 
@@ -37,11 +38,7 @@ public final class InfoCache {
     private static final boolean DEBUG = MainActivity.DEBUG;
 
     private static final InfoCache INSTANCE = new InfoCache();
-    private static final int MAX_CACHE_UNITS = 60;
-    /**
-     * Trim the cache to this size.
-     */
-    private static final int TRIM_CACHE_TO = 30;
+    private static final int MAX_CACHE_UNITS = ProcessCacheBudget.DEFAULT_EXTRACTOR_UNITS;
 
     private static final LruCache<String, CacheData> LRU_CACHE =
             new LruCache<>(MAX_CACHE_UNITS) {
@@ -67,6 +64,7 @@ public final class InfoCache {
         COMMENTS,
         PLAYLIST,
         KIOSK,
+        KIOSK_BROWSE,
     }
 
     public static InfoCache getInstance() {
@@ -129,8 +127,12 @@ public final class InfoCache {
                 ServiceHelper.getCacheExpirationMillis(info.getServiceId()));
         synchronized (LRU_CACHE) {
             final String key = keyOf(serviceId, url, cacheType);
+            if (expirationMillis <= 0) {
+                LRU_CACHE.remove(key);
+                return;
+            }
             final int cost = InfoCacheCost.units(info);
-            if (cost > MAX_CACHE_UNITS) {
+            if (cost > LRU_CACHE.maxSize()) {
                 // A single huge extractor result must not displace the entire warm cache.
                 LRU_CACHE.remove(key);
                 return;
@@ -184,6 +186,24 @@ public final class InfoCache {
         }
     }
 
+    /**
+     * Apply language and country together and retire cached or in-flight extraction results
+     * whenever either content preference changes.
+     * @param localization the selected content language
+     * @param country the selected content country
+     */
+    public void updateContentLocale(@NonNull final Localization localization,
+                                    @NonNull final ContentCountry country) {
+        synchronized (LRU_CACHE) {
+            if (!localization.equals(NewPipe.getPreferredLocalization())
+                    || !country.equals(NewPipe.getPreferredContentCountry())) {
+                NewPipe.setupLocalization(localization, country);
+                generation++;
+                LRU_CACHE.evictAll();
+            }
+        }
+    }
+
     public void clearCache() {
         if (DEBUG) {
             Log.d(TAG, "clearCache() called");
@@ -200,7 +220,44 @@ public final class InfoCache {
         }
         synchronized (LRU_CACHE) {
             removeStaleCache();
-            LRU_CACHE.trimToSize(TRIM_CACHE_TO);
+            LRU_CACHE.trimToSize(ProcessCacheBudget.trimmedExtractorUnits(LRU_CACHE.maxSize()));
+        }
+    }
+
+    /**
+     * Trim disposable extraction results and invalidate in-flight cache writes from
+     * the old generation. The result can still be delivered to its original caller.
+     */
+    public void trimForMemoryPressure() {
+        synchronized (LRU_CACHE) {
+            generation++;
+            removeStaleCache();
+            LRU_CACHE.trimToSize(ProcessCacheBudget.trimmedExtractorUnits(LRU_CACHE.maxSize()));
+        }
+    }
+
+    /**
+     * Configure disposable extractor retention for the current device memory class.
+     * @param maxUnits maximum estimated retention units
+     */
+    public void configureBudget(final int maxUnits) {
+        synchronized (LRU_CACHE) {
+            if (LRU_CACHE.maxSize() != maxUnits) {
+                generation++;
+                LRU_CACHE.resize(maxUnits);
+            }
+        }
+    }
+
+    public int getBudgetUnits() {
+        synchronized (LRU_CACHE) {
+            return LRU_CACHE.maxSize();
+        }
+    }
+
+    public int getUsedUnits() {
+        synchronized (LRU_CACHE) {
+            return LRU_CACHE.size();
         }
     }
 

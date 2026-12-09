@@ -11,7 +11,10 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.net.Uri
 import android.util.Log
+import android.view.Display
+import android.view.Surface
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.content.res.AppCompatResources
@@ -157,6 +160,7 @@ class FullscreenCallbackIntegrationTest {
         `when`(resources.configuration).thenReturn(configuration)
         `when`(activity.resources).thenReturn(resources)
         `when`(activity.getString(R.string.play)).thenReturn("Play")
+        `when`(activity.getString(R.string.prefer_original_video_titles_key)).thenReturn("prefer_original_video_titles")
         `when`(activity.requestedOrientation).thenAnswer { requestedOrientation }
         doAnswer {
             requestedOrientation = it.getArgument(0)
@@ -175,6 +179,7 @@ class FullscreenCallbackIntegrationTest {
         rotation.`when`<PlayerRotationMode> { PlayerRotationMode.get(activity) }.thenReturn(PlayerRotationMode.FIXED)
         preferences = mock(SharedPreferences::class.java)
         `when`(preferences.getString("fullscreen_orientation_preference", "auto")).thenReturn("auto")
+        `when`(preferences.getBoolean("prefer_original_video_titles", false)).thenReturn(false)
         preferenceManager.`when`<SharedPreferences> { PreferenceManager.getDefaultSharedPreferences(activity) }.thenReturn(preferences)
 
         val root = mock(FrameLayout::class.java)
@@ -208,12 +213,15 @@ class FullscreenCallbackIntegrationTest {
         val playerBinding = mock(PlayerBinding::class.java)
         `when`(playerBinding.root).thenReturn(playerRoot)
         listOf(
-            "surfaceView", "screenRotationButton", "videoSurfaceContainer", "playbackSeekBar",
+            "surfaceView", "screenRotationButton", "reverseLandscapeButton", "videoSurfaceContainer",
+            "playbackSeekBar",
             "loadingPanel", "currentDisplaySeek", "playPauseButton", "touchLockButton", "touchLockOverlay",
             "commentsButton", "playbackControlRoot", "metadataView", "playerCloseButton", "qualityTextView",
             "titleTextView", "channelTextView", "channelAvatarView", "playWithKodi",
             "openInBrowser", "learningNoteButton"
         ).forEach { mockField(PlayerBinding::class.java, playerBinding, it) }
+        // Title binding now reads the optional title-restoration preference from the view context.
+        `when`(playerBinding.titleTextView.context).thenReturn(activity)
         setField(PlayerUi::class.java, ui, "player", player)
         setField(PlayerUi::class.java, ui, "context", activity)
         setField(VideoPlayerUi::class.java, ui, "binding", playerBinding)
@@ -257,11 +265,42 @@ class FullscreenCallbackIntegrationTest {
         staticMocks.asReversed().forEach { it.close() }
     }
 
+    @Suppress("DEPRECATION")
     @Test
-    fun latePortraitDimensionsReplaceThePendingLandscapeFallback() {
+    fun reverseLandscapeRequestPassesThroughHolderAndKeepsFullscreen() {
+        val windowManager = mock(WindowManager::class.java)
+        val display = mock(Display::class.java)
+        `when`(activity.windowManager).thenReturn(windowManager)
+        `when`(windowManager.defaultDisplay).thenReturn(display)
+        `when`(display.rotation).thenReturn(Surface.ROTATION_90)
+
+        forwarding.onReverseLandscapeRequested()
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, requestedOrientation)
+
         ui.toggleFullscreenWithOrientation()
+        rotate(Configuration.ORIENTATION_LANDSCAPE)
+        assertTrue(ui.isFullscreen)
+
+        forwarding.onReverseLandscapeRequested()
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE, requestedOrientation)
+        assertTrue(ui.isFullscreen)
+        assertNoPendingTransition()
+
+        `when`(display.rotation).thenReturn(Surface.ROTATION_270)
+        forwarding.onReverseLandscapeRequested()
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, requestedOrientation)
+        assertTrue(ui.isFullscreen)
+
+        ui.toggleFullscreenWithOrientation()
         assertFalse(ui.isFullscreen)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, requestedOrientation)
+    }
+
+    @Test
+    fun latePortraitDimensionsLockFullscreenWithoutAnInitialLandscapeRequest() {
+        ui.toggleFullscreenWithOrientation()
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, requestedOrientation)
+        assertTrue(ui.isFullscreen)
 
         player.onVideoSizeChanged(VideoSize(720, 1280))
 
@@ -313,7 +352,7 @@ class FullscreenCallbackIntegrationTest {
     fun metadataAfterAttachmentCorrectsAnEarlierUnknownFullscreenRequest() {
         `when`(player.UIs()).thenReturn(PlayerUiList())
         ui.toggleFullscreenWithOrientation()
-        assertEquals(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, requestedOrientation)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, requestedOrientation)
 
         val (info, uis) = cacheSizeBeforeMainUiAttachment(VideoSize(720, 1280))
         uis.addAndPrepare(ui)
@@ -396,8 +435,9 @@ class FullscreenCallbackIntegrationTest {
     }
 
     @Test
-    fun lateSquareDimensionsCorrectAnAlreadyAppliedLandscapeFallback() {
+    fun lateSquareDimensionsCorrectFullscreenEnteredBeforeGeometry() {
         ui.toggleFullscreenWithOrientation()
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, requestedOrientation)
         rotate(Configuration.ORIENTATION_LANDSCAPE)
         assertTrue(ui.isFullscreen)
 
@@ -405,6 +445,19 @@ class FullscreenCallbackIntegrationTest {
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, requestedOrientation)
         rotate(Configuration.ORIENTATION_PORTRAIT)
 
+        assertTrue(ui.isFullscreen)
+        assertNoPendingTransition()
+    }
+
+    @Test
+    fun lateLandscapeGeometryStillRotatesAnExplicitAutoFullscreen() {
+        ui.toggleFullscreenWithOrientation()
+        assertTrue(ui.isFullscreen)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, requestedOrientation)
+
+        player.onVideoSizeChanged(VideoSize(1920, 1080))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, requestedOrientation)
+        rotate(Configuration.ORIENTATION_LANDSCAPE)
         assertTrue(ui.isFullscreen)
         assertNoPendingTransition()
     }
@@ -551,6 +604,7 @@ class FullscreenCallbackIntegrationTest {
 
     @Test
     fun aDifferentQueueItemCannotConsumeAStaleManualRequest() {
+        player.onVideoSizeChanged(VideoSize(1920, 1080))
         ui.toggleFullscreenWithOrientation()
         `when`(player.currentItem).thenReturn(null)
         rotate(Configuration.ORIENTATION_LANDSCAPE)
@@ -578,6 +632,7 @@ class FullscreenCallbackIntegrationTest {
 
     @Test
     fun resumeReleasesAnUncompletedRotationAbandonedByTheAuthoritativeConfiguration() {
+        player.onVideoSizeChanged(VideoSize(1920, 1080))
         ui.toggleFullscreenWithOrientation()
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, requestedOrientation)
 

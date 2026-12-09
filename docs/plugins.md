@@ -11,11 +11,13 @@ Plugin support requires WizeStream **1.52.0 or newer** and is included in the re
 This guide was checked against `pipe` at
 [`d960b185`](https://github.com/wizdom13/WizeStream/tree/d960b185302a63564b9ffadb8e4229de42abdbb2)
 on 1 December 2026. That historical development snapshot reports version 1.57.1. The
-latest published release is [**1.61.0 (5 December 2026)**](https://github.com/wizdom13/WizeStream/releases/tag/v1.61.0),
-version code `1061000`, at [`04d5f9cb`](https://github.com/wizdom13/WizeStream/tree/04d5f9cb53fab997efcb5b3c40a5e98bf18ac957).
-See the [numbered release notes](changelogs.md#wizestream-1610-1061000) for the
-published changes. The current source is being prepared as **1.62.0 (`1062000`)**;
-see the [prepared release notes](changelogs.md#wizestream-1620-1062000) for unreleased changes.
+latest published release is [**1.63.0 (6 December 2026)**](https://github.com/wizdom13/WizeStream/releases/tag/v1.63.0),
+version code `1063000`, at [`ad4d51ce`](https://github.com/wizdom13/WizeStream/tree/ad4d51ce7934ad8fc93041c5ec9e1a5d49ee1054).
+See the [numbered release notes](changelogs.md#wizestream-1630-1063000) for the
+published changes. The current source is being prepared as **1.64.0 (`1064000`)**;
+see the [prepared release notes](changelogs.md#wizestream-1640-1064000) for unreleased changes.
+The isolated-plugin runtime work in 1.64.0 is foundational; production plugin execution
+continues using the existing loader.
 External plugins require Android **7/API 24 or newer**; the app and built-in
 services remain available on Android **6/API 23**.
 
@@ -330,7 +332,8 @@ release with native plugin support. Raise this minimum if your plugin uses host 
 in a later release.
 
 `requiredCapabilities` lets a plugin reject a host that lacks a facility it relies on. Native
-API 2.0 currently advertises `profile-preferences`. Unknown required capabilities, a higher
+API 2.0 advertises `profile-preferences` and, on hosts with mixed discovery support,
+`mixed-item-kiosks`. Unknown required capabilities, a higher
 required host version, or a higher Android minimum cause rejection before code is loaded.
 The generated catalog copies these requirements from the manifest; the installer checks that
 catalog and signed package agree.
@@ -355,6 +358,38 @@ identity used by saved content, independently of installation order.
 Implement URL handling and whichever extractors the provider supports: streams, search, channels,
 playlists, comments, and kiosks. Use the host downloader and result types. Advertise capabilities
 accurately and return the documented unsupported results for unavailable features.
+
+### Mixed-item kiosks
+
+Providers can register a `KioskExtractor<InfoItem>` using the existing
+`KioskList.addKioskEntry` contract. Return ordinary `StreamInfoItem`,
+`PlaylistInfoItem`, and `ChannelInfoItem` values in the provider's intended order.
+Declare `"mixed-item-kiosks"` in the native package's `requiredCapabilities` and
+copy it into the signed catalog; earlier hosts reject that capability before loading
+the plugin. Keep stable kiosk IDs, canonical URLs, and validated continuations.
+
+The host's mixed discovery path renders existing item types with their normal navigation
+and content blocking. Legacy `KioskInfo` APIs remain stream-only and project away
+non-stream rows while retaining the continuation. Existing stream-only plugins do not
+need to change their manifest or implementation. Do not represent an album or archive
+collection as a fictitious playable video.
+
+### Kiosk country and freshness
+
+Use `StreamingService.getSupportedCountries()` and `getSupportedLocalizations()` to
+advertise the countries and languages the provider actually supports. The default
+service implementation falls back to the default country/localization if the user's
+preference is not supported. Read the resolved `getExtractorContentCountry()` and
+`getExtractorLocalization()` for each kiosk extraction; do not freeze these values in
+a long-lived service constructor. Apply them only to documented, supported provider
+parameters or language headers, and keep a continuation within its original listing
+context. A language header is not a guarantee of a regional feed.
+
+Keep kiosk IDs and saved URLs stable across countries. Host country changes retire
+previous extraction-cache entries and restart the listing rather than reuse its
+continuation. Provider-specific regional support, homepage ordering, and pagination
+must still be implemented and tested in each provider repository. Do not impersonate
+an IP location or bypass provider access restrictions to claim country support.
 
 `WizeStreamPluginContext` provides `getHostVersionCode()`, `getHostVersionName()`, and
 `getProfileId()` in addition to the inherited plugin identity and preferences. The profile ID

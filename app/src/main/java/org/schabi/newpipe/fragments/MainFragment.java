@@ -67,7 +67,8 @@ import org.schabi.newpipe.settings.tabs.HomeNavigationMode;
 import org.schabi.newpipe.settings.tabs.HomeNavigationModeResolver;
 import org.schabi.newpipe.settings.tabs.HomeStartupTab;
 import org.schabi.newpipe.settings.tabs.HomeTabGroupIconSync;
-import org.schabi.newpipe.settings.tabs.HomeTabTooltipBinder;
+import org.schabi.newpipe.settings.tabs.HomeTabAccentBinder;
+import org.schabi.newpipe.settings.tabs.HomeTabPresentation;
 import org.schabi.newpipe.settings.tabs.PodcastHome;
 import org.schabi.newpipe.settings.tabs.Tab;
 import org.schabi.newpipe.settings.tabs.TabletNavigationPositionResolver;
@@ -100,6 +101,7 @@ public class MainFragment extends BaseFragment
 
     private FragmentMainBinding binding;
     private NavigationBarView bottomNavigation;
+    private final Object mainNavigationOwner = new Object();
     private BottomNavigationView bottomNavigationView;
     private NavigationRailView navigationRailView;
     private SelectedTabsPagerAdapter pagerAdapter;
@@ -131,6 +133,9 @@ public class MainFragment extends BaseFragment
     private String bottomNavigationLabelsKey;
     private String bottomNavigationLabelsValue;
     private boolean largeScreenNavigation;
+    private HomeTabPresentation.Snapshot homeTabPresentation;
+    private int bottomNavigationIconSize;
+    private int navigationRailIconSize;
 
     /*//////////////////////////////////////////////////////////////////////////
     // Fragment's LifeCycle
@@ -189,6 +194,10 @@ public class MainFragment extends BaseFragment
         binding = FragmentMainBinding.bind(rootView);
         bottomNavigationView = requireActivity().findViewById(R.id.main_bottom_navigation);
         navigationRailView = requireActivity().findViewById(R.id.main_navigation_rail);
+        bottomNavigationIconSize = bottomNavigationView == null
+                ? 0 : HomeTabPresentation.originalIconSize(bottomNavigationView);
+        navigationRailIconSize = navigationRailView == null
+                ? 0 : HomeTabPresentation.originalIconSize(navigationRailView);
         selectMainNavigation();
         updateBottomNavigationLabelVisibility();
 
@@ -197,6 +206,9 @@ public class MainFragment extends BaseFragment
         binding.pager.addOnPageChangeListener(new ViewPager.SimpleOnPageChangeListener() {
             @Override
             public void onPageSelected(final int position) {
+                if (!ownsMainNavigation()) {
+                    return;
+                }
                 if (contextualSearchOpen && !tabsSetupInProgress
                         && contextualSearchTabPosition != position) {
                     closeContextualSearch();
@@ -247,7 +259,13 @@ public class MainFragment extends BaseFragment
             bottomNavigationLabelsValue = newBottomNavigationLabelsValue;
             updateBottomNavigationLabelVisibility();
         }
-        if (navigationChanged) {
+        final var newPresentation = HomeTabPresentation.capture(requireContext(), tabsList);
+        final boolean presentationChanged = !newPresentation.equals(homeTabPresentation);
+        if (presentationChanged) {
+            homeTabPresentation = newPresentation;
+            updateTabsIconAndDescription();
+        }
+        if (navigationChanged || presentationChanged) {
             updateBottomNavigationItems();
         }
         updateBottomNavigationLabelVisibility();
@@ -280,7 +298,7 @@ public class MainFragment extends BaseFragment
     public void onPause() {
         stopObservingHomeGroupIcons();
         setBottomNavigationRequestedVisibility(false);
-        if (contextualSearchEditText != null) {
+        if (ownsMainNavigation() && contextualSearchEditText != null) {
             KeyboardUtil.hideKeyboard(activity, contextualSearchEditText);
         }
         super.onPause();
@@ -312,11 +330,17 @@ public class MainFragment extends BaseFragment
             ViewCompat.setOnApplyWindowInsetsListener(binding.getRoot(), null);
         }
         contextualSearchImeBottomInset = 0;
-        setActivityContextualSearchToolbarActive(false);
+        // A newly attached Home can already use the activity's contextual toolbar.
+        final boolean replacementHome = activity != null && activity.getSupportFragmentManager()
+                .findFragmentById(R.id.fragment_holder) instanceof MainFragment current
+                && current != this && !ownsMainNavigation();
+        if (!replacementHome) {
+            setActivityContextualSearchToolbarActive(false);
+        }
         if (contextualSearchEditText != null && contextualSearchTextWatcher != null) {
             contextualSearchEditText.removeTextChangedListener(contextualSearchTextWatcher);
         }
-        if (contextualSearchContainer != null) {
+        if (!replacementHome && contextualSearchContainer != null) {
             contextualSearchContainer.setVisibility(View.GONE);
         }
         contextualSearchContainer = null;
@@ -333,8 +357,13 @@ public class MainFragment extends BaseFragment
             pagerAdapter.releaseRetainedFragments();
             pagerAdapter = null;
         }
-        clearMainNavigation(bottomNavigationView);
-        clearMainNavigation(navigationRailView);
+        if (ownsMainNavigation()) {
+            clearMainNavigation(bottomNavigationView);
+            clearMainNavigation(navigationRailView);
+            if (activity instanceof MainActivity mainActivity) {
+                mainActivity.releaseHomeNavigation(mainNavigationOwner);
+            }
+        }
         bottomNavigation = null;
         bottomNavigationView = null;
         navigationRailView = null;
@@ -509,6 +538,7 @@ public class MainFragment extends BaseFragment
         tabsSetupInProgress = true;
         tabsList.clear();
         tabsList.addAll(tabsManager.getVisibleTabs());
+        homeTabPresentation = HomeTabPresentation.capture(requireContext(), tabsList);
 
         final boolean replacePagerAdapter = shouldRebuildPager(
                 pagerAdapter == null,
@@ -531,6 +561,7 @@ public class MainFragment extends BaseFragment
 
         updateTabsIconAndDescription();
         updateBottomNavigationItems();
+        updateBottomNavigationLabelVisibility();
         updateMainNavigationMode();
         updateTitleForTab(binding.pager.getCurrentItem());
 
@@ -579,10 +610,11 @@ public class MainFragment extends BaseFragment
             final TabLayout.Tab tabToSet = binding.mainTabLayout.getTabAt(i);
             if (tabToSet != null) {
                 final Tab tab = tabsList.get(i);
-                // Material tab tooltips can retain an old ViewPager title when only
-                // contentDescription is updated. Bind the real title as hidden text.
-                HomeTabTooltipBinder.bind(
-                        tabToSet, tab.getTabName(requireContext()), getSafeTabIconRes(tab));
+                final String customLabel = homeTabPresentation.getLabels().get(i);
+                HomeTabAccentBinder.bindTab(tabToSet,
+                        customLabel == null ? tab.getTabName(requireContext()) : customLabel,
+                        getSafeTabIconRes(tab), homeTabPresentation.getMode(),
+                        homeTabPresentation.getColors().get(i));
             }
         }
     }
@@ -592,9 +624,24 @@ public class MainFragment extends BaseFragment
         return iconRes > 0 ? iconRes : R.drawable.ic_asterisk;
     }
 
+    private boolean ownsMainNavigation() {
+        return activity instanceof MainActivity mainActivity
+                ? mainActivity.ownsHomeNavigation(mainNavigationOwner) : activity != null;
+    }
+
     private boolean selectMainNavigation() {
-        if (bottomNavigationView == null || navigationRailView == null) {
+        if (bottomNavigationView == null || navigationRailView == null
+                || !isAdded() || getParentFragmentManager()
+                .findFragmentById(R.id.fragment_holder) != this) {
             return false;
+        }
+        if (activity instanceof MainActivity mainActivity
+                && mainActivity.claimHomeNavigation(mainNavigationOwner)) {
+            // Both views are shared with the previous Home and Search. A new owner must
+            // populate its own menu and listeners even when the same bar is selected.
+            clearMainNavigation(bottomNavigationView);
+            clearMainNavigation(navigationRailView);
+            bottomNavigation = null;
         }
 
         final int orientation = getResources().getConfiguration().orientation;
@@ -629,6 +676,9 @@ public class MainFragment extends BaseFragment
             return;
         }
         bottomNavigation.setOnItemSelectedListener(item -> {
+            if (!ownsMainNavigation() || binding == null) {
+                return false;
+            }
             final int position = getBottomNavigationItemPosition(item.getItemId());
             if (position < 0 || position >= tabsList.size()) {
                 return false;
@@ -640,6 +690,9 @@ public class MainFragment extends BaseFragment
             return true;
         });
         bottomNavigation.setOnItemReselectedListener(item -> {
+            if (!ownsMainNavigation() || binding == null) {
+                return;
+            }
             final int position = getBottomNavigationItemPosition(item.getItemId());
             if (position >= 0 && position < tabsList.size()) {
                 updateTitleForTab(position);
@@ -737,7 +790,7 @@ public class MainFragment extends BaseFragment
 
             @Override
             public void afterTextChanged(final Editable text) {
-                if (!contextualSearchOpen) {
+                if (!contextualSearchOpen || !ownsMainNavigation()) {
                     return;
                 }
                 contextualSearchQuery = ContextualSearchHelper.normalizeQuery(text);
@@ -764,6 +817,9 @@ public class MainFragment extends BaseFragment
     }
 
     private void restoreContextualSearch() {
+        if (!ownsMainNavigation()) {
+            return;
+        }
         if (!contextualSearchOpen || binding == null
                 || binding.pager.getCurrentItem() != contextualSearchTabPosition) {
             abandonContextualSearchRestore();
@@ -796,7 +852,7 @@ public class MainFragment extends BaseFragment
 
     private void updateContextualSearchToolbar(final boolean requestKeyboard) {
         if (contextualSearchContainer == null || contextualSearchEditText == null
-                || binding == null) {
+                || binding == null || !ownsMainNavigation()) {
             return;
         }
 
@@ -842,7 +898,7 @@ public class MainFragment extends BaseFragment
 
     private void dispatchContextualSearchQuery() {
         contextualSearchHandler.removeCallbacksAndMessages(null);
-        if (!contextualSearchOpen || contextualSearchTarget == null) {
+        if (!contextualSearchOpen || contextualSearchTarget == null || !ownsMainNavigation()) {
             return;
         }
         contextualSearchQuery = ContextualSearchHelper.normalizeQuery(
@@ -923,24 +979,32 @@ public class MainFragment extends BaseFragment
     }
 
     private void updateBottomNavigationItems() {
-        if (bottomNavigation == null) {
+        if (bottomNavigation == null || !ownsMainNavigation()) {
             return;
         }
 
         final Menu menu = bottomNavigation.getMenu();
         menu.clear();
-        if (tabsList.size() > getNavigationItemLimit()) {
+        if (homeTabPresentation == null || tabsList.size() > getNavigationItemLimit()) {
             return;
         }
+        HomeTabAccentBinder.prepareNavigation(bottomNavigation, homeTabPresentation.getColors());
 
         for (int i = 0; i < tabsList.size(); i++) {
             final Tab tab = tabsList.get(i);
             final String tabName = tab.getTabName(requireContext());
+            final String customLabel = homeTabPresentation.getLabels().get(i);
             final MenuItem item = menu.add(Menu.NONE, getBottomNavigationItemId(i), i,
-                    getBottomNavigationDisplayLabel(tab, tabName));
-            item.setIcon(getSafeTabIconRes(tab));
+                    customLabel == null
+                            ? getBottomNavigationDisplayLabel(tab, tabName) : customLabel);
+            if (getNavigationPresentationMode() != HomeTabPresentation.DisplayMode.TEXT_ONLY) {
+                item.setIcon(getSafeTabIconRes(tab));
+            }
+            HomeTabAccentBinder.bindNavigationItem(bottomNavigation, item,
+                    homeTabPresentation.getColors().get(i));
             item.setCheckable(true);
-            MenuItemCompat.setContentDescription(item, tabName);
+            MenuItemCompat.setContentDescription(item,
+                    customLabel == null ? tabName : customLabel);
         }
 
         updateBottomNavigationSelection(binding.pager.getCurrentItem());
@@ -966,7 +1030,7 @@ public class MainFragment extends BaseFragment
     }
 
     private void updateBottomNavigationSelection(final int position) {
-        if (binding == null || bottomNavigation == null
+        if (binding == null || bottomNavigation == null || !ownsMainNavigation()
                 || tabsList.size() > getNavigationItemLimit()
                 || position < 0 || position >= tabsList.size()) {
             return;
@@ -985,7 +1049,7 @@ public class MainFragment extends BaseFragment
         }
 
         navigation.post(() -> {
-            if (bottomNavigation != navigation) {
+            if (bottomNavigation != navigation || !ownsMainNavigation()) {
                 return;
             }
             navigation.requestLayout();
@@ -1010,11 +1074,33 @@ public class MainFragment extends BaseFragment
         return value == null ? defaultValue : value;
     }
 
+    private HomeTabPresentation.DisplayMode getNavigationPresentationMode() {
+        // Compact rails intentionally reserve no room for visible labels.
+        if (homeTabPresentation == null || (isNavigationRail() && activity instanceof MainActivity
+                && ((MainActivity) activity).isCompactLargeScreenNavigationEnabled())) {
+            return HomeTabPresentation.DisplayMode.DEFAULT;
+        }
+        return homeTabPresentation.getMode();
+    }
+
     private void updateBottomNavigationLabelVisibility() {
-        if (bottomNavigation == null) {
+        if (bottomNavigation == null || !ownsMainNavigation()) {
             return;
         }
 
+        final var mode = getNavigationPresentationMode();
+        final int iconSize = mode == HomeTabPresentation.DisplayMode.TEXT_ONLY ? 0
+                : (isNavigationRail() ? navigationRailIconSize : bottomNavigationIconSize);
+        if (bottomNavigation.getItemIconSize() != iconSize) {
+            bottomNavigation.setItemIconSize(iconSize);
+        }
+        if (mode != HomeTabPresentation.DisplayMode.DEFAULT) {
+            bottomNavigation.setLabelVisibilityMode(
+                    mode == HomeTabPresentation.DisplayMode.ICON_ONLY
+                            ? NavigationBarView.LABEL_VISIBILITY_UNLABELED
+                            : NavigationBarView.LABEL_VISIBILITY_LABELED);
+            return;
+        }
         if (isNavigationRail() && activity instanceof MainActivity
                 && ((MainActivity) activity).isCompactLargeScreenNavigationEnabled()) {
             bottomNavigation.setLabelVisibilityMode(
@@ -1036,7 +1122,7 @@ public class MainFragment extends BaseFragment
     }
 
     private void updateMainNavigationMode() {
-        if (binding == null || bottomNavigation == null) {
+        if (binding == null || bottomNavigation == null || !ownsMainNavigation()) {
             return;
         }
 
@@ -1116,7 +1202,7 @@ public class MainFragment extends BaseFragment
     }
 
     private void setBottomNavigationRequestedVisibility(final boolean visible) {
-        if (bottomNavigation == null) {
+        if (bottomNavigation == null || !ownsMainNavigation()) {
             return;
         }
 

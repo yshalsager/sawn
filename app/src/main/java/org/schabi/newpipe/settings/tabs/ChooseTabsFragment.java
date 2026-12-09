@@ -56,6 +56,7 @@ public class ChooseTabsFragment extends Fragment {
     private final List<Tab> tabList = new ArrayList<>();
     private ChooseTabsFragment.SelectedTabsAdapter selectedTabsAdapter;
     private Disposable homeGroupIconSubscription;
+    private Runnable closeColorPicker;
 
     /*//////////////////////////////////////////////////////////////////////////
     // Lifecycle
@@ -118,6 +119,10 @@ public class ChooseTabsFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        if (closeColorPicker != null) {
+            closeColorPicker.run();
+            closeColorPicker = null;
+        }
         stopObservingGroupIcons();
         super.onDestroyView();
     }
@@ -140,6 +145,10 @@ public class ChooseTabsFragment extends Fragment {
         inflater.inflate(R.menu.menu_chooser_fragment, menu);
         menu.findItem(R.id.menu_item_restore_default).setOnMenuItemClickListener(item -> {
             restoreDefaults();
+            return true;
+        });
+        menu.findItem(R.id.menu_item_home_tab_display).setOnMenuItemClickListener(item -> {
+            HomeTabPresentation.showDisplayDialog(requireContext());
             return true;
         });
         menu.findItem(R.id.menu_item_startup_tab).setOnMenuItemClickListener(item -> {
@@ -510,6 +519,7 @@ public class ChooseTabsFragment extends Fragment {
         class TabViewHolder extends RecyclerView.ViewHolder {
             private final AppCompatImageView tabIconView;
             private final TextView tabNameView;
+            private final ImageView tabColorView;
             private final ImageView handle;
             private final ImageView remove;
 
@@ -518,6 +528,7 @@ public class ChooseTabsFragment extends Fragment {
 
                 tabNameView = itemView.findViewById(R.id.tabName);
                 tabIconView = itemView.findViewById(R.id.tabIcon);
+                tabColorView = itemView.findViewById(R.id.home_tab_color_button);
                 handle = itemView.findViewById(R.id.handle);
                 remove = itemView.findViewById(R.id.remove);
             }
@@ -535,7 +546,30 @@ public class ChooseTabsFragment extends Fragment {
                     return;
                 }
 
-                tabNameView.setText(getTabName(type, tab));
+                final String customLabel = HomeTabPresentation.customLabel(requireContext(), tab);
+                tabNameView.setText(customLabel == null ? getTabName(type, tab) : customLabel);
+                tabNameView.setContentDescription(getString(R.string.home_tab_rename_description,
+                        tabNameView.getText()));
+                tabNameView.setOnClickListener(v -> HomeTabPresentation.showLabelDialog(
+                        requireContext(), tab, () -> {
+                            if (isAdded() && getView() != null) {
+                                selectedTabsAdapter.notifyDataSetChanged();
+                            }
+                        }));
+                tabNameView.setFocusable(true);
+                HomeTabAccentBinder.bindPickerButton(tabColorView,
+                        HomeTabPresentation.customColor(requireContext(), tab));
+                tabColorView.setOnClickListener(v -> {
+                    if (closeColorPicker != null) {
+                        closeColorPicker.run();
+                    }
+                    closeColorPicker = HomeTabPresentation.showColorDialog(
+                            requireContext(), tab, () -> {
+                                if (isAdded() && getView() != null) {
+                                    selectedTabsAdapter.notifyDataSetChanged();
+                                }
+                            });
+                });
                 tabIconView.setImageResource(tab.getTabIconRes(requireContext()));
                 tabIconView.setContentDescription(getString(R.string.customize_tab_icon));
                 tabIconView.setOnClickListener(v -> HomeTabIconPicker.show(
