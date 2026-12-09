@@ -17,6 +17,7 @@ import java.time.OffsetDateTime
 import org.schabi.newpipe.database.BasicDAO
 import org.schabi.newpipe.database.history.model.HistoryChronologicalRow
 import org.schabi.newpipe.database.history.model.HistoryIndexRow
+import org.schabi.newpipe.database.history.model.HistoryQueueRow
 import org.schabi.newpipe.database.history.model.StreamHistoryEntity
 import org.schabi.newpipe.database.history.model.StreamHistoryEntry
 import org.schabi.newpipe.database.stream.StreamStatisticsEntry
@@ -327,6 +328,38 @@ abstract class StreamHistoryDAO : BasicDAO<StreamHistoryEntity> {
         earliest: Boolean
     ): Single<List<HistoryChronologicalRow>>
 
+    /**
+     * Date-only and watch-count selections need only ordered IDs and timestamps. Filter the
+     * latest visit, not individual visits, and use floor division for pre-1970 UTC dates.
+     */
+    @Transaction
+    @Query(
+        """
+        SELECT history.streamId, history.latestAccessMillis
+        FROM (
+            SELECT stream_history.stream_id AS streamId,
+                MAX(access_date) AS latestAccessMillis, SUM(repeat_count) AS watchCount
+            FROM stream_history
+            INNER JOIN streams ON streams.uid = stream_history.stream_id
+            WHERE stream_history.profile_id = :profileId
+            GROUP BY stream_history.stream_id
+        ) AS history
+        WHERE (CASE WHEN latestAccessMillis < 0
+            THEN (latestAccessMillis + 1) / 86400000 - 1
+            ELSE latestAccessMillis / 86400000 END) BETWEEN :dateFrom AND :dateTo
+        ORDER BY CASE WHEN :sortMode = 'EARLIEST_PLAYED' THEN latestAccessMillis END ASC,
+            CASE WHEN :sortMode = 'MOST_PLAYED' THEN watchCount END DESC,
+            CASE WHEN :sortMode = 'LEAST_PLAYED' THEN watchCount END ASC,
+            latestAccessMillis DESC, streamId ASC
+        """
+    )
+    abstract fun getCompactSelectionIndexForProfile(
+        profileId: String,
+        sortMode: String,
+        dateFrom: Long,
+        dateTo: Long
+    ): Single<List<HistoryChronologicalRow>>
+
     /** A compact selection projection: no artwork, media metadata or UI items are hydrated. */
     @Transaction
     @Query(
@@ -373,6 +406,28 @@ abstract class StreamHistoryDAO : BasicDAO<StreamHistoryEntity> {
         profileId: String,
         streamIds: List<Long>
     ): Single<List<StreamStatisticsEntry>>
+
+    /** Queue construction needs only playback metadata, not visit aggregates or progress. */
+    @Transaction
+    @Query(
+        """
+        SELECT streams.uid AS streamId, streams.service_id AS serviceId, streams.url, streams.title,
+            streams.stream_type AS streamType, streams.duration, streams.uploader,
+            streams.uploader_url AS uploaderUrl, streams.thumbnail_url AS thumbnailUrl,
+            streams.source_type AS sourceType, streams.mime_type AS mimeType,
+            streams.local_media_id AS localMediaId, streams.local_album AS localAlbum,
+            streams.local_folder AS localFolder, streams.is_short_form_content AS shortFormContent
+        FROM streams
+        WHERE streams.uid IN (:streamIds) AND EXISTS (
+            SELECT 1 FROM stream_history
+            WHERE stream_history.stream_id = streams.uid AND stream_history.profile_id = :profileId
+        )
+        """
+    )
+    abstract fun getQueueWindowForProfile(
+        profileId: String,
+        streamIds: List<Long>
+    ): Single<List<HistoryQueueRow>>
 
     /** Deliberately do not distinctUntilChanged: equal results still invalidate a page. */
     @Query(

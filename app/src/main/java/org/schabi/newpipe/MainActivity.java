@@ -90,6 +90,7 @@ import org.schabi.newpipe.local.feed.notifications.NotificationWorker;
 import org.schabi.newpipe.learning.LearningMode;
 import org.schabi.newpipe.learning.LearningReminders;
 import org.schabi.newpipe.player.Player;
+import org.schabi.newpipe.player.RadioPlayerNavigation;
 import org.schabi.newpipe.player.gesture.CustomBottomSheetBehavior;
 import org.schabi.newpipe.player.event.OnKeyDownListener;
 import org.schabi.newpipe.player.helper.PlayerHolder;
@@ -99,6 +100,7 @@ import org.schabi.newpipe.profiles.KidsMode;
 import org.schabi.newpipe.profiles.KidsModeDialogs;
 import org.schabi.newpipe.profiles.ProfileManager;
 import org.schabi.newpipe.profiles.ProfileRecord;
+import org.schabi.newpipe.profiles.QuickProfileToolbar;
 import org.schabi.newpipe.settings.ManageServicesFragment;
 import org.schabi.newpipe.settings.UpdateSettingsFragment;
 import org.schabi.newpipe.player.musicless.MusiclessContentSettings;
@@ -106,6 +108,7 @@ import org.schabi.newpipe.settings.tabs.DrawerServiceSectionsPolicy;
 import org.schabi.newpipe.settings.tabs.HomeDestinationKey;
 import org.schabi.newpipe.settings.tabs.HomeDestinationResolver;
 import org.schabi.newpipe.settings.tabs.HomeDrawerPolicy;
+import org.schabi.newpipe.settings.tabs.SidebarVisibility;
 import org.schabi.newpipe.settings.tabs.HomeNavigationMode;
 import org.schabi.newpipe.settings.tabs.HomeNavigationModeResolver;
 import org.schabi.newpipe.settings.tabs.Tab;
@@ -156,10 +159,12 @@ public class MainActivity extends AppCompatActivity {
 
     private boolean servicesShown = false;
     private boolean contextualSearchToolbarActive;
+    private boolean quickProfileToolbarEnabled;
     private boolean activityStarted;
 
     private BroadcastReceiver broadcastReceiver;
     private final Map<Integer, HomeDrawerPolicy.KioskTarget> drawerKioskTargets = new HashMap<>();
+    private final Map<Integer, String> drawerVisibilityKeys = new HashMap<>();
 
     private static final int ITEM_ID_SUBSCRIPTIONS = -1;
     private static final int ITEM_ID_FEED = -2;
@@ -174,6 +179,7 @@ public class MainActivity extends AppCompatActivity {
     private static final int ITEM_ID_CHANGELOG = 1;
     private static final int ITEM_ID_ABOUT = 2;
     private static final int ITEM_ID_PROFILES = 3;
+    private static final int ITEM_ID_CUSTOMIZE_SIDEBAR = 4;
     private static final int ITEM_ID_KIOSK_BASE = 100;
     private static final int ITEM_ID_YOUTUBE_MUSIC = 10_000;
 
@@ -196,11 +202,11 @@ public class MainActivity extends AppCompatActivity {
     private org.schabi.newpipe.support.CommunityReviewPromptController
             communityReviewPromptController;
     private boolean searchNavigationActive;
+    private final MainNavigationOwnership mainNavigationOwnership = new MainNavigationOwnership();
+    private final Object searchNavigationOwner = new Object();
     private int lastMainTabPosition;
     private int pendingMainTabPosition = -1;
-    private int defaultToolbarHeight;
-    private int defaultFragmentTopMargin;
-    private int defaultNavigationRailWidth;
+    private MainNavigationChrome navigationChrome;
     /*//////////////////////////////////////////////////////////////////////////
     // Activity's LifeCycle
     //////////////////////////////////////////////////////////////////////////*/
@@ -250,6 +256,11 @@ public class MainActivity extends AppCompatActivity {
 
         LearningReminders.selectProfile(this, getIntent());
         super.onCreate(savedInstanceState);
+
+        // A restored fragment can be moved back to a view state while this activity is
+        // finishing for a profile-triggered process restart. Install its container first so
+        // FragmentManager never has to restore into a content-less activity.
+        mainBinding = installMainContentView(this);
         if (org.schabi.newpipe.util.PluginProfileSession.restartIfChanged(this)) {
             return;
         }
@@ -261,19 +272,14 @@ public class MainActivity extends AppCompatActivity {
         activeKidsMode = KidsMode.isEnabled(this);
         showHijriDate = HijriDates.isEnabled(this);
 
-        mainBinding = ActivityMainBinding.inflate(getLayoutInflater());
         drawerLayoutBinding = mainBinding.drawerLayout;
         drawerHeaderBinding = DrawerHeaderBinding.bind(drawerLayoutBinding.navigation
                 .getHeaderView(0));
         toolbarLayoutBinding = mainBinding.toolbarLayout;
-        defaultToolbarHeight = toolbarLayoutBinding.toolbar.getLayoutParams().height;
-        defaultFragmentTopMargin = ((ViewGroup.MarginLayoutParams)
-                mainBinding.fragmentHolder.getLayoutParams()).topMargin;
-        defaultNavigationRailWidth = mainBinding.mainNavigationRail.getLayoutParams().width;
+        navigationChrome = new MainNavigationChrome(mainBinding);
         org.schabi.newpipe.local.history.IncognitoToolbarUi.bindContentInset(
                 toolbarLayoutBinding, mainBinding.fragmentHolder);
         applyLargeScreenChrome();
-        setContentView(mainBinding.getRoot());
         org.schabi.newpipe.themes.ThemeChrome.apply(mainBinding);
         mainBinding.mainBottomNavigation.setOnOccupiedHeightChanged(
                 this::onMainNavigationGeometryChanged);
@@ -293,6 +299,7 @@ public class MainActivity extends AppCompatActivity {
                         nativePipController.updatePictureInPictureParams());
 
         if (getSupportFragmentManager().getBackStackEntryCount() == 0
+                || RadioPlayerNavigation.isRequest(getIntent())
                 || getIntent().hasExtra(LearningReminders.EXTRA_PROFILE_ID)
                 || org.schabi.newpipe.shortcuts.LauncherShortcuts
                         .isShortcutIntent(getIntent())) {
@@ -331,6 +338,13 @@ public class MainActivity extends AppCompatActivity {
                 new org.schabi.newpipe.support.CommunityReviewPromptController(this);
         pluginUpdatePromptController =
                 new org.schabi.newpipe.plugin.PluginUpdatePromptController(this);
+    }
+
+    static ActivityMainBinding installMainContentView(final AppCompatActivity activity) {
+        final ActivityMainBinding binding = ActivityMainBinding.inflate(
+                activity.getLayoutInflater());
+        activity.setContentView(binding.getRoot());
+        return binding;
     }
 
     @Override
@@ -449,6 +463,7 @@ public class MainActivity extends AppCompatActivity {
         menu.removeGroup(R.id.menu_kiosks_group);
         menu.removeGroup(R.id.menu_options_about_group);
         drawerKioskTargets.clear();
+        drawerVisibilityKeys.clear();
 
         final Set<HomeDestinationKey> homeDestinations = HomeDestinationResolver.fromTabs(this,
                 TabsManager.getManager(this).getVisibleTabs());
@@ -467,8 +482,12 @@ public class MainActivity extends AppCompatActivity {
                 .setIcon(R.drawable.ic_radio);
         menu.add(R.id.menu_tabs_group, ITEM_ID_LIVE_TV, ORDER, R.string.live_tv)
                 .setIcon(R.drawable.ic_tv);
-        addDrawerTabIfUnconfigured(homeDestinations, HomeDestinationKey.HISTORY,
-                ITEM_ID_HISTORY, R.string.action_history, R.drawable.ic_history);
+        drawerVisibilityKeys.put(ITEM_ID_LIVE_RADIO, "LIVE_RADIO");
+        drawerVisibilityKeys.put(ITEM_ID_LIVE_TV, "LIVE_TV");
+        if (sharedPreferences.getBoolean(getString(R.string.enable_watch_history_key), true)) {
+            addDrawerTabIfUnconfigured(homeDestinations, HomeDestinationKey.HISTORY,
+                    ITEM_ID_HISTORY, R.string.action_history, R.drawable.ic_history);
+        }
         if (LearningMode.isEnabled(this)) {
             addDrawerTabIfUnconfigured(homeDestinations, HomeDestinationKey.LEARNING,
                     ITEM_ID_LEARNING, R.string.learning_dashboard_title, R.drawable.ic_school);
@@ -483,6 +502,7 @@ public class MainActivity extends AppCompatActivity {
             ErrorUtil.showUiErrorSnackbar(this, "Loading drawer kiosks", e);
         } finally {
             addDrawerUtilityItems();
+            SidebarVisibility.apply(this, menu, drawerVisibilityKeys);
         }
     }
 
@@ -503,6 +523,12 @@ public class MainActivity extends AppCompatActivity {
                 .setIcon(R.drawable.ic_description_outline);
         menu.add(R.id.menu_options_about_group, ITEM_ID_ABOUT, ORDER, R.string.tab_about)
                 .setIcon(R.drawable.ic_info_outline);
+        drawerVisibilityKeys.put(ITEM_ID_CHANGELOG, "CHANGELOG");
+        drawerVisibilityKeys.put(ITEM_ID_ABOUT, "ABOUT");
+        if (!KidsMode.requiresParentAccess(this)) {
+            menu.add(R.id.menu_options_about_group, ITEM_ID_CUSTOMIZE_SIDEBAR,
+                    ORDER, R.string.sidebar_customize).setIcon(R.drawable.ic_settings);
+        }
     }
 
     private void addDrawerKiosks(final Set<HomeDestinationKey> homeDestinations)
@@ -517,6 +543,10 @@ public class MainActivity extends AppCompatActivity {
         for (final Map.Entry<Integer, HomeDrawerPolicy.KioskTarget> entry
                 : kioskTargets.entrySet()) {
             final String kioskId = entry.getValue().getKioskId();
+            final String visibilityKey = SidebarVisibility.kioskKey(currentServiceId, kioskId);
+            if (visibilityKey != null) {
+                drawerVisibilityKeys.put(entry.getKey(), visibilityKey);
+            }
             menu.add(R.id.menu_kiosks_group, entry.getKey(), ORDER,
                     KioskTranslator.getTranslatedKioskName(kioskId, this))
                     .setIcon(KioskTranslator.getKioskIcon(kioskId));
@@ -532,6 +562,7 @@ public class MainActivity extends AppCompatActivity {
             drawerLayoutBinding.navigation.getMenu()
                     .add(R.id.menu_tabs_group, itemId, ORDER, titleRes)
                     .setIcon(iconRes);
+            drawerVisibilityKeys.put(itemId, key.getType().name());
         }
     }
 
@@ -650,6 +681,18 @@ public class MainActivity extends AppCompatActivity {
             case ITEM_ID_ABOUT:
                 nativePipController.prepareForInternalActivityNavigation();
                 NavigationHelper.openAbout(this);
+                break;
+            case ITEM_ID_CUSTOMIZE_SIDEBAR:
+                SidebarVisibility.show(this, drawerLayoutBinding.navigation.getMenu(),
+                        drawerVisibilityKeys, () -> {
+                            if (!servicesShown) {
+                                try {
+                                    addDrawerMenuForCurrentService();
+                                } catch (final Exception e) {
+                                    ErrorUtil.showUiErrorSnackbar(this, "Refreshing drawer", e);
+                                }
+                            }
+                        });
                 break;
         }
     }
@@ -818,6 +861,11 @@ public class MainActivity extends AppCompatActivity {
         }
         ServiceVisibility.reconcileSelection(this);
         applyLargeScreenChrome();
+        final boolean showQuickProfile = QuickProfileToolbar.enabled(this);
+        if (quickProfileToolbarEnabled != showQuickProfile) {
+            quickProfileToolbarEnabled = showQuickProfile;
+            invalidateOptionsMenu();
+        }
         LearningReminders.initialize(this);
 
         final String currentProfileId = ProfileManager.getActiveProfileId(this);
@@ -875,13 +923,6 @@ public class MainActivity extends AppCompatActivity {
             showServices();
         }
 
-        final boolean isHistoryEnabled = sharedPreferences.getBoolean(
-                getString(R.string.enable_watch_history_key), true);
-        final MenuItem historyItem = drawerLayoutBinding.navigation.getMenu()
-                .findItem(ITEM_ID_HISTORY);
-        if (historyItem != null) {
-            historyItem.setVisible(isHistoryEnabled);
-        }
     }
 
     @Override
@@ -1095,6 +1136,9 @@ public class MainActivity extends AppCompatActivity {
         org.schabi.newpipe.player.recovery.QueueRecoveryUi.prepareMenu(this, menu);
         org.schabi.newpipe.local.history.IncognitoToolbarUi.prepareMenu(
                 this, menu, toolbarLayoutBinding.incognitoStatus);
+        QuickProfileToolbar.prepareMenu(this, menu, getSupportFragmentManager()
+                .findFragmentById(R.id.fragment_holder) instanceof MainFragment,
+                contextualSearchToolbarActive);
         return result;
     }
 
@@ -1104,6 +1148,14 @@ public class MainActivity extends AppCompatActivity {
             Log.d(TAG, "onOptionsItemSelected() called with: item = [" + item + "]");
         }
 
+        if (item.getItemId() == R.id.action_quick_profile_selector) {
+            if (QuickProfileToolbar.available(this, getSupportFragmentManager()
+                    .findFragmentById(R.id.fragment_holder) instanceof MainFragment,
+                    contextualSearchToolbarActive)) {
+                showProfileSwitcher();
+            }
+            return true;
+        }
         if (item.getItemId() == R.id.action_recover_queue) {
             org.schabi.newpipe.player.recovery.QueueRecoveryUi.show(this);
             return true;
@@ -1134,6 +1186,7 @@ public class MainActivity extends AppCompatActivity {
         StateSaver.clearStateFiles();
         if (getIntent() != null && (getIntent().hasExtra(Constants.KEY_LINK_TYPE)
                 || getIntent().getBooleanExtra(KEY_OPEN_LOCAL_MEDIA_AUDIO, false)
+                || RadioPlayerNavigation.isRequest(getIntent())
                 || getIntent().hasExtra(LearningReminders.EXTRA_PROFILE_ID)
                 || getIntent().hasExtra(TvRemoteKeyDispatcher.EXTRA_DESTINATION)
                 || org.schabi.newpipe.shortcuts.LauncherShortcuts
@@ -1200,7 +1253,32 @@ public class MainActivity extends AppCompatActivity {
         return pendingPosition;
     }
 
+    /**
+     * Claim ownership of the shared Home navigation controls.
+     * @param owner the token of the Home navigation owner
+     * @return true when Home needs to populate the activity-owned controls again
+     */
+    public boolean claimHomeNavigation(@NonNull final Object owner) {
+        final boolean changed = mainNavigationOwnership.claim(owner);
+        if (changed) {
+            searchNavigationActive = false;
+            if (navigationChrome != null) {
+                resetSearchNavigationContentInsets();
+            }
+        }
+        return changed;
+    }
+
+    public boolean ownsHomeNavigation(@NonNull final Object owner) {
+        return mainNavigationOwnership.owns(owner);
+    }
+
+    public void releaseHomeNavigation(@NonNull final Object owner) {
+        mainNavigationOwnership.release(owner);
+    }
+
     public void showMainNavigationForSearch() {
+        mainNavigationOwnership.claim(searchNavigationOwner);
         searchNavigationActive = true;
         final List<Tab> tabs = TabsManager.getManager(this).getVisibleTabs();
         if (tabs.isEmpty()) {
@@ -1260,7 +1338,10 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         searchNavigationActive = false;
-        hideSearchNavigationViews();
+        if (mainNavigationOwnership.owns(searchNavigationOwner)) {
+            hideSearchNavigationViews();
+            mainNavigationOwnership.release(searchNavigationOwner);
+        }
     }
 
     private void hideSearchNavigationViews() {
@@ -1298,6 +1379,9 @@ public class MainActivity extends AppCompatActivity {
         navigation.setTranslationX(0.0f);
         navigation.setTranslationY(0.0f);
         navigation.setOnItemSelectedListener(item -> {
+            if (!mainNavigationOwnership.owns(searchNavigationOwner)) {
+                return false;
+            }
             final int position = item.getItemId() - SEARCH_NAVIGATION_ITEM_ID_BASE;
             if (position < 0 || position >= tabs.size()) {
                 return false;
@@ -1370,13 +1454,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void applySearchNavigationContentInsets(final boolean navigationRail) {
-        final int startInset = navigationRail ? getMainNavigationRailWidth() : 0;
-        final int bottomInset = navigationRail
-                ? 0 : org.schabi.newpipe.views.MainNavigationGeometry
-                .occupiedBottomHeight(mainBinding.mainBottomNavigation);
-        setSearchNavigationStartMargin(mainBinding.fragmentHolder, startInset);
-        setSearchNavigationStartMargin(mainBinding.toolbarLayout.getRoot(), startInset);
-        setSearchNavigationBottomMargin(mainBinding.fragmentHolder, bottomInset);
+        navigationChrome.applySearchInsets(navigationRail);
     }
 
     private void onMainNavigationGeometryChanged() {
@@ -1393,35 +1471,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void resetSearchNavigationContentInsets() {
-        setSearchNavigationStartMargin(mainBinding.fragmentHolder, 0);
-        setSearchNavigationStartMargin(mainBinding.toolbarLayout.getRoot(), 0);
-        setSearchNavigationBottomMargin(mainBinding.fragmentHolder, 0);
-    }
-
-    private static void setSearchNavigationStartMargin(@NonNull final View view,
-                                                       final int margin) {
-        if (!(view.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) {
-            return;
-        }
-        final ViewGroup.MarginLayoutParams params =
-                (ViewGroup.MarginLayoutParams) view.getLayoutParams();
-        if (params.getMarginStart() != margin) {
-            params.setMarginStart(margin);
-            view.setLayoutParams(params);
-        }
-    }
-
-    private static void setSearchNavigationBottomMargin(@NonNull final View view,
-                                                        final int margin) {
-        if (!(view.getLayoutParams() instanceof ViewGroup.MarginLayoutParams)) {
-            return;
-        }
-        final ViewGroup.MarginLayoutParams params =
-                (ViewGroup.MarginLayoutParams) view.getLayoutParams();
-        if (params.bottomMargin != margin) {
-            params.bottomMargin = margin;
-            view.setLayoutParams(params);
-        }
+        navigationChrome.resetSearchInsets();
     }
 
     private void notifySearchNavigationVisibilityChanged() {
@@ -1454,60 +1504,20 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public int getMainNavigationRailWidth() {
-        final int configuredWidth = mainBinding.mainNavigationRail.getLayoutParams().width;
-        return configuredWidth > 0 ? configuredWidth : defaultNavigationRailWidth;
+        return navigationChrome.getRailWidth();
     }
 
     private void applyLargeScreenChrome() {
-        final boolean compact = isCompactLargeScreenNavigationEnabled();
-        final int toolbarHeight = compact
-                ? getResources().getDimensionPixelSize(R.dimen.main_compact_toolbar_height)
-                : defaultToolbarHeight;
-        final int navigationRailWidth = compact
-                ? getResources().getDimensionPixelSize(
-                        R.dimen.main_compact_navigation_rail_width)
-                : defaultNavigationRailWidth;
-
-        setViewHeight(toolbarLayoutBinding.toolbar, toolbarHeight);
-        toolbarLayoutBinding.toolbar.setMinimumHeight(toolbarHeight);
-        setViewHeight(toolbarLayoutBinding.toolbarSearchContainer.getRoot(), toolbarHeight);
-        setViewHeight(toolbarLayoutBinding.toolbarContextualSearchContainer.getRoot(),
-                toolbarHeight);
-
-        final ViewGroup.MarginLayoutParams fragmentParams =
-                (ViewGroup.MarginLayoutParams) mainBinding.fragmentHolder.getLayoutParams();
-        final int privacyStatusHeight = toolbarLayoutBinding.incognitoStatus.getVisibility()
-                == View.VISIBLE ? toolbarLayoutBinding.incognitoStatus.getHeight() : 0;
-        final int fragmentTopMargin = (compact ? toolbarHeight : defaultFragmentTopMargin)
-                + privacyStatusHeight;
-        if (fragmentParams.topMargin != fragmentTopMargin) {
-            fragmentParams.topMargin = fragmentTopMargin;
-            mainBinding.fragmentHolder.setLayoutParams(fragmentParams);
-        }
-
-        final ViewGroup.LayoutParams navigationParams =
-                mainBinding.mainNavigationRail.getLayoutParams();
-        if (navigationParams.width != navigationRailWidth) {
-            navigationParams.width = navigationRailWidth;
-            mainBinding.mainNavigationRail.setLayoutParams(navigationParams);
-        }
-
+        navigationChrome.apply(isCompactLargeScreenNavigationEnabled());
         if (searchNavigationActive) {
             showMainNavigationForSearch();
         }
     }
 
-    private static void setViewHeight(@NonNull final View view, final int height) {
-        final ViewGroup.LayoutParams params = view.getLayoutParams();
-        if (params.height != height) {
-            params.height = height;
-            view.setLayoutParams(params);
-        }
-    }
-
     private void handleIntent(final Intent intent) {
         try {
-            if (org.schabi.newpipe.shortcuts.LauncherShortcuts.handleIntent(this, intent)) {
+            if (org.schabi.newpipe.shortcuts.LauncherShortcuts.handleIntent(this, intent)
+                    || RadioPlayerNavigation.handleIntent(this, intent)) {
                 return;
             }
             if (DEBUG) {

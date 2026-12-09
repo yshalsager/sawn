@@ -157,10 +157,10 @@ internal class PlayerErrorController(
             player.reloadPlayQueueManager()
             return
         }
-        if (tryRecoverFromYouTubeAv1DecoderFailure(error)) {
+        if (tryRecoverFromYouTubeVideoDecoderFailure(error)) {
             return
         }
-        if (tryRecoverFromYouTubeMediaUrlFailure(error)) {
+        if (tryRecoverFromMediaUrlFailure(error)) {
             return
         }
 
@@ -332,7 +332,7 @@ internal class PlayerErrorController(
                             Log.w(Player.TAG, "Live HLS stalled while buffering; refreshing stream URLs once")
                             player.setRecovery()
                             videoResolver.preferHlsForLiveStream(info.url)
-                            invalidateYouTubeMediaCaches(currentItem)
+                            invalidateMediaCaches(currentItem)
                         }
                         // Reloading may emit IDLE then BUFFERING without ever reaching READY.
                         // Keep this key so a stalled HLS fallback can still be recovered.
@@ -527,7 +527,7 @@ internal class PlayerErrorController(
         }
         Log.w(Player.TAG, "Full live DASH stalled; refreshing URLs while preserving rewind")
         player.setRecovery()
-        invalidateYouTubeMediaCaches(item)
+        invalidateMediaCaches(item)
         recoveringLiveKey = key
         return true
     }
@@ -555,7 +555,7 @@ internal class PlayerErrorController(
     private fun reloadRejectedLiveSource(item: PlayQueueItem) {
         player.setRecovery()
         player.onBuffering()
-        invalidateYouTubeMediaCaches(item)
+        invalidateMediaCaches(item)
         recoveringLiveKey = "${item.serviceId}:${item.url}"
         player.reloadPlayQueueManager()
     }
@@ -648,7 +648,7 @@ internal class PlayerErrorController(
         player.restartForAudioTrackRecovery()
         return true
     }
-    private fun tryRecoverFromYouTubeAv1DecoderFailure(error: PlaybackException): Boolean {
+    private fun tryRecoverFromYouTubeVideoDecoderFailure(error: PlaybackException): Boolean {
         val item = player.playQueue?.item ?: return false
         if (!PlayerHttpErrorRecovery.isYouTubeService(item.serviceId)) {
             return false
@@ -662,8 +662,18 @@ internal class PlayerErrorController(
                 }
             }
             ?: return false
-        if (!PlayerHttpErrorRecovery.isRecoverableAv1DecoderInitFailure(
+        val rendererType = (error as? ExoPlaybackException)
+            ?.rendererFormat
+            ?.sampleMimeType
+            ?.let(MimeTypes::getTrackType)
+            ?: if (error.message?.contains("MediaCodecVideoRenderer") == true) {
+                C.TRACK_TYPE_VIDEO
+            } else {
+                C.TRACK_TYPE_UNKNOWN
+            }
+        if (!PlayerHttpErrorRecovery.isRecoverableVideoDecoderFailure(
                 error.errorCode,
+                rendererType,
                 stream
             )
         ) {
@@ -685,7 +695,7 @@ internal class PlayerErrorController(
 
         Log.w(
             Player.TAG,
-            "Retrying YouTube playback after AV1 decoder initialization failure " +
+            "Retrying YouTube playback after video decoder failure " +
                 "with a different codec family"
         )
         player.setRecovery()
@@ -696,9 +706,9 @@ internal class PlayerErrorController(
         player.reloadPlayQueueManager()
         return true
     }
-    private fun tryRecoverFromYouTubeMediaUrlFailure(error: PlaybackException): Boolean {
+    private fun tryRecoverFromMediaUrlFailure(error: PlaybackException): Boolean {
         val item = player.playQueue?.item ?: return false
-        if (!PlayerHttpErrorRecovery.isRecoverableYouTubeMediaUrlFailure(error, item)) {
+        if (!PlayerHttpErrorRecovery.isRecoverableMediaUrlFailure(error, item)) {
             return false
         }
 
@@ -707,11 +717,11 @@ internal class PlayerErrorController(
         if (attempt == null) {
             Log.w(
                 Player.TAG,
-                "YouTube media URL recovery exhausted after " +
+                "Media URL recovery exhausted after " +
                     "${PlayerHttpErrorRecovery.RecoveryGuard.MAX_ATTEMPTS} attempts"
             )
             cancelPendingMediaUrlRecovery()
-            invalidateYouTubeMediaCaches(item)
+            invalidateMediaCaches(item)
             recoveryGuard.reset()
             if (tryRecoverFromLiveDashHttpFailure(error, item) ||
                 tryRecoverFromRejectedYouTubeVideo(error, item)
@@ -750,7 +760,7 @@ internal class PlayerErrorController(
             val responseCode = PlayerHttpErrorRecovery.findInvalidResponseCode(error)
             Log.w(
                 Player.TAG,
-                "Refreshing YouTube StreamInfo after recoverable media URL failure" +
+                "Refreshing StreamInfo after recoverable media URL failure" +
                     " (status=${responseCode ?: "network"}, attempt=${attempt.number}/" +
                     "${PlayerHttpErrorRecovery.RecoveryGuard.MAX_ATTEMPTS})"
             )
@@ -761,7 +771,7 @@ internal class PlayerErrorController(
                 .ifPresent { stream ->
                     videoResolver.rejectVideoStreamOnce(recoveryItemUrl, stream.itag)
                 }
-            invalidateYouTubeMediaCaches(item)
+            invalidateMediaCaches(item)
             player.reloadPlayQueueManager()
         }
         pendingMediaUrlRecovery = recovery
@@ -823,8 +833,10 @@ internal class PlayerErrorController(
         pendingMediaUrlRecovery = null
     }
 
-    private fun invalidateYouTubeMediaCaches(item: PlayQueueItem) {
-        PlayerDataSource.invalidateYoutubeManifestCaches()
+    private fun invalidateMediaCaches(item: PlayQueueItem) {
+        if (PlayerHttpErrorRecovery.isYouTubeService(item.serviceId)) {
+            PlayerDataSource.invalidateYoutubeManifestCaches()
+        }
         InfoCache.getInstance().removeInfo(item.serviceId, item.url, InfoCache.Type.STREAM)
     }
 

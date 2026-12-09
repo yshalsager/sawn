@@ -4,6 +4,66 @@ Release history is listed newest first. The number beside each release is its An
 
 ## Unreleased
 
+## WizeStream 1.64.0 (`1064000`)
+
+### Home, subscriptions and navigation
+
+- Customize individual Home tab names, icon/text presentation and colors, subscription group colors and sidebar visibility independently per profile.
+- Add an optional toolbar profile selector and a privacy-aware Resume playback Quick Settings tile on supported Android versions. Source-specific tiles remain follow-ups.
+- Preserve Home navigation across playback-widget re-entry and fragment replacement, keep subscription separators in service-scoped lists, and collapse shared History, playlist and channel controls during scrolling.
+- Confirm bulk watched actions for cached channel groups before writing progress; provide guarded Recent Actions undo without creating synthetic History visits. Offer whole-keyword matching for literal content filters.
+
+### Playback, radio and local media
+
+- Defer automatic fullscreen rotation until current-video geometry is known, add reverse landscape tools, keep player actions within available width and preserve the previous video's playback timestamp.
+- Validate live-window ownership and stale playback positions during accelerated DVR catch-up and resume. Extend slow Chromecast receiver loading, recover expired media URLs and improve legacy Android video recovery.
+- Add Live Radio volume boost, Find radio station and Switch to Player actions without replacing the active queue. Keep shared live chat feeds active for their collectors and retry failed realtime translations after a cooldown.
+- Discover bounded embedded Matroska/WebM subtitle metadata when the platform extractor reports none. Metadata discovery does not guarantee subtitle playback support.
+- Preserve Bandcamp genre metadata, bind MP3 metadata editing to the originally selected document, and discard selected download artwork after explicit cancellation. Validate storyboard frame geometry.
+
+### Performance, memory and reliability
+
+- Reduce History selection, sorting and queue hydration overhead; use compact lazy playback queues and batch Media3 timeline placeholder insertion. Bound local playback-state queries to 400-row windows while preserving duplicate occurrences and profiles.
+- Reduce local playlist loading, filtering and sorting allocations, keep recent-action dialogs from retaining undo payloads, and bound disposable Coil image disk caching to 128 MiB on ordinary devices or 64 MiB on low-RAM devices. These are image-cache limits, not total application cache or heap limits.
+- Extend the 67,000-entry History workload with Unicode search, title ordering and bounded metadata-window checks. Preserve the existing six-tab active-playback stress test.
+- Serialize Device Sync listener retirement and replacement, repair discovery and recover signed invitations through bounded LAN rediscovery. Add trusted-peer restart and synchronization regression coverage.
+- Improve download checkpoint atomicity, interrupted local profile cleanup, settings indicator indexing, theme preview draft handling and plugin update-state decoding.
+
+### Privacy, plugins and experimental native MP3
+
+- Keep playback queues that start in or enter incognito from writing automatic History, progress and recommendation data even after incognito is disabled. Protect activity windows, request reduced personalized IME learning and disable disk caching for shared private image requests.
+- Add an optional, disabled-by-default restriction on common explicit saving actions in incognito. Preserve imports, incoming synchronization and ordinary saving outside incognito.
+- Support optional provider-defined native kiosk filters, exact-scope continuation and refresh, and opt-in private remembered selections. Existing native API 2.0 and legacy plugin contracts remain compatible.
+- Add isolated plugin runtime IPC, host authorization, request lifecycle and verified read-only executable staging foundations. Production plugin sandbox routing and host-mediated execution are not enabled.
+- Integrate opt-in native LAME MP3 encoding with complete Java fallback, end-to-end conversion tests, native release reproducibility checks, a physical ARM benchmark harness and source/relinking qualification. Ordinary releases continue using Java LAME; native default enablement requires physical-device and distribution acceptance.
+- Physical-device confirmation of reported memory, stuttering, synchronization, fullscreen, subtitle and other playback issues remains outstanding. Automated regression coverage and diagnostic work do not establish resolution of every reported issue.
+
+## WizeStream 1.63.0 (`1063000`)
+
+### Settings and plugins
+
+- Organize settings into expandable sections, highlight newly available settings across app updates, and provide a What's new in settings destination. Add an optional preference for original YouTube video titles when available.
+- Keep plugin installation dialog actions accessible, add manual update checks for installed plugins, refresh update offers, and preserve compatibility, source consent, signature and publisher checks.
+- Support mixed stream, playlist and channel items in plugin discovery kiosks; add pull-to-refresh, bounded idle refresh and locale-aware cache invalidation. Update the plugin development template for locale-aware kiosks.
+- Refresh discovery personalization when preferences or profiles change, normalize matching text, and scope watched-history filtering to the active profile.
+- Preview literal blocked-keyword matches and add bounded saved proxy endpoint and isolated credential storage foundations.
+
+### Local media, radio and Android Auto
+
+- Load local playlists without waiting for uploader artwork repair; run bounded artwork work independently. Add searchable custom channel and playlist pickers.
+- Clarify saved radio station metadata and expose distinct Play station and Search song actions in song history. Add bounded local radio artwork decoding and profile-scoped storage foundations; local image-picker and backup integration are not included.
+- Expose the cached What's New subscription feed in Android Auto, loading bounded feed rows on demand. Physical head-unit verification remains outstanding.
+- Probe high-resolution YouTube download artwork, preserve independently available storyboard qualities and retry preferred storyboard quality on another page.
+- Extend Android regression coverage for safe MP3 metadata copies and radio artwork storage quotas; measure MP3 conversion stages separately without replacing the production encoder.
+
+### Playback, memory and reliability
+
+- Recover live chat after sustained healthy polling and improve trusted paired-device address recovery without retrying security failures.
+- Release disposable extractor results under memory pressure, bound recommendation observation allocation, and retire queued recommendation learning across playback lifecycle changes.
+- Avoid oversized related-item fragment state and recover missing related items through extraction. Install the restored fragment host before profile-triggered restart.
+- Guard Recent Actions undo against stale profile selections. Extend fullscreen panel and Android 10 title-rendering diagnostics.
+- Physical-device memory, synchronization, rendering and playback reports still require verification. Actual on-device translation latency and native Android MP3 acceleration are not established.
+
 ## WizeStream 1.62.0 (`1062000`)
 
 ### Local and downloaded media

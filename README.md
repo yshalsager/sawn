@@ -123,18 +123,18 @@ release. See the [release history](docs/changelogs.md) and [published releases](
 for version-specific availability.
 
 The latest published release is
-[**WizeStream 1.61.0 (5 December 2026)**](https://github.com/wizdom13/WizeStream/releases/tag/v1.61.0),
-tagged at [`04d5f9cb`](https://github.com/wizdom13/WizeStream/tree/04d5f9cb53fab997efcb5b3c40a5e98bf18ac957),
-with Android version code **1061000**. See the
-[numbered release notes](docs/changelogs.md#wizestream-1610-1061000)
+[**WizeStream 1.63.0 (6 December 2026)**](https://github.com/wizdom13/WizeStream/releases/tag/v1.63.0),
+tagged at [`ad4d51ce`](https://github.com/wizdom13/WizeStream/tree/ad4d51ce7934ad8fc93041c5ec9e1a5d49ee1054),
+with Android version code **1063000**. See the
+[numbered release notes](docs/changelogs.md#wizestream-1630-1063000)
 and [published releases](https://github.com/wizdom13/WizeStream/releases) for version-specific details.
 
 The existing comparison below remains pinned to its reviewed 1.59.0 snapshot. Changes
-merged to `pipe` after the 1.61.0 tag are development changes, not yet part of that release.
+merged to `pipe` after the 1.63.0 tag are development changes, not yet part of that release.
 
-The current source is being prepared as **WizeStream 1.62.0 (`1062000`)**, with
-[numbered release notes](docs/changelogs.md#wizestream-1620-1062000) dated 5 December 2026.
-**1.61.0 remains the latest published release.**
+The current source is being prepared as **WizeStream 1.64.0 (`1064000`)**, with
+[numbered release notes](docs/changelogs.md#wizestream-1640-1064000) dated 8 December 2026.
+**1.63.0 remains the latest published release.**
 
 Recent releases add completed-HLS downloads, muted and single-channel feed refresh, retained alerts,
 plugin installation from projects/files and reviewed updates, richer playlist filters, channel activity,
@@ -169,10 +169,23 @@ local-media popup playback and chapters; upcoming-stream feed improvements; Mate
 and tablet layouts; MP3 conversion I/O and offline SponsorBlock cancellation improvements.
 Translation requires compatible Android 12+ on-device language support.
 
-**Prepared for 1.62.0 (unreleased):** expanded local-media filters, Bandcamp and SoundCloud
+**Included in 1.62.0:** expanded local-media filters, Bandcamp and SoundCloud
 metadata, verified MP3 metadata copies, additional chapter and subtitle details, fullscreen
 and live-chat improvements, channel refresh, country changes, timed URL copying, and backup,
 synchronization, playback and memory improvements. Device-specific verification remains outstanding.
+
+**Included in 1.63.0:** expandable settings and new-setting indicators,
+optional original YouTube titles, manual plugin update checks, mixed-item discovery and locale
+refresh, faster local playlists, radio song history actions, cached Android Auto subscriptions,
+and further artwork, restoration, live-chat and memory improvements. Local radio artwork and
+saved proxy storage are foundations, not complete user-facing features.
+
+**Prepared for 1.64.0 (unreleased):** profile-scoped Home and subscription customization,
+collapsible list controls, bulk watched actions with guarded undo, more efficient History
+and playlist loading, bounded image disk caching, portrait fullscreen reconciliation,
+radio and subtitle metadata improvements, and additional Device Sync and incognito protections.
+Native MP3 remains an opt-in candidate and production plugin isolation is not enabled.
+Device-specific stability and performance reports still require verification.
 
 ---
 

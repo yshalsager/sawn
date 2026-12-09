@@ -38,7 +38,8 @@ class Libp2pSyncNode(
     private val onRemotePlaybackReceived: (String, RemotePlaybackRequest) -> RemotePlaybackResponse =
         { _, request ->
             RemotePlaybackResponse(false, request.requestId, error = "Remote playback unavailable")
-        }
+        },
+    private val pairingAddressResolver: (String) -> List<String> = { emptyList() }
 ) {
     private val identity = stateRepository.loadOrCreateIdentity()
     private val requestDispatcher = SyncRequestDispatcher()
@@ -187,7 +188,11 @@ class Libp2pSyncNode(
         val discoveredAddresses = runCatching {
             peerAddressResolver(peer)
         }.getOrElse { error ->
-            if (DeviceSyncTransportRecovery.isCancellation(error)) throw error
+            if (DeviceSyncTransportRecovery.isCancellation(error) ||
+                DeviceSyncTransportRecovery.isSecurityFailure(error)
+            ) {
+                throw error
+            }
             emptyList()
         }
         if (discoveredAddresses.isEmpty()) {
@@ -309,14 +314,23 @@ class Libp2pSyncNode(
             throw PairingException("The remote network addresses are invalid", error)
         }
 
-        val streamPromise = pairingProtocol.dial(currentHost, remotePeerId, *remoteAddresses)
-        val controller = try {
-            awaitSyncController(streamPromise.controller, PAIR_TIMEOUT_SECONDS) { it.close() }
+        val invitedPeer = pairingSecurity.invitationToTrustedPeer(invitation)
+        val connection = try {
+            PairingDialRecovery.open(invitedPeer, pairingAddressResolver) { peer ->
+                val addresses = if (peer.addresses == invitation.addresses) remoteAddresses else parseAddresses(remotePeerId, peer.addresses)
+                val promise = pairingProtocol.dial(currentHost, remotePeerId, *addresses)
+                awaitSyncController(promise.controller, PAIR_TIMEOUT_SECONDS) { it.close() }
+            }
         } catch (error: Exception) {
+            DeviceSyncTransportRecovery.requireActive(error)
             throw PairingException("Could not reach the other device", error)
         }
+        val controller = connection.controller
 
         try {
+            // A signed invitation may expire during rediscovery. Never replay the token or
+            // send it until the authenticated protocol stream has been established.
+            pairingSecurity.verifyInvitation(invitation)
             val request = pairingSecurity.createPairingRequest(
                 identity = identity,
                 deviceName = deviceName,
@@ -329,7 +343,7 @@ class Libp2pSyncNode(
                 throw PairingException(response.error ?: "The other device rejected pairing")
             }
 
-            val trustedPeer = pairingSecurity.invitationToTrustedPeer(invitation)
+            val trustedPeer = pairingSecurity.invitationToTrustedPeer(invitation).copy(addresses = connection.peer.addresses)
             stateRepository.saveTrustedPeer(trustedPeer)
             runCatching(onTrustedPeerSaved)
             return trustedPeer
@@ -382,6 +396,7 @@ class Libp2pSyncNode(
                 controller.close()
             }
 
+            DeviceSyncTransportRecovery.requireActive()
             val applied = engine.handleResponse(response)
             recordSyncStatus(
                 recordStatus,
@@ -440,6 +455,7 @@ class Libp2pSyncNode(
 
         try {
             while (true) {
+                DeviceSyncTransportRecovery.requireActive()
                 if (rounds >= MAX_SYNC_ROUNDS) {
                     throw SubscriptionSyncException(
                         "Synchronization needs too many batches; run it again to continue"
@@ -473,6 +489,7 @@ class Libp2pSyncNode(
                     controller.close()
                 }
 
+                DeviceSyncTransportRecovery.requireActive()
                 val applied = engine.handleResponse(peer.peerId, response)
                 sentChanges += request.changes.size
                 receivedChanges += response.changes.size
@@ -541,6 +558,7 @@ class Libp2pSyncNode(
 
         try {
             while (true) {
+                DeviceSyncTransportRecovery.requireActive()
                 if (rounds >= MAX_SYNC_ROUNDS) {
                     throw PlaylistSyncException(
                         "Playlist synchronization needs too many batches; run it again to continue"
@@ -574,6 +592,7 @@ class Libp2pSyncNode(
                     controller.close()
                 }
 
+                DeviceSyncTransportRecovery.requireActive()
                 val applied = engine.handleResponse(peer.peerId, response)
                 sentChanges += request.changes.size
                 receivedChanges += response.changes.size
@@ -641,6 +660,7 @@ class Libp2pSyncNode(
 
         try {
             while (true) {
+                DeviceSyncTransportRecovery.requireActive()
                 if (rounds >= MAX_SYNC_ROUNDS) {
                     throw HistorySyncException(
                         "History synchronization needs too many batches; run it again to continue"
@@ -682,6 +702,7 @@ class Libp2pSyncNode(
                     controller.close()
                 }
 
+                DeviceSyncTransportRecovery.requireActive()
                 val applied = engine.handleResponse(
                     peer.peerId,
                     category,
@@ -756,6 +777,7 @@ class Libp2pSyncNode(
 
         try {
             while (true) {
+                DeviceSyncTransportRecovery.requireActive()
                 if (rounds >= MAX_SYNC_ROUNDS) {
                     throw StructuredPreferenceSyncException(
                         "Structured preference synchronization needs too many batches; " +
@@ -791,6 +813,7 @@ class Libp2pSyncNode(
                     controller.close()
                 }
 
+                DeviceSyncTransportRecovery.requireActive()
                 val applied = engine.handleResponse(
                     peer.peerId,
                     category,
@@ -1129,8 +1152,14 @@ class Libp2pSyncNode(
         remotePeerId: PeerId,
         addresses: List<String>
     ): Array<Multiaddr> {
-        if (addresses.isEmpty() || addresses.size > MAX_PAIRING_ADDRESSES) {
-            throw SubscriptionSyncException("The trusted device has no valid network address")
+        if (addresses.isEmpty()) {
+            throw SubscriptionSyncException(
+                "The trusted device has no valid network address",
+                TrustedPeerAddressUnavailableException()
+            )
+        }
+        if (addresses.size > MAX_PAIRING_ADDRESSES) {
+            throw SubscriptionSyncException("The trusted device has too many network addresses")
         }
         return try {
             addresses.map(::Multiaddr)

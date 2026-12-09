@@ -73,8 +73,6 @@ import org.schabi.newpipe.learning.LearningMode;
 import org.schabi.newpipe.learning.LearningPlaylistNotesDialog;
 import org.schabi.newpipe.learning.LearningPlaylistProgress;
 import org.schabi.newpipe.player.playqueue.PlayQueue;
-import org.schabi.newpipe.player.playqueue.LocalMediaPlayQueue;
-import org.schabi.newpipe.player.playqueue.PlayQueueItem;
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue;
 import org.schabi.newpipe.profiles.ProfileManager;
 import org.schabi.newpipe.util.DeviceUtils;
@@ -374,9 +372,10 @@ public class LocalPlaylistFragment extends BaseLocalListFragment<List<PlaylistSt
                 }, error -> showError(new ErrorInfo(error,
                         UserAction.REQUESTED_BOOKMARK, "Loading playlist notes"))));
 
-        playlistManager.getPlaylistStreams(playlistId)
+        playlistManager.getPlaylistStreamsWithArtwork(requireContext(), playlistId)
                 .onBackpressureLatest()
-                .observeOn(AndroidSchedulers.mainThread())
+                // A playlist emission may contain thousands of rows. Do not prefetch 128 lists.
+                .observeOn(AndroidSchedulers.mainThread(), false, 1)
                 .subscribe(getPlaylistObserver());
     }
 
@@ -774,13 +773,13 @@ public class LocalPlaylistFragment extends BaseLocalListFragment<List<PlaylistSt
             return;
         }
 
-        itemListAdapter.clearStreamItemList();
         updateLearningProgress(result);
         unfilteredItems.clear();
         unfilteredItems.addAll(result);
         setStreamCountAndOverallDuration(result);
 
         if (result.isEmpty()) {
+            itemListAdapter.clearStreamItemList();
             showEmptyState();
             return;
         }
@@ -844,14 +843,14 @@ public class LocalPlaylistFragment extends BaseLocalListFragment<List<PlaylistSt
                         itemTouchHelper.startDrag(holder);
                     }
                 });
-        itemListAdapter.setSeparators(isPlaylistFiltered()
-                || isPlaylistSortActive() ? null : separators::labels, this::editSeparatorRow);
         final List<PlaylistStreamEntry> displayedItems = LocalPlaylistFiltering.itemsForDisplay(
                 unfilteredItems, selectedStreamFilters, contextualSearchQuery, noteSearchText,
                 LocalPlaylistSortMode.fromName(playlistSortName));
-        itemListAdapter.clearStreamItemList();
-        itemListAdapter.setItemHandleEnabled(editMode && !isPlaylistFiltered());
-        itemListAdapter.addItems(displayedItems);
+        final boolean filtered = isPlaylistFiltered();
+        itemListAdapter.setItemHandleEnabled(editMode && !filtered);
+        itemListAdapter.replaceItemsAndSeparators(displayedItems,
+                filtered || isPlaylistSortActive() ? null : separators::labels,
+                this::editSeparatorRow);
 
         if (itemTouchHelper != null) {
             itemTouchHelper.attachToRecyclerView(isPlaylistFiltered() ? null : itemsList);
@@ -1571,13 +1570,7 @@ public class LocalPlaylistFragment extends BaseLocalListFragment<List<PlaylistSt
                 ? unfilteredItems : infoItems;
         final int selectedIndex = learning && index >= 0 && index < infoItems.size()
                 ? Math.max(0, orderedItems.indexOf(infoItems.get(index))) : index;
-        final List<PlayQueueItem> queueItems = new ArrayList<>(orderedItems.size());
-        for (final LocalItem item : orderedItems) {
-            if (item instanceof PlaylistStreamEntry) {
-                queueItems.add(((PlaylistStreamEntry) item).toPlayQueueItem());
-            }
-        }
-        final PlayQueue queue = new LocalMediaPlayQueue(queueItems, selectedIndex);
+        final PlayQueue queue = LocalPlaylistPlaybackQueue.create(orderedItems, selectedIndex);
         if (learning) {
             queue.setLearningPlaylistContext(new LearningPlaylistContext(
                     LearningContentManager.localPlaylistSourceId(playlistId), name,

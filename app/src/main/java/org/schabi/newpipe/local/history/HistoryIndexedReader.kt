@@ -12,9 +12,10 @@ import org.schabi.newpipe.database.history.dao.StreamHistoryDAO
 import org.schabi.newpipe.database.history.model.HistoryChronologicalRow
 import org.schabi.newpipe.database.history.model.HistoryIndexRow
 import org.schabi.newpipe.database.stream.StreamStatisticsEntry
+import org.schabi.newpipe.player.playqueue.LazyQueueItems
 import org.schabi.newpipe.player.playqueue.LocalMediaPlayQueue
 import org.schabi.newpipe.player.playqueue.PlayQueue
-import org.schabi.newpipe.player.playqueue.PlayQueueItem
+import org.schabi.newpipe.player.playqueue.QueueItemSeed
 
 /** Stable ordered IDs and dates only; no StreamEntity, thumbnail, or filter projection is retained. */
 internal class HistorySelectionIndex private constructor(
@@ -46,19 +47,53 @@ internal class HistorySelectionIndex private constructor(
             criteria: HistorySelectionCriteria,
             sortMode: String
         ): HistorySelectionIndex {
+            // The database already supplies latest-played ordering. For unsorted selections,
+            // build primitive arrays directly instead of retaining a second list of row references.
+            if (sortMode == "LAST_PLAYED") {
+                if (criteria.isUnfiltered()) return compact(rows)
+                var ids = LongArray(minOf(rows.size, 256))
+                var dates = LongArray(ids.size)
+                var count = 0
+                for (row in rows) {
+                    if (!criteria.matches(row)) continue
+                    if (count == ids.size) {
+                        val capacity = ids.size + minOf(ids.size, rows.size - ids.size)
+                        ids = ids.copyOf(capacity)
+                        dates = dates.copyOf(capacity)
+                    }
+                    ids[count] = row.streamId
+                    dates[count] = row.latestAccessDate.toInstant().toEpochMilli()
+                    count++
+                }
+                return if (count == ids.size) {
+                    HistorySelectionIndex(ids, dates)
+                } else {
+                    HistorySelectionIndex(ids.copyOf(count), dates.copyOf(count))
+                }
+            }
             val selected = if (criteria.isUnfiltered()) rows else rows.filter(criteria::matches)
             val ordered = when (sortMode) {
                 "EARLIEST_PLAYED" -> selected.sortedWith(compareBy<HistoryIndexRow> { it.latestAccessDate }.thenBy { it.streamId })
+
                 "MOST_PLAYED" -> selected.sortedWith(compareByDescending<HistoryIndexRow> { it.watchCount }.thenByDescending { it.latestAccessDate })
+
                 "LEAST_PLAYED" -> selected.sortedWith(compareBy<HistoryIndexRow> { it.watchCount }.thenByDescending { it.latestAccessDate })
-                "TITLE" -> selected.sortedWith(compareBy<HistoryIndexRow> { it.title.lowercase(Locale.ROOT) }.thenByDescending { it.latestAccessDate })
+
+                "TITLE" -> selected.map { TitleSortRow(it, it.title.lowercase(Locale.ROOT)) }
+                    .sortedWith(compareBy<TitleSortRow> { it.key }.thenByDescending { it.row.latestAccessDate })
+                    .map { it.row }
+
                 else -> selected
             }
-            return HistorySelectionIndex(
-                LongArray(ordered.size) { ordered[it].streamId },
-                LongArray(ordered.size) { ordered[it].latestAccessDate.toInstant().toEpochMilli() }
-            )
+            return compact(ordered)
         }
+
+        private data class TitleSortRow(val row: HistoryIndexRow, val key: String)
+
+        private fun compact(rows: List<HistoryIndexRow>) = HistorySelectionIndex(
+            LongArray(rows.size) { rows[it].streamId },
+            LongArray(rows.size) { rows[it].latestAccessDate.toInstant().toEpochMilli() }
+        )
     }
 }
 
@@ -76,6 +111,9 @@ internal class HistoryIndexedReader(
             (sortMode == "LAST_PLAYED" || sortMode == "EARLIEST_PLAYED")
         ) {
             dao.getChronologicalIndexForProfile(profileId, sortMode == "EARLIEST_PLAYED")
+                .map { HistorySelectionIndex.chronological(it) }
+        } else if (criteria.isDateOnly() && sortMode != "TITLE") {
+            dao.getCompactSelectionIndexForProfile(profileId, sortMode, criteria.dateFrom, criteria.dateTo)
                 .map { HistorySelectionIndex.chronological(it) }
         } else {
             dao.getStatisticsIndexForProfile(profileId)
@@ -96,19 +134,24 @@ internal class HistoryIndexedReader(
             .subscribeOn(Schedulers.io())
     }
 
-    /** Explicit playback owns a full queue, but does not retain display rows between batches. */
+    /** Snapshot ordered playback metadata on IO; materialize item objects only on demand. */
     fun readQueue(index: HistorySelectionIndex, start: Int): Single<PlayQueue> {
         require(start in 0 until index.size)
         val pageSize = HistoryPageReader.MAX_PAGE_SIZE
         val pageCount = (index.size - 1) / pageSize + 1
         return Flowable.range(0, pageCount)
             .concatMapSingle { page ->
-                readWindow(index, page * pageSize, pageSize).map { rows ->
-                    rows.map(StreamStatisticsEntry::toPlayQueueItem)
+                val ids = index.windowIds(page * pageSize, pageSize)
+                dao.getQueueWindowForProfile(profileId, ids).map { rows ->
+                    val byId = rows.associateBy { it.streamId }
+                    check(byId.size == ids.size) { "History selection changed; reload the index" }
+                    ids.map { id ->
+                        QueueItemSeed.from(checkNotNull(byId[id]) { "History selection changed; reload the index" })
+                    }
                 }
             }
-            .collect({ ArrayList<PlayQueueItem>(index.size) }, { queue, page -> queue.addAll(page) })
-            .map<PlayQueue> { LocalMediaPlayQueue(it, start) }
+            .collect({ ArrayList<QueueItemSeed>(index.size) }, { queue, page -> queue.addAll(page) })
+            .map<PlayQueue> { LocalMediaPlayQueue(LazyQueueItems.fromSeeds(it), start) }
             .subscribeOn(Schedulers.io())
     }
 

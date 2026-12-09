@@ -129,7 +129,7 @@ object MusiclessDownload {
         if (wasCancelled(mission.psAlgorithm)) {
             MusiclessFiles.recordCancellation(mission)
         } else {
-            us.shandian.giga.util.Utility.writeToFile(mission.metadata, mission)
+            us.shandian.giga.get.MissionMetadataStore.write(mission.metadata, mission)
         }
     }
 
@@ -137,7 +137,7 @@ object MusiclessDownload {
     fun deleteMissionRecord(mission: DownloadMission): Boolean {
         val record = mission.metadata ?: return true
         val cancelled = wasCancelled(mission.psAlgorithm)
-        val result = if (cancelled) MusiclessFiles.retireRecord(record) else record.delete()
+        val result = if (cancelled) MusiclessFiles.retireRecord(record) else us.shandian.giga.get.MissionMetadataStore.delete(record)
         if (result || !cancelled) mission.metadata = null
         return result
     }

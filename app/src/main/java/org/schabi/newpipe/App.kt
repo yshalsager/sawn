@@ -4,6 +4,8 @@ import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
+import android.os.Process
 import android.util.Log
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationManagerCompat
@@ -11,6 +13,8 @@ import androidx.core.content.getSystemService
 import androidx.preference.PreferenceManager
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.allowRgb565
@@ -47,7 +51,10 @@ import org.schabi.newpipe.sync.DeviceSyncBackgroundScheduler
 import org.schabi.newpipe.sync.DeviceSyncManager
 import org.schabi.newpipe.util.AiSListSyncWorker
 import org.schabi.newpipe.util.BridgeStateSaverInitializer
+import org.schabi.newpipe.util.InfoCache
 import org.schabi.newpipe.util.Localization
+import org.schabi.newpipe.util.MemoryPressureCachePolicy
+import org.schabi.newpipe.util.ProcessCacheBudget
 import org.schabi.newpipe.util.ServiceHelper
 import org.schabi.newpipe.util.StateSaver
 import org.schabi.newpipe.util.ThemeHelper
@@ -88,12 +95,15 @@ open class App :
 
     override fun attachBaseContext(base: Context?) {
         super.attachBaseContext(base)
-        initACRA()
+        if (!isIsolatedRuntime()) initACRA()
     }
+
+    protected fun isIsolatedRuntime(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && Process.isIsolated()
 
     override fun onCreate() {
         super.onCreate()
 
+        if (isIsolatedRuntime()) return
         instance = this
 
         // ACRA starts a separate process to deliver reports. WorkManager is only
@@ -120,6 +130,7 @@ open class App :
         // Initialize settings first because other initializations can use its values
         org.schabi.newpipe.learning.LearningDifficulty.migrate(this)
         NewPipeSettings.initSettings(this)
+        org.schabi.newpipe.local.history.IncognitoActivityPrivacy(this)
         org.schabi.newpipe.network.VpnNetworkPolicy.install(this)
         org.schabi.newpipe.network.VpnWebSocketPolicy.install()
         if (org.schabi.newpipe.player.musicless.MusiclessPrefs.isOn(this)) {
@@ -151,6 +162,7 @@ open class App :
             Localization.getPreferredLocalization(this),
             Localization.getPreferredContentCountry(this)
         )
+        InfoCache.getInstance().configureBudget(ProcessCacheBudget.extractorUnits(getSystemService<ActivityManager>()?.isLowRamDevice == true))
         contentCountryListener = ContentCountryPreferences.observe(this)
         // Register installed services before restoring state or scheduling provider work.
         // Recovery mode leaves external code unloaded so plugin settings remain reachable.
@@ -190,6 +202,7 @@ open class App :
         }
         configureRxJavaErrorHandler()
         if (!safeModeActive) {
+            org.schabi.newpipe.profiles.ProfileCleanupWorker.scheduleIfPending(this)
             initializeDeviceSyncScheduling()
             org.schabi.newpipe.local.feed.service.BackgroundFeedRefreshWorker.initialize(this)
             runCatching {
@@ -199,6 +212,23 @@ open class App :
             }
         } else {
             Log.i(TAG, "Crash recovery mode is active; background startup work is disabled")
+        }
+    }
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Do not initialize the extractor cache in the ACRA or restart helper process.
+        if (::contentCountryListener.isInitialized) {
+            MemoryPressureCachePolicy.apply(level, InfoCache.getInstance())
+        }
+    }
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (::contentCountryListener.isInitialized) {
+            InfoCache.getInstance().clearCache()
         }
     }
 
@@ -229,6 +259,15 @@ open class App :
             .memoryCache {
                 MemoryCache.Builder()
                     .maxSizePercent(this, imageMemoryCachePercent(isLowRamDevice))
+                    .build()
+            }
+            .diskCache {
+                // Reuse Coil's existing cache directory. Only its own eviction policy
+                // may remove entries; never recursively delete the application's cache.
+                DiskCache.Builder()
+                    .directory(context.cacheDir.resolve("image_cache"))
+                    .maxSizePercent(0.02)
+                    .maximumMaxSizeBytes(ProcessCacheBudget.imageDiskMaxBytes(isLowRamDevice))
                     .build()
             }
             .crossfade(true)
@@ -405,7 +444,7 @@ open class App :
         private val TAG = App::class.java.toString()
 
         internal fun imageMemoryCachePercent(isLowRamDevice: Boolean): Double {
-            return if (isLowRamDevice) 0.10 else 0.20
+            return ProcessCacheBudget.imageMemoryFraction(isLowRamDevice)
         }
 
         @JvmStatic

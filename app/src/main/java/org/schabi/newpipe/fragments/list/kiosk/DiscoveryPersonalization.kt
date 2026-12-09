@@ -9,11 +9,18 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.preference.PreferenceManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.text.Normalizer
 import java.util.Locale
 import org.schabi.newpipe.NewPipeDatabase
 import org.schabi.newpipe.R
+import org.schabi.newpipe.extractor.InfoItem
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
+import org.schabi.newpipe.profiles.ProfileManager
+
+internal fun normalizeDiscoveryText(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFKC)
+    .lowercase(Locale.ROOT).replace(Regex("[\\s\\p{Z}]+"), " ").trim()
 
 internal data class DiscoveryRules(
     val interests: List<String> = emptyList(),
@@ -22,25 +29,54 @@ internal data class DiscoveryRules(
     val hideShorts: Boolean = false,
     val hideLive: Boolean = false
 ) {
-    fun apply(items: List<StreamInfoItem>, watched: Set<String>): List<StreamInfoItem> = items.filter { item ->
-        val text = "${item.name} ${item.uploaderName}".lowercase(Locale.ROOT)
-        hidden.none { text.contains(it) } &&
-            (!hideWatched || "${item.serviceId}:${item.url}" !in watched) &&
-            (!hideShorts || !item.isShortFormContent) &&
-            (!hideLive || item.streamType !in setOf(StreamType.LIVE_STREAM, StreamType.AUDIO_LIVE_STREAM))
-    }.sortedByDescending { item ->
-        val text = "${item.name} ${item.uploaderName}".lowercase(Locale.ROOT)
-        interests.count { text.contains(it) }
+    fun <T : InfoItem> apply(items: List<T>, watched: Set<String>, preserveProviderOrder: Boolean = false): List<T> {
+        val visible = items.filter { item ->
+            val text = searchableText(item)
+            val visibleStream = if (item is StreamInfoItem) {
+                (!hideWatched || "${item.serviceId}:${item.url}" !in watched) &&
+                    (!hideShorts || !item.isShortFormContent) &&
+                    (!hideLive || item.streamType !in setOf(StreamType.LIVE_STREAM, StreamType.AUDIO_LIVE_STREAM))
+            } else {
+                true
+            }
+            hidden.none { text.contains(it) } && visibleStream
+        }
+        return if (preserveProviderOrder) {
+            visible
+        } else {
+            visible.sortedByDescending { item ->
+                val text = searchableText(item)
+                interests.count { text.contains(it) }
+            }
+        }
+    }
+
+    private fun searchableText(item: InfoItem): String {
+        val uploader = when (item) {
+            is StreamInfoItem -> item.uploaderName
+            is PlaylistInfoItem -> item.uploaderName
+            else -> ""
+        }
+        return normalizeDiscoveryText("${item.name} ${uploader.orEmpty()}")
     }
 }
 
-class DiscoveryPersonalization private constructor(private val rules: DiscoveryRules, private val watched: Set<String>) {
-    fun apply(items: List<StreamInfoItem>): List<StreamInfoItem> = rules.apply(items, watched)
+class DiscoveryPersonalization private constructor(
+    private val rules: DiscoveryRules,
+    private val watched: Set<String>,
+    private val profileId: String
+) {
+    fun <T : InfoItem> apply(items: List<T>): List<T> = rules.apply(items, watched)
+
+    fun <T : InfoItem> apply(items: List<T>, preserveProviderOrder: Boolean): List<T> = rules.apply(items, watched, preserveProviderOrder)
+
+    /** Restored and offscreen kiosks may hold settings from before another kiosk edited them. */
+    fun isCurrent(context: Context): Boolean = profileId == ProfileManager.getActiveProfileId(context) && rules == rules(context)
 
     companion object {
         private const val PREFIX = "discovery_"
 
-        private fun terms(text: String): List<String> = text.split(',', '\n').map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.distinct().take(100)
+        private fun terms(text: String): List<String> = text.split(',', '\n').map(::normalizeDiscoveryText).filter { it.isNotEmpty() }.distinct().take(100)
 
         private fun rules(context: Context): DiscoveryRules {
             val prefs = PreferenceManager.getDefaultSharedPreferences(context)
@@ -55,14 +91,15 @@ class DiscoveryPersonalization private constructor(private val rules: DiscoveryR
 
         /** Call on an IO scheduler: history is consulted only when requested. */
         @JvmStatic
-        fun load(context: Context): DiscoveryPersonalization {
+        fun load(context: Context): DiscoveryPersonalization = load(context) { profile ->
+            NewPipeDatabase.getInstance(context).streamHistoryDAO().discoveryWatchedKeysForProfile(profile)
+        }
+
+        internal fun load(context: Context, readWatched: (String) -> List<String>): DiscoveryPersonalization {
             val rules = rules(context)
-            val watched = if (rules.hideWatched) {
-                NewPipeDatabase.getInstance(context).streamHistoryDAO().discoveryWatchedKeys().toSet()
-            } else {
-                emptySet()
-            }
-            return DiscoveryPersonalization(rules, watched)
+            val profile = ProfileManager.getActiveProfileId(context)
+            val watched = if (rules.hideWatched) readWatched(profile).toSet() else emptySet()
+            return DiscoveryPersonalization(rules, watched, profile)
         }
 
         @JvmStatic

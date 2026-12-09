@@ -10,7 +10,6 @@ import static org.schabi.newpipe.player.helper.PlayerHelper.MinimizeMode.MINIMIZ
 import static org.schabi.newpipe.player.helper.PlayerHelper.MinimizeMode.MINIMIZE_ON_EXIT_MODE_POPUP;
 import static org.schabi.newpipe.player.helper.PlayerHelper.getMinimizeOnExitAction;
 import static org.schabi.newpipe.player.helper.PlayerHelper.getTimeString;
-import static org.schabi.newpipe.player.helper.PlayerHelper.globalScreenOrientationLocked;
 import static org.schabi.newpipe.player.notification.NotificationConstants.ACTION_PLAY_PAUSE;
 
 import android.content.Context;
@@ -71,7 +70,6 @@ import org.schabi.newpipe.player.helper.ChannelSkipDialog;
 import org.schabi.newpipe.player.helper.ChannelSkipPreferences;
 import org.schabi.newpipe.player.helper.PlaybackParameterDialog;
 import org.schabi.newpipe.player.helper.PlayerHelper;
-import org.schabi.newpipe.player.helper.PlayerRotationMode;
 import org.schabi.newpipe.player.helper.SleepTimer;
 import org.schabi.newpipe.player.helper.SleepTimerDialog;
 import org.schabi.newpipe.player.mediaitem.MediaItemTag;
@@ -223,6 +221,9 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
 
         binding.screenRotationButton.setOnClickListener(
                 makeOnClickListener(this::toggleFullscreenWithOrientation));
+        binding.reverseLandscapeButton.setOnClickListener(makeOnClickListener(() ->
+                player.getFragmentListener().ifPresent(
+                        PlayerServiceEventListener::onReverseLandscapeRequested)));
         binding.queueButton.setOnClickListener(v -> onQueueClicked());
         binding.commentsButton.setOnClickListener(v -> onCommentsClicked());
         binding.segmentsButton.setOnClickListener(v -> onSegmentsClicked());
@@ -352,6 +353,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
         binding.volumeBoostButton.setOnClickListener(null);
         filterButtons.close();
         filterButtons = null;
+        binding.reverseLandscapeButton.setOnClickListener(null);
         if (videoAdjustmentControl != null) {
             videoAdjustmentControl.close();
             videoAdjustmentControl = null;
@@ -516,6 +518,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
             @NonNull final PlaybackPresentationMode mode) {
         super.onPlaybackPresentationModeChanged(mode);
         updateListenModeUi(mode);
+        updateReverseLandscapeButton();
         if (videoAdjustmentControl != null) {
             videoAdjustmentControl.refresh();
         }
@@ -562,6 +565,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
             // Close it because when changing orientation from portrait
             // (in fullscreen mode) the size of queue layout can be larger than the screen size
             closeItemsList();
+            updateReverseLandscapeButton();
         } else if (ACTION_PLAY_PAUSE.equals(intent.getAction())) {
             // Ensure that we have audio-only stream playing when a user
             // started to play from notification's play button from outside of the app
@@ -610,6 +614,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
             binding.playbackControlRoot.setPadding(0, 0, 0, 0);
         }
         binding.itemsListPanel.setPadding(0, 0, 0, 0);
+        updateReverseLandscapeButton();
         player.getFragmentListener().ifPresent(PlayerServiceEventListener::onViewCreated);
     }
 
@@ -1483,6 +1488,13 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
         binding.screenRotationButton.setImageDrawable(AppCompatResources.getDrawable(context,
                 isFullscreen ? R.drawable.ic_fullscreen_exit
                         : R.drawable.ic_fullscreen));
+        updateReverseLandscapeButton();
+    }
+
+    private void updateReverseLandscapeButton() {
+        final boolean available = !player.isAudioOnly() && getParentActivity()
+                .map(ReverseLandscapeOrientation::isAvailable).orElse(false);
+        binding.reverseLandscapeButton.setVisibility(available ? View.VISIBLE : View.GONE);
     }
 
     private void updateVideoContentIdentity(final int serviceId,
@@ -1549,9 +1561,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
                         == FullscreenOrientationPolicy.VideoContentOrientation.LANDSCAPE;
         if (!DeviceUtils.isTv(context) && !DeviceUtils.isTablet(context)
                 && (previousContentOrientation != videoContentOrientation
-                    || globalScreenOrientationLocked(context)
-                    && PlayerRotationMode.get(context) != PlayerRotationMode.FIXED
-                    && isFullscreen && orientationSpecificContent
+                    || isFullscreen && orientationSpecificContent
                     && isLandscape() == portraitVideo)) {
             // The detail fragment knows about pending fullscreen requests. It can update an
             // in-flight landscape request when metadata identifies a portrait video.

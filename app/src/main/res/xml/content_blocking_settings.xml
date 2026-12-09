@@ -89,6 +89,21 @@
         app:iconSpaceReserved="false"
         app:singleLineTitle="false" />
 
+    <SwitchPreferenceCompat
+        android:defaultValue="false"
+        android:key="@string/blocked_keywords_whole_words_key"
+        android:summary="@string/blocked_keywords_whole_words_summary"
+        android:title="@string/blocked_keywords_whole_words_title"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
+    <Preference
+        android:key="@string/blocked_keywords_preview_key"
+        android:title="@string/blocked_keywords_preview_title"
+        android:summary="@string/blocked_keywords_preview_summary"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
     <Preference
         android:key="@string/manage_blocked_channels_key"
         android:title="@string/manage_blocked_channels_title"

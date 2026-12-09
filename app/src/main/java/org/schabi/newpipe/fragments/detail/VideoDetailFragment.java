@@ -51,10 +51,8 @@ import androidx.appcompat.content.res.AppCompatResources;
 import androidx.appcompat.widget.Toolbar;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.content.ContextCompat;
-import androidx.core.graphics.Insets;
 import androidx.core.view.OneShotPreDrawListener;
 import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.preference.PreferenceManager;
@@ -143,6 +141,7 @@ import org.schabi.newpipe.player.ui.StartFullscreenRequest;
 import org.schabi.newpipe.player.ui.TvFullscreenFocusGuard;
 import org.schabi.newpipe.player.ui.VideoPlayerUi;
 import org.schabi.newpipe.util.AiSListContentHelper;
+import org.schabi.newpipe.util.OriginalVideoTitles;
 import org.schabi.newpipe.util.Constants;
 import org.schabi.newpipe.util.DeviceUtils;
 import org.schabi.newpipe.util.EdgeToEdgeHelper;
@@ -349,6 +348,7 @@ public final class VideoDetailFragment
     @Nullable
     private PendingFullscreenTransition.ItemIdentity pendingFullscreenItem;
     private boolean playerOwnsFullscreenOrientation;
+    private boolean manualLandscapeDirection;
     private boolean userExitedFullscreenInLandscape;
 
     @Nullable
@@ -951,6 +951,9 @@ public final class VideoDetailFragment
 
     @Override
     public void onDestroyView() {
+        if (binding != null) {
+            OriginalVideoTitles.clear(binding.detailVideoTitleView);
+        }
         if (fullscreenViewportSynchronizer != null) {
             fullscreenViewportSynchronizer.close();
             fullscreenViewportSynchronizer = null;
@@ -1696,6 +1699,7 @@ public final class VideoDetailFragment
             binding.relatedItemsLayout.setVisibility(View.GONE);
         }
 
+        OriginalVideoTitles.clear(binding.detailVideoTitleView);
         binding.detailVideoTitleView.setText(item.getTitle());
         applyTitleDisplayPolicy(false);
         binding.detailToggleSecondaryControlsView.setVisibility(View.GONE);
@@ -2709,12 +2713,12 @@ public final class VideoDetailFragment
 
     static int getDetailContentTopMargin(final boolean fullscreen,
                                          final int statusBarInset) {
-        return fullscreen ? 0 : Math.max(statusBarInset, 0);
+        return DetailLayoutInsets.topMargin(fullscreen, statusBarInset);
     }
 
     static int getDetailContentStartMargin(final boolean fullscreen,
                                            final int baseStartMargin) {
-        return fullscreen ? 0 : Math.max(baseStartMargin, 0);
+        return DetailLayoutInsets.topMargin(fullscreen, baseStartMargin);
     }
 
     static int getPlayerPlaceholderBackgroundColor(final boolean fullscreen) {
@@ -2725,86 +2729,28 @@ public final class VideoDetailFragment
                                               final boolean wideDetailLayout,
                                               final int navigationBarInset,
                                               final int displayCutoutInset) {
-        if (fullscreen || wideDetailLayout) {
-            return 0;
-        }
-        return Math.max(Math.max(navigationBarInset, displayCutoutInset), 0);
+        return DetailLayoutInsets.bottomInset(fullscreen, wideDetailLayout,
+                navigationBarInset, displayCutoutInset);
     }
 
     private void updateDetailNavigationBottomInset() {
         if (binding == null || detailNavigation == null) {
             return;
         }
-
-        Insets navigationBarInsets = Insets.NONE;
-        Insets displayCutoutInsets = Insets.NONE;
-        final WindowInsetsCompat rootInsets = ViewCompat.getRootWindowInsets(binding.getRoot());
-        if (rootInsets != null) {
-            navigationBarInsets = rootInsets.getInsets(
-                    WindowInsetsCompat.Type.navigationBars());
-            displayCutoutInsets = rootInsets.getInsets(
-                    WindowInsetsCompat.Type.displayCutout());
-        }
-        final int bottomInset = getDetailNavigationBottomInset(
-                isFullscreen(), binding.relatedItemsLayout != null,
-                navigationBarInsets.bottom, displayCutoutInsets.bottom);
-
-        final ViewGroup.MarginLayoutParams navigationParams =
-                (ViewGroup.MarginLayoutParams) detailNavigation.getLayoutParams();
-        final int desiredNavigationBottomMargin = detailNavigationBaseBottomMargin + bottomInset;
-        if (navigationParams.bottomMargin != desiredNavigationBottomMargin) {
-            navigationParams.bottomMargin = desiredNavigationBottomMargin;
-            detailNavigation.setLayoutParams(navigationParams);
-        }
-
-        final ViewGroup.MarginLayoutParams pagerParams =
-                (ViewGroup.MarginLayoutParams) binding.viewPager.getLayoutParams();
-        final int desiredPagerBottomMargin = viewPagerBaseBottomMargin + bottomInset;
-        if (pagerParams.bottomMargin != desiredPagerBottomMargin) {
-            pagerParams.bottomMargin = desiredPagerBottomMargin;
-            binding.viewPager.setLayoutParams(pagerParams);
-        }
-        final ViewGroup.MarginLayoutParams directParams = (ViewGroup.MarginLayoutParams)
-                binding.directStreamDetails.getRoot().getLayoutParams();
-        if (directParams.bottomMargin != bottomInset) {
-            directParams.bottomMargin = bottomInset;
-            binding.directStreamDetails.getRoot().setLayoutParams(directParams);
-        }
+        DetailLayoutInsets.applyBottom(binding, detailNavigation,
+                detailNavigationBaseBottomMargin, viewPagerBaseBottomMargin, isFullscreen());
     }
 
     private void updateDetailContentTopMargin(final boolean fullscreen) {
         if (binding == null || activityToolbarLayout == null) {
             return;
         }
-        final int desiredTopMargin = getDetailContentTopMargin(
-                fullscreen, activityStatusBarInset);
-        final ViewGroup.MarginLayoutParams params =
-                (ViewGroup.MarginLayoutParams) binding.detailMainContent.getLayoutParams();
-        if (params.topMargin != desiredTopMargin) {
-            params.topMargin = desiredTopMargin;
-            binding.detailMainContent.setLayoutParams(params);
-        }
+        DetailLayoutInsets.applyTop(binding, fullscreen, activityStatusBarInset);
     }
 
     private void updateDetailContentStartMargins(final boolean fullscreen) {
-        if (binding == null) {
-            return;
-        }
-        setStartMargin(binding.appBarLayout,
-                getDetailContentStartMargin(fullscreen, appBarBaseStartMargin));
-        setStartMargin(binding.viewPager,
-                getDetailContentStartMargin(fullscreen, viewPagerBaseStartMargin));
-        setStartMargin(binding.directStreamDetails.getRoot(),
-                getDetailContentStartMargin(fullscreen, viewPagerBaseStartMargin));
-    }
-
-    private static void setStartMargin(@NonNull final View view, final int startMargin) {
-        final ViewGroup.MarginLayoutParams params =
-                (ViewGroup.MarginLayoutParams) view.getLayoutParams();
-        if (params.getMarginStart() != startMargin) {
-            params.setMarginStart(startMargin);
-            view.setLayoutParams(params);
-        }
+        DetailLayoutInsets.applyStart(binding, fullscreen, appBarBaseStartMargin,
+                viewPagerBaseStartMargin);
     }
 
     private void updatePinnedPlayerLayout() {
@@ -3093,6 +3039,7 @@ public final class VideoDetailFragment
         binding.detailPositionView.setVisibility(View.GONE);
         binding.positionView.setVisibility(View.GONE);
 
+        OriginalVideoTitles.clear(binding.detailVideoTitleView);
         binding.detailVideoTitleView.setText(title);
 
         applyTitleDisplayPolicy(false);
@@ -3170,7 +3117,8 @@ public final class VideoDetailFragment
         updateTabs(info);
 
         animate(binding.detailThumbnailPlayButton, !info.isUpcoming(), 200);
-        binding.detailVideoTitleView.setText(title);
+        OriginalVideoTitles.bind(binding.detailVideoTitleView, info.getServiceId(),
+                info.getUrl(), title);
 
         if (sponsorshipBadge == null) {
             sponsorshipBadge = new org.schabi.newpipe.sponsorblock.FullVideoLabelBadge(
@@ -3745,6 +3693,21 @@ public final class VideoDetailFragment
     }
 
     @Override
+    public void onReverseLandscapeRequested() {
+        if (activity == null || !isAdded() || binding == null || !isPlayerAvailable()
+                || !player.videoPlayerSelected() || player.isAudioOnly() || nativePipPrepared
+                || bottomSheetBehavior == null
+                || bottomSheetBehavior.getState() != BottomSheetBehavior.STATE_EXPANDED) {
+            return;
+        }
+        if (org.schabi.newpipe.player.ui.ReverseLandscapeOrientation.request(activity)) {
+            clearPendingFullscreenTransition();
+            playerOwnsFullscreenOrientation = true;
+            manualLandscapeDirection = true;
+        }
+    }
+
+    @Override
     public void onVideoContentOrientationChanged() {
         if (player == null || !isAdded() || activity == null) {
             return;
@@ -3758,8 +3721,8 @@ public final class VideoDetailFragment
                     getResources().getConfiguration().orientation);
         }
         // Do not enter fullscreen merely because a normal video reports its dimensions.
-        // When a fullscreen request is in flight, real dimensions supersede the temporary
-        // landscape fallback used while Media3 had not yet reported the aspect ratio.
+        // Resolve the orientation once the active item reports real dimensions, including
+        // a fullscreen request that initially preserved the current device orientation.
         if (PendingFullscreenTransition.shouldAlignToContent(ui, pendingFullscreenState)) {
             requestFullscreenOrientation(true);
         }
@@ -3783,6 +3746,7 @@ public final class VideoDetailFragment
         }
 
         if (!fullscreen) {
+            manualLandscapeDirection = false;
             // Stop forcing portrait when the user leaves fullscreen on a landscape phone.
             // Releasing our sensor/landscape lock lets Android keep its current orientation
             // according to the user's system auto-rotate setting.
@@ -3814,6 +3778,12 @@ public final class VideoDetailFragment
         final int targetOrientation = FullscreenOrientationPreference.targetOrientation(
                 activity, fullscreen, contentOrientation);
         pendingFullscreenOrientation = targetOrientation;
+        if (targetOrientation == Configuration.ORIENTATION_UNDEFINED) {
+            // Auto (match video) must not guess landscape before this item's geometry arrives.
+            // Keep any existing player-owned lock until real dimensions can replace it.
+            applyPendingFullscreenTransition(ui, currentOrientation);
+            return;
+        }
 
         // If Android is already in the requested orientation it will not emit another
         // configuration callback. Portrait fullscreen must still lock the activity so rotating
@@ -3822,14 +3792,18 @@ public final class VideoDetailFragment
         // away from the new target yet. Do not acquire a new landscape lock when Android
         // is already landscape and the player did not own the previous orientation.
         if (targetOrientation == Configuration.ORIENTATION_PORTRAIT) {
+            manualLandscapeDirection = false;
             if (activity.getRequestedOrientation() != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
                 activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
             }
             playerOwnsFullscreenOrientation = true;
         } else if (currentOrientation != targetOrientation || playerOwnsFullscreenOrientation) {
-            final int requestedOrientation =
-                    FullscreenOrientationPolicy.requestedLandscapeOrientation(
-                            PlayerRotationMode.get(activity));
+            final int requestedOrientation = org.schabi.newpipe.player.ui
+                    .ReverseLandscapeOrientation.keepManualDirection(
+                            manualLandscapeDirection && playerOwnsFullscreenOrientation,
+                            activity.getRequestedOrientation(),
+                            FullscreenOrientationPolicy.requestedLandscapeOrientation(
+                                    PlayerRotationMode.get(activity)));
             if (activity.getRequestedOrientation() != requestedOrientation) {
                 activity.setRequestedOrientation(requestedOrientation);
             }
