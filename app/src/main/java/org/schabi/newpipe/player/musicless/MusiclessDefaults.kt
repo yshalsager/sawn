@@ -42,6 +42,9 @@ object MusiclessDefaults {
             R.string.sawn_hide_youtube_shorts_key to true,
             R.string.dearrow_enable_key to true,
             R.string.dearrow_thumbnails_key to true,
+            // Original-language titles; DeArrow titles would replace them.
+            R.string.prefer_original_video_titles_key to true,
+            R.string.dearrow_titles_key to false,
             R.string.youtube_restricted_mode_enabled to true,
             R.string.show_age_restricted_content to false,
             R.string.sponsor_block_enable_key to true,

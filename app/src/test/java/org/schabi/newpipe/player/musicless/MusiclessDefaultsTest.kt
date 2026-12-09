@@ -58,6 +58,8 @@ class MusiclessDefaultsTest {
         assertEquals("ar", prefs.getString(context.getString(R.string.content_language_key), null))
         assertFalse(prefs.getBoolean(context.getString(R.string.show_age_restricted_content), true))
         assertEquals("1080p60", prefs.getString(context.getString(R.string.default_resolution_key), null))
+        assertTrue(prefs.getBoolean(context.getString(R.string.prefer_original_video_titles_key), false))
+        assertFalse(prefs.getBoolean(context.getString(R.string.dearrow_titles_key), true))
         assertEquals("system", prefs.getString(context.getString(R.string.content_country_key), null))
         assertTrue(prefs.getBoolean(context.getString(R.string.sponsor_block_enable_key), false))
         val enabledCategories = SponsorBlockCategoryConfig.ALL.filter { SponsorBlockCategoryRepository.isEnabled(context, it) }
@@ -135,6 +137,8 @@ class MusiclessDefaultsTest {
             .putBoolean(context.getString(R.string.show_next_video_key), true)
             .putBoolean(context.getString(R.string.dearrow_enable_key), false)
             .putBoolean(context.getString(R.string.dearrow_thumbnails_key), false)
+            .putBoolean(context.getString(R.string.prefer_original_video_titles_key), false)
+            .putBoolean(context.getString(R.string.dearrow_titles_key), true)
             .putBoolean(context.getString(R.string.auto_queue_key), true)
             .putBoolean(context.getString(R.string.youtube_restricted_mode_enabled), false)
             .putString(context.getString(R.string.content_language_key), "fr")
