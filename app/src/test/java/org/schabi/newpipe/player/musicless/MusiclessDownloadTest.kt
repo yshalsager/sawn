@@ -2,9 +2,17 @@ package org.schabi.newpipe.player.musicless
 
 import android.app.Application
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
+import androidx.media3.extractor.DefaultExtractorInput
+import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorOutput
+import androidx.media3.extractor.PositionHolder
+import androidx.media3.extractor.SeekMap
+import androidx.media3.extractor.TrackOutput
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -22,6 +30,7 @@ import org.robolectric.annotation.Config
 import org.schabi.newpipe.R
 import org.schabi.newpipe.download.OfflinePlaybackMetadata
 import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.streams.io.StoredDirectoryHelper
 import org.schabi.newpipe.streams.io.StoredFileHelper
 import us.shandian.giga.get.DownloadMission
 import us.shandian.giga.postprocessing.Postprocessing
@@ -42,6 +51,30 @@ class MusiclessDownloadTest {
     private fun stage(directory: File, name: String, data: String): Pair<StoredFileHelper, File> {
         val storage = MusiclessDownloadDestination.stage(context, org.schabi.newpipe.streams.io.StoredDirectoryHelper(context, Uri.fromFile(directory), ""), name)
         return storage to File(storage.uri.path!!).apply { writeText(data) }
+    }
+
+    @Test
+    fun wholeFileExportDoesNotUsePartialFragmentDurations() {
+        // FFmpeg AAC sine with -movflags +dash -frag_duration 300000.
+        val data = checkNotNull(javaClass.getResourceAsStream("/musicless/fragmented.m4a")).use { it.readBytes() }
+        val extractor = MusiclessDownload.wholeFileExtractors().createExtractors()
+            .single { it.underlyingImplementation is FragmentedMp4Extractor }
+        val durations = mutableListOf<Long>()
+        extractor.init(object : ExtractorOutput {
+            override fun track(id: Int, type: Int): TrackOutput = androidx.media3.extractor.DiscardingTrackOutput()
+            override fun endTracks() = Unit
+            override fun seekMap(seekMap: SeekMap) {
+                durations.add(seekMap.durationUs)
+            }
+        })
+        val stream = data.inputStream()
+        val input = DefaultExtractorInput(stream::read, 0, data.size.toLong())
+        val position = PositionHolder()
+        var result = extractor.read(input, position)
+        while (result == Extractor.RESULT_CONTINUE) result = extractor.read(input, position)
+        assertEquals(Extractor.RESULT_END_OF_INPUT, result)
+        assertTrue(durations.size > 1)
+        assertTrue(durations.all { it == C.TIME_UNSET })
     }
 
     @Test
@@ -130,6 +163,17 @@ class MusiclessDownloadTest {
             MusiclessModels.instance = previous
             directory.deleteRecursively()
         }
+    }
+
+    @Test
+    fun stagedSafDownloadReopensTheGrantedTree() {
+        val tree = DocumentsContract.buildTreeDocumentUri("com.android.externalstorage.documents", "primary:Movies")
+        val directory = StoredDirectoryHelper(context, tree, "video")
+        val storage = MusiclessDownloadDestination.stage(context, directory, "voices.mp4")
+        assertEquals(directory.uri, storage.parentUri)
+        val reopened = StoredDirectoryHelper(context, storage.parentUri, storage.tag)
+        assertEquals(directory.uri, reopened.uri)
+        assertEquals(listOf(tree), context.contentResolver.persistedUriPermissions.map { it.uri })
     }
 
     @Test

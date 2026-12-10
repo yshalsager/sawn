@@ -62,7 +62,10 @@ public class StoredDirectoryHelper {
         this.context = context;
 
         try {
-            this.context.getContentResolver().takePersistableUriPermission(path, PERMISSION_FLAGS);
+            // A reopened directory may carry its document URI, but the grant is on the tree URI.
+            final Uri treeUri = DocumentsContract.buildTreeDocumentUri(path.getAuthority(),
+                    DocumentsContract.getTreeDocumentId(path));
+            this.context.getContentResolver().takePersistableUriPermission(treeUri, PERMISSION_FLAGS);
         } catch (final Exception e) {
             throw new IOException(e);
         }
