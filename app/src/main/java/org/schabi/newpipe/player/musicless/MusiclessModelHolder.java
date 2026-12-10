@@ -63,12 +63,17 @@ public class MusiclessModelHolder {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
                 && (level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN || users == 0)) close();
     }
+    static int intraOpThreads(int processors) {
+        return Math.max(1, Math.min(4, processors > 2 ? processors - 1 : processors));
+    }
+
     long load(MusiclessModels models) throws Exception {
         if (vocals != null && accompaniment != null) return 0;
         models.awaitReady();
         long start = System.nanoTime();
         try (OrtSession.SessionOptions options = new OrtSession.SessionOptions()) {
-            options.setIntraOpNumThreads(2); options.setInterOpNumThreads(1);
+            options.setIntraOpNumThreads(intraOpThreads(Runtime.getRuntime().availableProcessors()));
+            options.setInterOpNumThreads(1);
             options.setCPUArenaAllocator(false); options.setMemoryPatternOptimization(false);
             options.addConfigEntry("session.intra_op.allow_spinning", "0");
             options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT);

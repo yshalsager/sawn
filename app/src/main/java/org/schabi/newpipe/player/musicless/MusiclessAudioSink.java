@@ -3,6 +3,7 @@ package org.schabi.newpipe.player.musicless;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.MimeTypes;
+import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.exoplayer.audio.AudioOffloadSupport;
 import androidx.media3.exoplayer.audio.AudioSink;
@@ -24,44 +25,28 @@ public final class MusiclessAudioSink extends ForwardingAudioSink {
     private ByteBuffer inputBuffer;
     private InitializationException deferredInit;
     private WriteException deferredWrite;
-    private final HoldDebounce hold = new HoldDebounce();
+    private final MusiclessLead lead = new MusiclessLead();
+    private int rebuffers;
+    private float speed = 1f;
     private long holdStart;
     private String holdReason = "start";
 
-    /** AudioTrack pending data flickers for a few ms while chunks are written; only sustained starvation is a hold. */
-    static final class HoldDebounce {
-        static final long DELAY_NS = 100_000_000L;
-        long since = -1;
-        boolean holding;
-        /** Returns true when the debounced hold state changed. */
-        boolean update(boolean starved, long nowNs) {
-            if (!starved) since = -1; else if (since < 0) since = nowNs;
-            boolean next = starved && (holding || nowNs - since >= DELAY_NS);
-            if (next == holding) return false;
-            holding = next;
-            return true;
-        }
-        void set(boolean value, long nowNs) { holding = value; since = value ? nowNs : -1; }
-    }
-
     private void updateHold() {
-        long now = System.nanoTime();
-        // After an underrun DefaultAudioSink can report no pending data for ~10 s while it plays normally;
-        // vocals waiting for a full track mean playback is running, so only nothing-to-write is a hold.
-        int unwritten = unwrittenBytes();
-        boolean started = outputFrames > unwritten / 4;
-        boolean starved = !super.hasPendingData() && (started
-                ? unwritten == 0 && processor.hasPendingData()
-                : unwritten > 0 || processor.hasPendingData());
-        if (starved && hold.since < 0 && !hold.holding) processor.beginHold();
-        if (!hold.update(starved, now)) return;
-        if (hold.holding) {
-            holdStart = hold.since;
+        if (processor.passThrough || startUs == C.TIME_UNSET) return;
+        long positionUs = super.getCurrentPositionUs(false);
+        long playedUs = positionUs == CURRENT_POSITION_NOT_SET ? 0 : Math.max(0, positionUs - startUs);
+        long availableUs = (outputFrames + processor.readyFrames()) * 1_000_000 / MusiclessDsp.RATE;
+        boolean canStart = outputFrames * 4 > unwrittenBytes();
+        if (!lead.update(availableUs - playedUs, canStart, processor.isEnded(), speed)) return;
+        if (lead.holding) {
+            holdStart = System.nanoTime();
+            processor.beginHold();
         } else {
             logHold();
+            if ("underrun".equals(holdReason) && ++rebuffers == 2) MusiclessHold.publishSlow(this);
             holdReason = "underrun";
         }
-        MusiclessHold.publish(this, hold.holding);
+        MusiclessHold.publish(this, lead.holding);
     }
     private void logHold() {
         long end = System.nanoTime();
@@ -72,8 +57,8 @@ public final class MusiclessAudioSink extends ForwardingAudioSink {
                 + " totalMs=" + (end - holdStart) / 1000000);
     }
     private void clearHold() {
-        if (hold.holding) logHold();
-        hold.set(false, 0);
+        if (lead.holding) logHold();
+        lead.reset();
         MusiclessHold.publish(this, false);
     }
 
@@ -101,6 +86,11 @@ public final class MusiclessAudioSink extends ForwardingAudioSink {
 
     @Override public void setOffloadMode(int mode) { super.setOffloadMode(OFFLOAD_MODE_DISABLED); }
 
+    @Override public void setPlaybackParameters(PlaybackParameters parameters) {
+        super.setPlaybackParameters(parameters);
+        speed = parameters.speed;
+    }
+
     @Override public void configure(AudioSinkConfig config) throws ConfigurationException {
         Format format = config.format;
         if (!supportsFormat(format) || format.channelCount == Format.NO_VALUE) throw new ConfigurationException("Musicless requires PCM16 mono/stereo", format);
@@ -111,6 +101,9 @@ public final class MusiclessAudioSink extends ForwardingAudioSink {
 
     private void applyFormat() throws ConfigurationException {
         Format format = pendingFormat;
+        clearHold();
+        holdReason = "start";
+        rebuffers = 0;
         boolean voicesOnly = MusiclessSource.isVoicesOnly(pendingConfig);
         if (processor.passThrough != voicesOnly) processor.reset();
         processor.passThrough = voicesOnly;
@@ -155,7 +148,7 @@ public final class MusiclessAudioSink extends ForwardingAudioSink {
                 pendingFormat = null;
             } else {
                 processor.queueEndOfStream();
-                if (!drain() || !processor.isEnded()) return false;
+                if (!drain() || !processor.isEnded()) { updateHold(); return false; }
                 try { applyFormat(); }
                 catch (ConfigurationException error) { throw new IllegalStateException(error); }
             }
@@ -164,7 +157,8 @@ public final class MusiclessAudioSink extends ForwardingAudioSink {
             long expectedUs = startUs + inputFrames * 1000000L / inputFormat.sampleRate;
             if (startUs != C.TIME_UNSET && (discontinuity || Math.abs(timeUs - expectedUs) > 200000)) {
                 processor.queueEndOfStream();
-                if (!drain() || !processor.isEnded()) return false;
+                if (!drain() || !processor.isEnded()) { updateHold(); return false; }
+                clearHold(); holdReason = "seek";
                 processor.flush();
                 startUs = C.TIME_UNSET; outputFrames = inputFrames = 0;
                 super.handleDiscontinuity();
@@ -172,17 +166,17 @@ public final class MusiclessAudioSink extends ForwardingAudioSink {
             discontinuity = false;
             inputBuffer = buffer;
         }
-        if (startUs == C.TIME_UNSET) startUs = timeUs;
+        if (startUs == C.TIME_UNSET) {
+            startUs = timeUs;
+            updateHold();
+        }
         // Inference can look ahead; passthrough reuses the buffer still held by the track.
         if (!drain() && processor.passThrough) return false;
         int before = buffer.remaining();
-        if (!hold.holding && inputFrames == 0) {
-            holdStart = System.nanoTime(); hold.set(true, holdStart); processor.beginHold();
-            MusiclessHold.publish(this, true);
-        }
         processor.queueInput(buffer);
         inputFrames += (before - buffer.remaining()) / (inputFormat.channelCount * 2);
         drain();
+        updateHold();
         if (buffer.hasRemaining()) return false;
         inputBuffer = null;
         return true;
@@ -194,7 +188,7 @@ public final class MusiclessAudioSink extends ForwardingAudioSink {
             if (!output.hasRemaining()) {
                 if (!window.hasRemaining()) {
                     window = processor.getOutput();
-                    if (!window.hasRemaining()) { updateHold(); return true; }
+                    if (!window.hasRemaining()) return true;
                     outputFrames += window.remaining() / outputFrameBytes();
                 }
                 outputTimeUs = startUs + (outputFrames - window.remaining() / outputFrameBytes())
@@ -203,8 +197,7 @@ public final class MusiclessAudioSink extends ForwardingAudioSink {
                 output.limit(output.position() + Math.min(window.remaining(), SLICE_BYTES));
                 window.position(output.limit());
             }
-            if (!super.handleBuffer(output, outputTimeUs, 1)) { updateHold(); return false; }
-            updateHold();
+            if (!super.handleBuffer(output, outputTimeUs, 1)) return false;
         }
     }
 
@@ -217,6 +210,7 @@ public final class MusiclessAudioSink extends ForwardingAudioSink {
         try {
             rethrowDeferred();
             if (drain() && processor.isEnded()) super.playToEndOfStream();
+            updateHold();
         } catch (InitializationException error) {
             WriteException failure = new WriteException(-1, inputFormat, false);
             failure.initCause(error);

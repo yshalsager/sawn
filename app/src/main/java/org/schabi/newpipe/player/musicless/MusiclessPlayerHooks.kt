@@ -17,6 +17,11 @@ class MusiclessPlayerHooks(
     private val models = MusiclessModels.get(context)
     private val preferences = PreferenceManager.getDefaultSharedPreferences(context)
     private val modelListener = MusiclessModels.Listener { update() }
+    private var separationWaiting = false
+    private val holdListener = MusiclessHold.Listener { holding ->
+        separationWaiting = holding
+        update()
+    }
     private val sourceListener = object : androidx.media3.common.Player.Listener {
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = update()
         override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = update()
@@ -46,8 +51,9 @@ class MusiclessPlayerHooks(
 
     private fun applyGate(request: Boolean?) {
         val player = engine() ?: return
-        waiting = MusiclessPrefs.isOn(context) && !MusiclessSource.isVoicesOnly(player.currentMediaItem) && models.status != MusiclessModels.Status.READY
-        val resume = gate.update(waiting || coverWaiting, player.playWhenReady)
+        val separates = MusiclessPrefs.isOn(context) && !MusiclessSource.isVoicesOnly(player.currentMediaItem)
+        waiting = separates && models.status != MusiclessModels.Status.READY
+        val resume = gate.update(waiting || coverWaiting || (separates && separationWaiting), player.playWhenReady)
         player.playWhenReady = if (request == null) resume else gate.request(request)
         if (request != null && gate.isBlocked) blockedRequest(request)
     }
@@ -56,6 +62,7 @@ class MusiclessPlayerHooks(
         engine()?.addListener(sourceListener)
         preferences.registerOnSharedPreferenceChangeListener(preferenceListener)
         models.addListener(modelListener)
+        MusiclessHold.addListener(holdListener)
         if (MusiclessPrefs.isOn(context)) models.start()
     }
 
@@ -63,6 +70,8 @@ class MusiclessPlayerHooks(
         engine()?.removeListener(sourceListener)
         preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener)
         models.removeListener(modelListener)
+        MusiclessHold.removeListener(holdListener)
+        separationWaiting = false
         waiting = false
         coverWaiting = false
         gate.reset()

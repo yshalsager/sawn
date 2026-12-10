@@ -3,6 +3,7 @@ package org.schabi.newpipe.player.musicless;
 import android.content.Context;
 import android.graphics.Color;
 import android.view.View;
+import android.widget.Toast;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.databinding.PlayerBinding;
 import org.schabi.newpipe.player.Player;
@@ -13,9 +14,17 @@ public final class MusiclessVideoUiHooks {
     private final PlayerBinding binding;
     private final Context context;
     private boolean holding;
-    private final MusiclessHold.Listener holdListener = value -> {
-        holding = value;
-        update();
+    private final MusiclessHold.Listener holdListener = new MusiclessHold.Listener() {
+        @Override public void changed(boolean value) {
+            holding = value;
+            update();
+        }
+
+        @Override public void slow() {
+            if (player.getPlayWhenReady()) {
+                Toast.makeText(context, R.string.musicless_slow_playback, Toast.LENGTH_LONG).show();
+            }
+        }
     };
     private final MusiclessModels.Listener modelListener = this::update;
 

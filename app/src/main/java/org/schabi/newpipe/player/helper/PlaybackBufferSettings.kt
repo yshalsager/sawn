@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.preference.PreferenceManager
+import org.schabi.newpipe.player.musicless.MusiclessPrefs
 
 /** Bounded streaming buffers; source preparation is a separate queue policy, not a disk cache. */
 object PlaybackBufferSettings {
@@ -62,15 +63,23 @@ object PlaybackBufferSettings {
         else -> null
     }
 
-    fun createLoadControl(context: Context): DefaultLoadControl = createLoadControl(configuration(PreferenceManager.getDefaultSharedPreferences(context)))
+    fun createLoadControl(context: Context): DefaultLoadControl = createLoadControl(
+        configuration(PreferenceManager.getDefaultSharedPreferences(context)),
+        MusiclessPrefs.isOn(context)
+    )
 
-    internal fun createLoadControl(configuration: Configuration?): DefaultLoadControl {
-        if (configuration == null || !configuration.isValid()) return DefaultLoadControl()
-        return DefaultLoadControl.Builder()
-            .setBufferDurationsMsForStreaming(configuration.minMs, configuration.maxMs, configuration.startMs, configuration.rebufferMs)
-            .setTargetBufferBytes(configuration.memoryMiB * 1024 * 1024)
-            .setPrioritizeTimeOverSizeThresholdsForStreaming(false)
-            .build()
+    internal fun createLoadControl(configuration: Configuration?, musicless: Boolean = false): DefaultLoadControl {
+        val builder = DefaultLoadControl.Builder()
+        if (musicless) {
+            // A paused separator may need ~12 s of input before it can produce another window.
+            builder.setBufferDurationsMsForLocalPlayback(15_000, 50_000, 1_000, 1_000)
+        }
+        if (configuration != null && configuration.isValid()) {
+            builder.setBufferDurationsMsForStreaming(configuration.minMs, configuration.maxMs, configuration.startMs, configuration.rebufferMs)
+                .setTargetBufferBytes(configuration.memoryMiB * 1024 * 1024)
+                .setPrioritizeTimeOverSizeThresholdsForStreaming(false)
+        }
+        return builder.build()
     }
 
     /** Rechecked before new queue work so moving onto a metered network stops new lookahead. */

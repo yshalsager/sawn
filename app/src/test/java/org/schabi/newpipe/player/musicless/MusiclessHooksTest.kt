@@ -1,18 +1,22 @@
 package org.schabi.newpipe.player.musicless
 
+import android.os.Looper
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
 import android.view.View
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.preference.PreferenceManager
 import androidx.preference.SwitchPreferenceCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.schabi.newpipe.R
 import org.schabi.newpipe.databinding.PlayerBinding
@@ -60,6 +64,42 @@ class MusiclessHooksTest {
             assertEquals(1, restarts)
         } finally {
             hooks.detach()
+            models.status = oldStatus
+            prefs.edit().clear().commit()
+        }
+    }
+
+    @Test
+    fun separationHoldPausesEngineAndRespectsUserIntent() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        prefs.edit().putBoolean(context.getString(R.string.remove_music_key), true).commit()
+        val models = MusiclessModels.get(context)
+        val oldStatus = models.status
+        models.status = MusiclessModels.Status.READY
+        val player = ExoPlayer.Builder(context).build()
+        val hooks = MusiclessPlayerHooks(context, { player }, {}, {})
+        val sink = Any()
+        val main = shadowOf(Looper.getMainLooper())
+        hooks.attach()
+        try {
+            hooks.request(true)
+            MusiclessHold.publish(sink, true)
+            main.idle()
+            assertFalse(player.playWhenReady)
+            assertTrue(hooks.playIntent(false))
+            MusiclessHold.publish(sink, false)
+            main.idle()
+            assertTrue(player.playWhenReady)
+            MusiclessHold.publish(sink, true)
+            main.idle()
+            hooks.request(false)
+            MusiclessHold.publish(sink, false)
+            main.idle()
+            assertFalse(player.playWhenReady)
+        } finally {
+            hooks.detach()
+            main.idle()
+            player.release()
             models.status = oldStatus
             prefs.edit().clear().commit()
         }

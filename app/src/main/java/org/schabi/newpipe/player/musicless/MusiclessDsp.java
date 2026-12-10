@@ -4,6 +4,11 @@ package org.schabi.newpipe.player.musicless;
 final class MusiclessDsp {
     static final int RATE = 44100, FFT = 4096, HOP = 1024, FRAMES = 512, BINS = 1024;
     static final int WINDOW = FRAMES * HOP, OVERLAP = 2 * HOP, STRIDE = WINDOW - OVERLAP;
+    private static final double[] FORWARD = twiddles(false), INVERSE = twiddles(true);
+    private static final int[] REVERSED = new int[FFT];
+    static {
+        for (int i = 0; i < FFT; i++) REVERSED[i] = Integer.reverse(i) >>> (32 - Integer.numberOfTrailingZeros(FFT));
+    }
     private final double[] hann = new double[FFT];
     private final double[] re = new double[FFT], im = new double[FFT];
     private final int frames, window;
@@ -84,28 +89,40 @@ final class MusiclessDsp {
         return result;
     }
 
+    private static double[] twiddles(boolean inverse) {
+        double[] table = new double[2 * FFT];
+        for (int size = 2; size <= FFT; size <<= 1) {
+            double angle = (inverse ? 2 : -2) * Math.PI / size;
+            double wr = Math.cos(angle), wi = Math.sin(angle);
+            double cr = 1, ci = 0;
+            // Same recurrence as the original FFT; only its repetition per block is removed.
+            for (int i = size; i < 2 * size; i += 2) {
+                table[i] = cr;
+                table[i + 1] = ci;
+                double next = cr * wr - ci * wi;
+                ci = cr * wi + ci * wr; cr = next;
+            }
+        }
+        return table;
+    }
+
     private void fft(boolean inverse) {
-        for (int i = 1, j = 0; i < FFT; i++) {
-            int bit = FFT >> 1;
-            for (; (j & bit) != 0; bit >>= 1) j ^= bit;
-            j ^= bit;
+        for (int i = 1; i < FFT; i++) {
+            int j = REVERSED[i];
             if (i < j) {
                 double t = re[i]; re[i] = re[j]; re[j] = t;
                 t = im[i]; im[i] = im[j]; im[j] = t;
             }
         }
+        double[] table = inverse ? INVERSE : FORWARD;
         for (int size = 2; size <= FFT; size <<= 1) {
-            double angle = (inverse ? 2 : -2) * Math.PI / size;
-            double wr = Math.cos(angle), wi = Math.sin(angle);
             for (int start = 0; start < FFT; start += size) {
-                double cr = 1, ci = 0;
                 for (int j = 0; j < size / 2; j++) {
+                    double cr = table[size + 2 * j], ci = table[size + 2 * j + 1];
                     int a = start + j, b = a + size / 2;
                     double tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
                     re[b] = re[a] - tr; im[b] = im[a] - ti;
                     re[a] += tr; im[a] += ti;
-                    double next = cr * wr - ci * wi;
-                    ci = cr * wi + ci * wr; cr = next;
                 }
             }
         }

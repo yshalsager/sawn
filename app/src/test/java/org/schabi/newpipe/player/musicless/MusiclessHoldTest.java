@@ -41,23 +41,19 @@ public class MusiclessHoldTest {
         Shadows.shadowOf(Looper.getMainLooper()).idle();
     }
 
-    @Test public void debounceIgnoresShortAudioTrackGaps() {
-        MusiclessAudioSink.HoldDebounce hold = new MusiclessAudioSink.HoldDebounce();
-        long ms = 1000000L, now = 0;
-        // The emulator log showed 10 starvation gaps of 0-18 ms in 200 ms after an underrun.
-        for (int i = 0; i < 10; i++) {
-            assertFalse(hold.update(true, now)); assertFalse(hold.update(true, now + 18 * ms));
-            assertFalse(hold.update(false, now + 20 * ms));
-            now += 20 * ms;
-        }
-        assertFalse(hold.holding);
-        assertFalse(hold.update(true, now));
-        assertTrue(hold.update(true, now + 100 * ms));
-        assertTrue(hold.holding); assertEquals(now, hold.since);
-        assertFalse(hold.update(true, now + 5000 * ms));
-        assertTrue(hold.update(false, now + 5001 * ms));
-        assertFalse(hold.holding);
-        hold.set(true, 7);
-        assertTrue(hold.update(false, 8));
+    @Test public void stopsBeforeUnderrunAndWaitsForLargerLeadOrFinalTail() {
+        MusiclessLead lead = new MusiclessLead();
+        assertTrue(lead.update(0, false, false, 1f));
+        assertTrue(lead.update(1_400_000, true, false, 1f));
+        assertFalse(lead.holding);
+        assertTrue(lead.update(80_000, true, false, 1f));
+        assertTrue(lead.holding);
+        assertFalse(lead.update(1_400_000, true, false, 1f));
+        assertTrue(lead.holding);
+        assertTrue(lead.update(2_500_000, true, false, 1f));
+        assertFalse(lead.holding);
+        assertTrue(lead.update(150_000, true, false, 2f));
+        assertTrue(lead.update(150_000, true, true, 2f));
+        assertFalse(lead.holding);
     }
 }
