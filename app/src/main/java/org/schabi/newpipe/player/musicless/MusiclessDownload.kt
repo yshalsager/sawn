@@ -8,11 +8,25 @@ import android.os.HandlerThread
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.Clock
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ExtractorOutput
+import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.ForwardingExtractor
+import androidx.media3.extractor.ForwardingExtractorOutput
+import androidx.media3.extractor.ForwardingSeekMap
+import androidx.media3.extractor.SeekMap
+import androidx.media3.extractor.amr.AmrExtractor
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor
+import androidx.media3.extractor.ts.AdtsExtractor
 import androidx.media3.transformer.AudioEncoderSettings
 import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultDecoderFactory
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
+import androidx.media3.transformer.ExoPlayerAssetLoader
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.InAppMp4Muxer
@@ -310,8 +324,36 @@ object MusiclessDownload {
         if (skipSilence) add(androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor().apply { setEnabled(true) })
     }
 
+    internal fun wholeFileExtractors(): ExtractorsFactory = ExtractorsFactory {
+        DefaultExtractorsFactory()
+            .setAdtsExtractorFlags(AdtsExtractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING)
+            .setAmrExtractorFlags(AmrExtractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING)
+            .createExtractors().map { extractor ->
+                if (extractor !is FragmentedMp4Extractor) return@map extractor
+                object : ForwardingExtractor(extractor) {
+                    override fun init(output: ExtractorOutput) {
+                        super.init(object : ForwardingExtractorOutput(output) {
+                            override fun seekMap(seekMap: SeekMap) {
+                                // Per-fragment indexes aren't a stable total duration. Export to EOF.
+                                super.seekMap(object : ForwardingSeekMap(seekMap) {
+                                    override fun getDurationUs(): Long = C.TIME_UNSET
+                                })
+                            }
+                        })
+                    }
+                }
+            }.toTypedArray()
+    }
+
     internal fun export(context: Context, input: File, output: File, audioOnly: Boolean, sourceAudioBitrate: Int = 0, removeMusic: Boolean = true, skipSilence: Boolean = false, checkCancelled: () -> Unit, progress: (Int) -> Unit = {}) {
-        val builder = exportBuilder(context, input, sourceAudioBitrate)
+        val builder = exportBuilder(context, input, sourceAudioBitrate).setAssetLoaderFactory(
+            ExoPlayerAssetLoader.Factory(
+                context,
+                DefaultDecoderFactory.Builder(context).build(),
+                Clock.DEFAULT,
+                DefaultMediaSourceFactory(context, wholeFileExtractors()).setEnableClippingInMediaPeriod(true)
+            )
+        )
         val thread = HandlerThread("musicless-export").apply { start() }
         val handler = Handler(thread.looper)
         val done = CountDownLatch(1)
