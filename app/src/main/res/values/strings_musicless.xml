@@ -8,6 +8,7 @@
     <string name="musicless_downloading">Downloading voice models… %1$d%%</string>
     <string name="musicless_download_size">Downloads voice models (about 36 MB). Playback waits until they are ready.</string>
     <string name="musicless_preparing">Preparing voices…</string>
+    <string name="musicless_slow_playback">Music removal is slower than playback. Playback will pause to buffer. For uninterrupted playback, turn off Remove music.</string>
     <string name="musicless_removing">Removing music</string>
     <string name="musicless_failed">Couldn\'t remove the music</string>
     <string name="musicless_skip_silence">Skip silence</string>

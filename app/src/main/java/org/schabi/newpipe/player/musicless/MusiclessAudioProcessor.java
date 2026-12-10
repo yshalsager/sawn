@@ -199,6 +199,14 @@ public final class MusiclessAudioProcessor extends BaseAudioProcessor {
 
     boolean hasPendingData() { return receivedFrames > emittedFrames; }
 
+    long readyFrames() {
+        synchronized (ready) {
+            long frames = 0;
+            for (float[] vocals : ready) frames += vocals.length / 2;
+            return frames;
+        }
+    }
+
     void checkFailure() {
         MusiclessSeparationException error = failure;
         if (error != null) throw error;

@@ -6,6 +6,7 @@
     <string name="musicless_downloading">جارٍ تنزيل نماذج فصل الصوت… %1$d%%</string>
     <string name="musicless_download_size">تنزيل نماذج فصل الصوت (نحو ٣٦ م.ب). ينتظر التشغيل حتى تصبح جاهزة.</string>
     <string name="musicless_preparing">جارٍ تجهيز الأصوات…</string>
+    <string name="musicless_slow_playback">إزالة الموسيقى أبطأ من التشغيل. سيتوقف التشغيل مؤقتًا لتجهيز الصوت. للتشغيل دون انقطاع، عطّل إزالة الموسيقى.</string>
     <string name="musicless_removing">جارٍ إزالة الموسيقى</string>
     <string name="musicless_failed">تعذرت إزالة الموسيقى</string>
     <string name="musicless_skip_silence">تخطي الصمت</string>

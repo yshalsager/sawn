@@ -33,7 +33,10 @@ import androidx.core.app.ServiceCompat;
 import androidx.media3.common.ForwardingPlayer;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
+import androidx.media3.common.util.BitmapLoader;
+import androidx.media3.datasource.DataSourceBitmapLoader;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.session.CacheBitmapLoader;
 import androidx.media3.session.LibraryResult;
 import androidx.media3.session.MediaLibraryService;
 import androidx.media3.session.MediaLibraryService.LibraryParams;
@@ -96,6 +99,10 @@ public final class PlayerService extends MediaLibraryService {
     private Consumer<Player> onPlayerStartedOrStopped = null;
 
 
+    static BitmapLoader sessionArtworkLoader(final Context context) {
+        return new CacheBitmapLoader(new DataSourceBitmapLoader(context, 1024));
+    }
+
     //region Service lifecycle
     @Override
     public void onCreate() {
@@ -125,6 +132,7 @@ public final class PlayerService extends MediaLibraryService {
         mediaSession = new MediaLibrarySession.Builder(this, browserPlayer,
                 createMediaSessionCallback())
                 .setId("WizeStreamPlayer")
+                .setBitmapLoader(sessionArtworkLoader(this))
                 .build();
 
         // Internal playback uses our local binder and does not pass through Media3's

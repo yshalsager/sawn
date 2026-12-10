@@ -45,6 +45,14 @@ public class MusiclessModelHolderTest {
         assertEquals(java.util.Arrays.asList("playback", "download"), order);
         executor.shutdown();
     }
+    @Test public void intraOpBudgetLeavesHeadroomAndCapsLargeDevices() {
+        assertEquals(1, MusiclessModelHolder.intraOpThreads(1));
+        assertEquals(2, MusiclessModelHolder.intraOpThreads(2));
+        assertEquals(2, MusiclessModelHolder.intraOpThreads(3));
+        assertEquals(3, MusiclessModelHolder.intraOpThreads(4));
+        assertEquals(4, MusiclessModelHolder.intraOpThreads(32));
+    }
+
     @Test public void processWideHolderIsShared() {
         assertSame(MusiclessModelHolder.get(), MusiclessModelHolder.get());
         assertEquals(1, MusiclessModelHolder.get().executor.getCorePoolSize());
