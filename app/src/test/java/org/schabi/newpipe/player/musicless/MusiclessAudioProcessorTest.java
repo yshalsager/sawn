@@ -73,6 +73,7 @@ public class MusiclessAudioProcessorTest {
                             if (method.getName().equals("configure")) configured[0] =
                                     (androidx.media3.exoplayer.audio.AudioSink.AudioSinkConfig) args[0];
                             if (method.getReturnType() == boolean.class) return false;
+                            if (method.getReturnType() == long.class) return 0L;
                             return null;
                         });
         MusiclessAudioSink sink = new MusiclessAudioSink(track,
