@@ -58,6 +58,7 @@ import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandlerFactory;
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo;
 import org.schabi.newpipe.extractor.search.SearchInfo;
 import org.schabi.newpipe.App;
+import org.schabi.newpipe.local.history.ExtractionPrivacyScope;
 import org.schabi.newpipe.profiles.KidsMode;
 import org.schabi.newpipe.extractor.search.filter.Filter;
 import org.schabi.newpipe.extractor.search.filter.FilterGroup;
@@ -83,8 +84,6 @@ public final class ExtractorHelper {
     private static final String TAG = ExtractorHelper.class.getSimpleName();
     private static final String RETURN_YOUTUBE_DISLIKE_VOTES_URL =
             "https://returnyoutubedislikeapi.com/votes?videoId=";
-    private static final String YOUTUBE_RELOAD_REQUIRED_MESSAGE =
-            "The page needs to be reloaded.";
     private static final InfoCache CACHE = InfoCache.getInstance();
 
     private ExtractorHelper() {
@@ -252,10 +251,20 @@ public final class ExtractorHelper {
     public static Single<StreamInfo> getStreamInfo(final int serviceId, final String url,
                                                    final boolean forceLoad) {
         checkServiceId(serviceId);
+        final ExtractionPrivacyScope scope = ExtractionPrivacyScope.capture();
+        final org.schabi.newpipe.local.tags.TagCollector.Admission admission =
+                org.schabi.newpipe.local.tags.TagCollector.capture(App.getInstance(), serviceId);
         return checkCache(forceLoad, serviceId, url, InfoCache.Type.STREAM,
                 Single.fromCallable(org.schabi.newpipe.local.subscription.PodcastEpisodeStorage
-                        .scopedCall(serviceId, () -> getStreamInfoFromNetwork(serviceId, url))))
-                .doOnSuccess(org.schabi.newpipe.local.feed.FeedDurationCache::remember);
+                        .scopedCall(serviceId, () -> getStreamInfoFromNetwork(serviceId, url)))
+                        .doOnSuccess(info -> {
+                            if (ExtractionPrivacyScope.current(scope)) {
+                                org.schabi.newpipe.local.tags.TagCollector.remember(
+                                        App.getInstance(), admission, info);
+                            }
+                        }))
+                .doOnSuccess(info -> org.schabi.newpipe.local.feed.FeedDurationCache.remember(
+                        info, scope));
     }
 
     @NonNull
@@ -280,10 +289,8 @@ public final class ExtractorHelper {
             final int serviceId,
             @Nullable final ContentNotAvailableException error) {
         return serviceId == ServiceList.YouTube.getServiceId()
-                && error != null
-                && error.getMessage() != null
-                && YOUTUBE_RELOAD_REQUIRED_MESSAGE.equalsIgnoreCase(
-                        error.getMessage().trim());
+                && YoutubeReloadResponse.isTransient(error)
+                && !Thread.currentThread().isInterrupted();
     }
 
     private static void backfillYouTubeRatingsAndViewCount(final int serviceId,
@@ -662,17 +669,27 @@ public final class ExtractorHelper {
         if (serviceId == ServiceList.Podcasts.getServiceId()) {
             return loadFromNetwork;
         }
+        final ExtractionPrivacyScope scope = ExtractionPrivacyScope.capture();
         return Single.defer(() -> {
+            // Private or retired requests may still return to their caller, but cannot read,
+            // invalidate or populate the shared public extraction cache.
+            if (!ExtractionPrivacyScope.current(scope)) {
+                return loadFromNetwork;
+            }
             final long generation = CACHE.getGeneration();
-            final Single<I> actualLoadFromNetwork = loadFromNetwork
-                    .doOnSuccess(info -> CACHE.putInfoIfGeneration(
-                            generation, serviceId, url, info, cacheType));
+            final Single<I> actualLoadFromNetwork = loadFromNetwork.doOnSuccess(info -> {
+                if (ExtractionPrivacyScope.current(scope)) {
+                    CACHE.putInfoIfGeneration(generation, serviceId, url, info, cacheType);
+                }
+            });
 
             if (forceLoad) {
                 CACHE.removeInfo(serviceId, url, cacheType);
                 return actualLoadFromNetwork;
             }
-            return Maybe.concat(ExtractorHelper.loadFromCache(serviceId, url, cacheType),
+            return Maybe.concat(Maybe.defer(() -> ExtractionPrivacyScope.current(scope)
+                            ? ExtractorHelper.<I>loadFromCache(serviceId, url, cacheType)
+                            : Maybe.empty()),
                             actualLoadFromNetwork.toMaybe())
                     .firstElement() // Take the first valid
                     .toSingle();
@@ -712,7 +729,8 @@ public final class ExtractorHelper {
     public static boolean isCached(final int serviceId,
                                    @NonNull final String url,
                                    @NonNull final InfoCache.Type cacheType) {
-        return null != loadFromCache(serviceId, url, cacheType).blockingGet();
+        return ExtractionPrivacyScope.current(ExtractionPrivacyScope.capture())
+                && null != loadFromCache(serviceId, url, cacheType).blockingGet();
     }
 
 

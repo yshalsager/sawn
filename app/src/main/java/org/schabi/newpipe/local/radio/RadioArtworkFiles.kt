@@ -13,7 +13,7 @@ import java.security.MessageDigest
 /**
  * App-owned artwork files, scoped to a profile and the canonical saved station URL.
  * Call on a worker. The library owner must check the active profile and station before writing.
- * Kept outside automatic backup until explicit library backup support is added.
+ * Kept outside automatic Android backup; explicit library backup stages only owned artwork.
  */
 internal class RadioArtworkFiles internal constructor(root: File, profileId: String) {
     constructor(context: Context, profileId: String) : this(
@@ -24,9 +24,10 @@ internal class RadioArtworkFiles internal constructor(root: File, profileId: Str
     private val directory = File(root, key(profileId.also { require(it.isNotBlank()) }))
 
     /** Normalize before touching the previous artwork. The caller retains ownership of the input. */
-    fun replace(stationUrl: String, input: InputStream): Unit = synchronized(lock) {
+    fun replace(stationUrl: String, input: InputStream, canWrite: () -> Boolean = { true }): Unit = synchronized(lock) {
         val target = file(stationUrl)
         val bytes = RadioArtworkNormalizer.normalize(input)
+        if (!canWrite()) throw IOException("Radio artwork target changed")
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Could not create artwork directory")
         val others = directory.listFiles()?.filter { it != target }
             ?: throw IOException("Could not list artwork directory")
@@ -48,6 +49,11 @@ internal class RadioArtworkFiles internal constructor(root: File, profileId: Str
 
     fun read(stationUrl: String): ByteArray? = synchronized(lock) { readLocked(file(stationUrl)) }
 
+    /** The adapter uses bounded app-owned files, never a persisted external content URI. */
+    fun existingFile(stationUrl: String): File? = synchronized(lock) {
+        file(stationUrl).takeIf { it.isFile && it.length() in 1L..RadioArtworkNormalizer.MAX_OUTPUT_BYTES.toLong() }
+    }
+
     fun remove(stationUrl: String): Unit = synchronized(lock) {
         val target = file(stationUrl)
         AtomicFile(target).delete()
@@ -61,6 +67,26 @@ internal class RadioArtworkFiles internal constructor(root: File, profileId: Str
         if (directory.exists() && (!directory.deleteRecursively() || directory.exists())) {
             throw IOException("Could not remove profile radio artwork")
         }
+    }
+
+    /** Validate the staged filenames against the imported custom stations, without loading images. */
+    internal fun requireOnlyFor(stationUrls: Collection<String>) = synchronized(lock) {
+        val allowed = stationUrls.mapTo(hashSetOf()) { file(it).name }
+        val entries = directory.listFiles() ?: if (!directory.exists()) emptyArray() else throw IOException("Could not list radio artwork")
+        if (entries.any { !it.isFile || it.name !in allowed }) throw IOException("Radio artwork has no matching saved station")
+    }
+
+    /**
+     * Move a complete profile directory between private staging and live storage.
+     * No archive-provided filesystem path is used. A failed move leaves the source intact.
+     */
+    internal fun moveTo(destination: RadioArtworkFiles): Unit = synchronized(lock) {
+        require(directory.name == destination.directory.name)
+        if (!directory.exists()) return
+        if (!directory.isDirectory || destination.directory.exists()) throw IOException("Invalid radio artwork restore directory")
+        val parent = requireNotNull(destination.directory.parentFile)
+        if (!parent.isDirectory && !parent.mkdirs()) throw IOException("Could not create radio artwork restore directory")
+        if (!directory.renameTo(destination.directory)) throw IOException("Could not move radio artwork directory")
     }
 
     private fun file(stationUrl: String): File {

@@ -2,9 +2,9 @@
 
 ## صَوْن / Sawn fork
 
-[`yshalsager/sawn`](https://github.com/yshalsager/sawn) is a standalone fork of [`wizdom13/WizeStream`](https://github.com/wizdom13/WizeStream), tracking release tag `v1.64.0` (`2808cc57481470de1dd95ff9965115eeaa534db8`) via the local `pipe` branch, then merged into `sawn` without rebasing.
+[`yshalsager/sawn`](https://github.com/yshalsager/sawn) is a standalone fork of [`wizdom13/WizeStream`](https://github.com/wizdom13/WizeStream), tracking release tag `v1.66.1` (`85e638abf7c5fc56f57be3b59912b912788d50d4`) via the local `pipe` branch, then merged into `sawn` without rebasing.
 
-Sawn uses application ID `com.yshalsager.sawn` and its own release/update repository. It adds on-device music removal with ONNX Runtime; see the [Sawn documentation](docs/musicless/README.md). The fork build is `1.64.0-sawn.1` (Android version code `106400001`).
+Sawn uses application ID `com.yshalsager.sawn` and its own release/update repository. It adds on-device music removal with ONNX Runtime; see the [Sawn documentation](docs/musicless/README.md). The fork build is `1.66.1-sawn.1` (Android version code `106600101`).
 
 WizeStream has an independent public identity and semantic release cycle. NewPipe version numbers
 must not be used as WizeStream version names or as inputs to WizeStream Android version codes.

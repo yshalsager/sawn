@@ -58,6 +58,8 @@ import org.schabi.newpipe.settings.HistorySettingsFragment;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.OnClickGesture;
 import org.schabi.newpipe.util.PlayButtonHelper;
+import org.schabi.newpipe.util.ListControlsHeader;
+import org.schabi.newpipe.util.QuickFilterVisibilityPreferences;
 import org.schabi.newpipe.util.StreamFilterControls;
 
 import java.time.LocalDate;
@@ -108,6 +110,12 @@ public class StatisticsPlaylistFragment
     private boolean dateFastScrollEnabled;
     @State
     String selectedStreamFilters = "";
+    @State
+    boolean historyQuickFiltersEnabled = true;
+    @State
+    boolean historyQuickFiltersCollapsed;
+    @State
+    String historyFilterOwner = "";
 
     private FragmentPlaylistBinding contentBinding;
     private StatisticPlaylistControlBinding headerBinding;
@@ -158,6 +166,7 @@ public class StatisticsPlaylistFragment
     public void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         recordManager = new HistoryRecordManager(getContext());
+        reconcileHistoryFilterOwner();
         try {
             sortMode = StatisticSortMode.valueOf(historySortMode);
         } catch (final IllegalArgumentException ignored) {
@@ -177,12 +186,15 @@ public class StatisticsPlaylistFragment
     public void onResume() {
         super.onResume();
         if (activity != null) {
-            setTitle(activity.getString(R.string.title_activity_history));
+            setTitle(activity.getString(radioHistoryOnly()
+                    ? R.string.radio_history_title : R.string.title_activity_history));
         }
         if (itemListAdapter != null && useIndexedHistory()
                 && !recordManager.getProfileId().equals(ProfileManager.getActiveProfileId(
                         requireContext()))) {
             recordManager = new HistoryRecordManager(requireContext());
+            reconcileHistoryFilterOwner();
+            bindHistoryQuickFilters();
             itemsListState = null;
             savedHistoryAnchorId = -1L;
             startLoading(true);
@@ -196,6 +208,7 @@ public class StatisticsPlaylistFragment
                                     @NonNull final MenuInflater inflater) {
         super.onCreateOptionsMenu(menu, inflater);
         inflater.inflate(R.menu.menu_history, menu);
+        menu.findItem(R.id.action_history_clear).setVisible(!radioHistoryOnly());
         menu.findItem(R.id.action_history_clear_date_range).setVisible(
                 historyDateFrom != Long.MIN_VALUE || historyDateTo != Long.MAX_VALUE);
     }
@@ -219,14 +232,68 @@ public class StatisticsPlaylistFragment
             }
         });
 
-        StreamFilterControls.bind(contentBinding.streamFilterChips, selectedStreamFilters,
+        bindHistoryQuickFilters();
+        ListControlsHeader.setSortVisible(contentBinding.listControls, true);
+        updateSortHeader();
+        if (!useAsFrontPage) {
+            setTitle(getString(radioHistoryOnly()
+                    ? R.string.radio_history_title : R.string.title_last_played));
+        }
+    }
+
+    public static StatisticsPlaylistFragment forRadioHistory() {
+        final StatisticsPlaylistFragment fragment = new StatisticsPlaylistFragment();
+        final Bundle arguments = new Bundle();
+        arguments.putBoolean("radio_history_only", true);
+        fragment.setArguments(arguments);
+        return fragment;
+    }
+
+    private boolean radioHistoryOnly() {
+        return getArguments() != null && getArguments().getBoolean("radio_history_only");
+    }
+
+    private void reconcileHistoryFilterOwner() {
+        final String profileId = recordManager.getProfileId();
+        if (!historyFilterOwner.isEmpty() && !historyFilterOwner.equals(profileId)) {
+            selectedStreamFilters = "";
+            historyQuickFiltersEnabled = true;
+        }
+        if (!historyFilterOwner.equals(profileId) || !IncognitoMode.isEnabled(requireContext())) {
+            historyQuickFiltersCollapsed = QuickFilterVisibilityPreferences.historyCollapsed(
+                    requireContext(), profileId);
+        }
+        historyFilterOwner = profileId;
+    }
+
+    private String effectiveStreamFilters() {
+        return HistoryQuickFilterControls.effectiveSelection(
+                selectedStreamFilters, historyQuickFiltersEnabled);
+    }
+
+    private void bindHistoryQuickFilters() {
+        if (contentBinding == null) {
+            return;
+        }
+        StreamFilterControls.bind(contentBinding.listControls.streamFilterChips,
+                selectedStreamFilters,
                 true, true, true, true, selection -> {
                     selectedStreamFilters = selection;
                     onHistoryViewChanged();
                 });
-        if (!useAsFrontPage) {
-            setTitle(getString(R.string.title_last_played));
-        }
+        HistoryQuickFilterControls.bind(contentBinding, historyQuickFiltersEnabled,
+                historyQuickFiltersCollapsed, enabled -> {
+                    historyQuickFiltersEnabled = enabled;
+                    HistoryQuickFilterControls.update(contentBinding, enabled,
+                            historyQuickFiltersCollapsed);
+                    onHistoryViewChanged();
+                }, () -> {
+                    historyQuickFiltersCollapsed = !historyQuickFiltersCollapsed;
+                    QuickFilterVisibilityPreferences.setHistoryCollapsed(requireContext(),
+                            recordManager.getProfileId(), historyQuickFiltersCollapsed);
+                    HistoryQuickFilterControls.update(contentBinding, historyQuickFiltersEnabled,
+                            historyQuickFiltersCollapsed);
+                });
     }
 
     @Override
@@ -242,7 +309,9 @@ public class StatisticsPlaylistFragment
     protected void initListeners() {
         super.initListeners();
 
-        contentBinding.historyDateJumpButton.setOnClickListener(view -> showDatePicker());
+        contentBinding.listControls.historyDateJumpButton
+                .setOnClickListener(view -> showDatePicker());
+        contentBinding.listControls.sortButton.setOnClickListener(view -> showSortPicker());
         historyScrollListener = new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull final RecyclerView recyclerView,
@@ -322,6 +391,9 @@ public class StatisticsPlaylistFragment
             requireActivity().invalidateOptionsMenu();
             onHistoryViewChanged();
         } else if (item.getItemId() == R.id.action_history_clear) {
+            if (radioHistoryOnly()) {
+                return false;
+            }
             HistorySettingsFragment
                     .openDeleteWatchHistoryDialog(requireContext(), recordManager, disposables);
         } else {
@@ -372,8 +444,9 @@ public class StatisticsPlaylistFragment
         if (historyDisplay == null) {
             return;
         }
-        historyDisplay.select(new HistorySelectionCriteria(selectedStreamFilters,
-                contextualSearchQuery, historyDateFrom, historyDateTo), sortMode.name());
+        historyDisplay.select(new HistorySelectionCriteria(effectiveStreamFilters(),
+                contextualSearchQuery, historyDateFrom, historyDateTo, radioHistoryOnly()),
+                sortMode.name());
     }
 
     private boolean isCurrentIndexedProfile() {
@@ -405,7 +478,6 @@ public class StatisticsPlaylistFragment
         setEmptyStateMessage(ContextualSearchHelper.isActive(contextualSearchQuery)
                 ? R.string.search_no_results : R.string.empty_view_no_videos);
         updateHistoryLoadControls();
-        headerBinding.sortButton.setOnClickListener(view -> showSortPicker());
         updateSortHeader();
         updateDateNavigation();
         if (historySize() == 0) {
@@ -587,7 +659,7 @@ public class StatisticsPlaylistFragment
     }
 
     private boolean canShowHistoryPreview() {
-        return itemsListState == null && selectedStreamFilters.isEmpty()
+        return !radioHistoryOnly() && itemsListState == null && effectiveStreamFilters().isEmpty()
                 && contextualSearchQuery.isEmpty() && sortMode == StatisticSortMode.LAST_PLAYED
                 && historyDateFrom == Long.MIN_VALUE && historyDateTo == Long.MAX_VALUE;
     }
@@ -625,8 +697,12 @@ public class StatisticsPlaylistFragment
             showLoading();
         }
 
-        final List<StreamStatisticsEntry> entries = historySnapshot.getEntries();
-        final String filterSnapshot = selectedStreamFilters;
+        final List<StreamStatisticsEntry> entries = radioHistoryOnly()
+                ? historySnapshot.getEntries().stream().filter(entry ->
+                        entry.getStreamEntity().getServiceId() == PlayQueueItem.RADIO_SERVICE_ID)
+                        .collect(java.util.stream.Collectors.toList())
+                : historySnapshot.getEntries();
+        final String filterSnapshot = effectiveStreamFilters();
         final String querySnapshot = contextualSearchQuery;
         final StatisticSortMode sortModeSnapshot = sortMode;
         final long dateFrom = historyDateFrom;
@@ -677,7 +753,6 @@ public class StatisticsPlaylistFragment
             PlayButtonHelper.initPlaylistControlClickListener(
                     activity, playlistControlBinding, this);
         }
-        headerBinding.sortButton.setOnClickListener(view -> showSortPicker());
         updateSortHeader();
 
         updateDateNavigation();
@@ -774,7 +849,7 @@ public class StatisticsPlaylistFragment
     }
 
     private void updateSortHeader() {
-        if (headerBinding == null) {
+        if (contentBinding == null) {
             return;
         }
         final int label;
@@ -796,8 +871,9 @@ public class StatisticsPlaylistFragment
                 label = R.string.title_last_played;
                 break;
         }
-        headerBinding.sortButtonText.setText(label);
-        headerBinding.sortButton.setContentDescription(getString(label));
+        contentBinding.listControls.sortButtonText.setText(label);
+        contentBinding.listControls.sortButton.setContentDescription(getString(
+                R.string.history_sort_control_description, getString(label)));
     }
 
     private void showDateRangePicker() {
@@ -830,7 +906,7 @@ public class StatisticsPlaylistFragment
         if (contentBinding == null) {
             return;
         }
-        contentBinding.historyDateJumpButton.setVisibility(View.GONE);
+        ListControlsHeader.setDateJumpVisible(contentBinding.listControls, false);
         hideFastScrollerImmediately();
         contentBinding.historyDateFastScroller.dismissBubble();
         if (itemsList != null) {
@@ -846,8 +922,7 @@ public class StatisticsPlaylistFragment
         final boolean chronological = displayedHistoryComplete
                 && sortMode == StatisticSortMode.LAST_PLAYED
                 && historySize() > 1;
-        contentBinding.historyDateJumpButton.setVisibility(
-                chronological ? View.VISIBLE : View.GONE);
+        ListControlsHeader.setDateJumpVisible(contentBinding.listControls, chronological);
 
         dateFastScrollEnabled = chronological
                 && historySize() >= MIN_FAST_SCROLL_ITEMS;

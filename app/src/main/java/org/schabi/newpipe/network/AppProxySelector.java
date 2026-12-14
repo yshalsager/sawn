@@ -59,8 +59,14 @@ public final class AppProxySelector extends ProxySelector {
         scopedAuthenticator = new Authenticator() {
             @Override
             protected PasswordAuthentication getPasswordAuthentication() {
-                final ProxyConfiguration current = configuration;
-                if (!shouldAuthenticateProxy(getRequestorType(), getRequestingHost(),
+                final String protocol = getRequestingProtocol();
+                final Proxy.Type type = protocol != null
+                        && protocol.toLowerCase(Locale.ROOT).startsWith("socks")
+                        ? Proxy.Type.SOCKS : Proxy.Type.HTTP;
+                final ProxyConfiguration current = configuration.forAuthentication(
+                        type, getRequestingHost(), getRequestingPort());
+                if (current == null || !shouldAuthenticateProxy(
+                        getRequestorType(), getRequestingHost(),
                         getRequestingPort(), getRequestingProtocol(),
                         current.host, current.port, current.username, current.password)) {
                     return null;
@@ -116,28 +122,37 @@ public final class AppProxySelector extends ProxySelector {
     @NonNull
     @Override
     public List<Proxy> select(@NonNull final URI uri) {
+        return select(uri, configuration);
+    }
+
+    @NonNull
+    private List<Proxy> select(@NonNull final URI uri,
+                               @NonNull final ProxyConfiguration current) {
         if (InvidiousBackend.isEnabled()
                 && InvidiousBackend.isYoutubeHost(uri.getHost())) {
             throw new IllegalArgumentException("Direct YouTube connections are disabled while u"
                     + "sing Invidious");
         }
-        final ProxyConfiguration current = configuration;
         if (!current.isEnabled()) {
             return selectFallback(uri);
         }
         if (shouldBypass(uri)) {
             return Collections.singletonList(Proxy.NO_PROXY);
         }
-        return Collections.singletonList(current.toProxy());
+        return current.proxies();
     }
 
     @Override
     public void connectFailed(@NonNull final URI uri,
                               @NonNull final SocketAddress socketAddress,
                               @NonNull final IOException exception) {
-        if (!configuration.isEnabled() && fallbackSelector != null
-                && fallbackSelector != this) {
-            fallbackSelector.connectFailed(uri, socketAddress, exception);
+        final ProxyConfiguration current = configuration;
+        if (!current.isEnabled()) {
+            if (fallbackSelector != null && fallbackSelector != this) {
+                fallbackSelector.connectFailed(uri, socketAddress, exception);
+            }
+        } else if (!shouldBypass(uri)) {
+            current.recordFailure(socketAddress, exception);
         }
     }
 
@@ -153,9 +168,18 @@ public final class AppProxySelector extends ProxySelector {
             return VpnNetworkPolicy.openConnection(url, null);
         }
         try {
-            final List<Proxy> proxies = current.select(url.toURI());
-            final Proxy proxy = proxies.isEmpty() ? Proxy.NO_PROXY : proxies.get(0);
-            return VpnNetworkPolicy.openConnection(url, proxy);
+            final ProxyConfiguration snapshot = current.configuration;
+            final List<Proxy> proxies = VpnNetworkPolicy.compatibleProxies(
+                    current.select(url.toURI(), snapshot));
+            if (proxies.isEmpty()) {
+                throw new IOException("No compatible proxy route");
+            }
+            final Proxy proxy = proxies.get(0);
+            return VpnNetworkPolicy.openObservedConnection(url, proxy, error -> {
+                if (proxy.address() != null) {
+                    snapshot.recordFailure(proxy.address(), error);
+                }
+            });
         } catch (final URISyntaxException e) {
             throw new IOException("Invalid URL for proxy selection", e);
         }
@@ -170,6 +194,10 @@ public final class AppProxySelector extends ProxySelector {
 
     @NonNull
     private ProxyConfiguration readConfiguration() {
+        final SavedProxyActivation.Route saved = SavedProxyActivation.read(context);
+        if (saved != null) {
+            return ProxyConfiguration.fromSaved(saved);
+        }
         final String mode = preferences.getString(context.getString(R.string.proxy_mode_key),
                 context.getString(R.string.proxy_mode_disabled_value));
         final String host = preferences.getString(context.getString(R.string.proxy_host_key), "");
@@ -198,9 +226,14 @@ public final class AppProxySelector extends ProxySelector {
     @Nullable
     private okhttp3.Request authenticateOkHttp(@Nullable final okhttp3.Route route,
                                                @NonNull final okhttp3.Response response) {
-        final ProxyConfiguration current = configuration;
-        if (!current.hasAuthentication() || route == null
-                || !isConfiguredProxy(route.proxy(), current.host, current.port)) {
+        if (route == null || route.proxy().type() != Proxy.Type.HTTP
+                || !(route.proxy().address() instanceof InetSocketAddress)) {
+            return null;
+        }
+        final InetSocketAddress address = (InetSocketAddress) route.proxy().address();
+        final ProxyConfiguration current = configuration.forAuthentication(
+                route.proxy().type(), address.getHostString(), address.getPort());
+        if (current == null || !current.hasAuthentication()) {
             return null;
         }
         final okhttp3.Request request = ProxyAuthenticationScope.authenticationRequest(
@@ -274,7 +307,7 @@ public final class AppProxySelector extends ProxySelector {
         if (host.equals("localhost") || host.endsWith(".localhost")
                 || host.endsWith(".local") || host.endsWith(".lan")
                 || host.endsWith(".home") || host.endsWith(".internal")
-                || !host.contains(".")) {
+                || (!host.contains(".") && !host.contains(":"))) {
             return true;
         }
         if (host.contains(":")) {
@@ -330,17 +363,62 @@ public final class AppProxySelector extends ProxySelector {
         private final String username;
         @Nullable
         private final String password;
+        @Nullable
+        private final SavedProxyActivation.Route saved;
+        private final ProxyRouteHealth routeHealth = new ProxyRouteHealth();
 
         private ProxyConfiguration(@Nullable final Proxy.Type type,
                                    @NonNull final String host,
                                    final int port,
                                    @NonNull final String username,
                                    @Nullable final String password) {
+            this(type, host, port, username, password, null);
+        }
+
+        private ProxyConfiguration(@Nullable final Proxy.Type type,
+                                   @NonNull final String host,
+                                   final int port,
+                                   @NonNull final String username,
+                                   @Nullable final String password,
+                                   @Nullable final SavedProxyActivation.Route saved) {
+            this.saved = saved;
             this.type = type;
             this.host = host;
             this.port = port;
             this.username = username;
             this.password = password;
+        }
+
+        @NonNull
+        static ProxyConfiguration fromSaved(@NonNull final SavedProxyActivation.Route saved) {
+            return new ProxyConfiguration(saved.getType(), saved.getHost(), saved.getPort(),
+                    saved.getUsername(), saved.getPassword(), saved);
+        }
+
+        @Nullable
+        ProxyConfiguration forAuthentication(@NonNull final Proxy.Type requestedType,
+                                             @Nullable final String requestedHost,
+                                             final int requestedPort) {
+            if (saved != null) {
+                final SavedProxyActivation.Route route = saved.find(
+                        requestedType, requestedHost, requestedPort);
+                return route == null ? null : fromSaved(route);
+            }
+            return type == requestedType && host.equalsIgnoreCase(requestedHost)
+                    && port == requestedPort ? this : null;
+        }
+
+        @NonNull
+        List<Proxy> proxies() {
+            return saved == null ? Collections.singletonList(toProxy())
+                    : routeHealth.order(saved.proxies());
+        }
+
+        void recordFailure(@NonNull final SocketAddress address,
+                           @NonNull final IOException error) {
+            if (saved != null) {
+                routeHealth.failed(saved.proxies(), address, error);
+            }
         }
 
         @NonNull

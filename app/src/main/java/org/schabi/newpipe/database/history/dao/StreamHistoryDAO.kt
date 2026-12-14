@@ -6,6 +6,7 @@
 
 package org.schabi.newpipe.database.history.dao
 
+import android.database.Cursor
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.RewriteQueriesToDropUnusedColumns
@@ -15,12 +16,66 @@ import io.reactivex.rxjava3.core.Maybe
 import io.reactivex.rxjava3.core.Single
 import java.time.OffsetDateTime
 import org.schabi.newpipe.database.BasicDAO
+import org.schabi.newpipe.database.Converters
 import org.schabi.newpipe.database.history.model.HistoryChronologicalRow
 import org.schabi.newpipe.database.history.model.HistoryIndexRow
 import org.schabi.newpipe.database.history.model.HistoryQueueRow
+import org.schabi.newpipe.database.history.model.LocalMediaAffinityRow
 import org.schabi.newpipe.database.history.model.StreamHistoryEntity
 import org.schabi.newpipe.database.history.model.StreamHistoryEntry
 import org.schabi.newpipe.database.stream.StreamStatisticsEntry
+import org.schabi.newpipe.extractor.stream.StreamType
+
+private const val HISTORY_INDEX_SQL = """
+    SELECT history.stream_id AS streamId, history.latestAccess AS latestAccessDate,
+        history.watchCount AS watchCount, COALESCE(state.progress_time, 0) AS progressMillis,
+        streams.title, streams.uploader, streams.service_id AS serviceId, streams.url,
+        streams.stream_type AS streamType, streams.duration, streams.upload_date AS uploadDate,
+        streams.is_short_form_content AS shortFormContent,
+        streams.upcoming_status AS upcomingStatus, streams.content_category AS contentCategory
+    FROM (
+        SELECT stream_id, MAX(access_date) AS latestAccess, SUM(repeat_count) AS watchCount
+        FROM stream_history
+        WHERE profile_id = :profileId
+        GROUP BY stream_id
+    ) AS history
+    INNER JOIN streams ON streams.uid = history.stream_id
+    LEFT JOIN stream_state AS state
+        ON state.stream_id = streams.uid AND state.profile_id = :profileId
+    WHERE (CASE WHEN history.latestAccess < 0
+        THEN (history.latestAccess + 1) / 86400000 - 1
+        ELSE history.latestAccess / 86400000 END) BETWEEN :dateFrom AND :dateTo
+    ORDER BY history.latestAccess DESC, history.stream_id ASC
+    """
+
+private const val HISTORY_CHRONOLOGICAL_SQL = """
+        SELECT stream_history.stream_id AS streamId, MAX(access_date) AS latestAccessMillis
+        FROM stream_history
+        INNER JOIN streams ON streams.uid = stream_history.stream_id
+        WHERE stream_history.profile_id = :profileId
+        GROUP BY stream_history.stream_id
+        ORDER BY CASE WHEN :earliest THEN latestAccessMillis END ASC,
+            latestAccessMillis DESC, streamId ASC
+        """
+
+private const val HISTORY_COMPACT_SELECTION_SQL = """
+        SELECT history.streamId, history.latestAccessMillis
+        FROM (
+            SELECT stream_history.stream_id AS streamId,
+                MAX(access_date) AS latestAccessMillis, SUM(repeat_count) AS watchCount
+            FROM stream_history
+            INNER JOIN streams ON streams.uid = stream_history.stream_id
+            WHERE stream_history.profile_id = :profileId
+            GROUP BY stream_history.stream_id
+        ) AS history
+        WHERE (CASE WHEN latestAccessMillis < 0
+            THEN (latestAccessMillis + 1) / 86400000 - 1
+            ELSE latestAccessMillis / 86400000 END) BETWEEN :dateFrom AND :dateTo
+        ORDER BY CASE WHEN :sortMode = 'EARLIEST_PLAYED' THEN latestAccessMillis END ASC,
+            CASE WHEN :sortMode = 'MOST_PLAYED' THEN watchCount END DESC,
+            CASE WHEN :sortMode = 'LEAST_PLAYED' THEN watchCount END ASC,
+            latestAccessMillis DESC, streamId ASC
+        """
 
 /**
  * Joined history readers use transactions so concurrent writes cannot change the rows while
@@ -312,17 +367,7 @@ abstract class StreamHistoryDAO : BasicDAO<StreamHistoryEntity> {
 
     /** Only IDs and timestamps are needed for an unfiltered chronological selection. */
     @Transaction
-    @Query(
-        """
-        SELECT stream_history.stream_id AS streamId, MAX(access_date) AS latestAccessMillis
-        FROM stream_history
-        INNER JOIN streams ON streams.uid = stream_history.stream_id
-        WHERE stream_history.profile_id = :profileId
-        GROUP BY stream_history.stream_id
-        ORDER BY CASE WHEN :earliest THEN latestAccessMillis END ASC,
-            latestAccessMillis DESC, streamId ASC
-        """
-    )
+    @Query(HISTORY_CHRONOLOGICAL_SQL)
     abstract fun getChronologicalIndexForProfile(
         profileId: String,
         earliest: Boolean
@@ -333,26 +378,7 @@ abstract class StreamHistoryDAO : BasicDAO<StreamHistoryEntity> {
      * latest visit, not individual visits, and use floor division for pre-1970 UTC dates.
      */
     @Transaction
-    @Query(
-        """
-        SELECT history.streamId, history.latestAccessMillis
-        FROM (
-            SELECT stream_history.stream_id AS streamId,
-                MAX(access_date) AS latestAccessMillis, SUM(repeat_count) AS watchCount
-            FROM stream_history
-            INNER JOIN streams ON streams.uid = stream_history.stream_id
-            WHERE stream_history.profile_id = :profileId
-            GROUP BY stream_history.stream_id
-        ) AS history
-        WHERE (CASE WHEN latestAccessMillis < 0
-            THEN (latestAccessMillis + 1) / 86400000 - 1
-            ELSE latestAccessMillis / 86400000 END) BETWEEN :dateFrom AND :dateTo
-        ORDER BY CASE WHEN :sortMode = 'EARLIEST_PLAYED' THEN latestAccessMillis END ASC,
-            CASE WHEN :sortMode = 'MOST_PLAYED' THEN watchCount END DESC,
-            CASE WHEN :sortMode = 'LEAST_PLAYED' THEN watchCount END ASC,
-            latestAccessMillis DESC, streamId ASC
-        """
-    )
+    @Query(HISTORY_COMPACT_SELECTION_SQL)
     abstract fun getCompactSelectionIndexForProfile(
         profileId: String,
         sortMode: String,
@@ -360,29 +386,97 @@ abstract class StreamHistoryDAO : BasicDAO<StreamHistoryEntity> {
         dateTo: Long
     ): Single<List<HistoryChronologicalRow>>
 
+    @Query(HISTORY_CHRONOLOGICAL_SQL)
+    abstract fun getChronologicalIndexCursorForProfile(
+        profileId: String,
+        earliest: Boolean
+    ): Cursor
+
+    @Query(HISTORY_COMPACT_SELECTION_SQL)
+    abstract fun getCompactSelectionIndexCursorForProfile(
+        profileId: String,
+        sortMode: String,
+        dateFrom: Long,
+        dateTo: Long
+    ): Cursor
+
+    /** Consume ordered primitive values inside the transaction, without hydrating row objects. */
+    @Transaction
+    open fun visitChronologicalIndexForProfile(
+        profileId: String,
+        earliest: Boolean,
+        visitor: (Long, Long) -> Unit
+    ) {
+        getChronologicalIndexCursorForProfile(profileId, earliest).use { cursor ->
+            while (cursor.moveToNext()) visitor(cursor.getLong(0), cursor.getLong(1))
+        }
+    }
+
+    @Transaction
+    open fun visitCompactSelectionIndexForProfile(
+        profileId: String,
+        sortMode: String,
+        dateFrom: Long,
+        dateTo: Long,
+        visitor: (Long, Long) -> Unit
+    ) {
+        getCompactSelectionIndexCursorForProfile(profileId, sortMode, dateFrom, dateTo).use { cursor ->
+            while (cursor.moveToNext()) visitor(cursor.getLong(0), cursor.getLong(1))
+        }
+    }
+
     /** A compact selection projection: no artwork, media metadata or UI items are hydrated. */
     @Transaction
-    @Query(
-        """
-        SELECT history.stream_id AS streamId, history.latestAccess AS latestAccessDate,
-            history.watchCount AS watchCount, COALESCE(state.progress_time, 0) AS progressMillis,
-            streams.title, streams.uploader, streams.service_id AS serviceId, streams.url,
-            streams.stream_type AS streamType, streams.duration, streams.upload_date AS uploadDate,
-            streams.is_short_form_content AS shortFormContent,
-            streams.upcoming_status AS upcomingStatus, streams.content_category AS contentCategory
-        FROM (
-            SELECT stream_id, MAX(access_date) AS latestAccess, SUM(repeat_count) AS watchCount
-            FROM stream_history
-            WHERE profile_id = :profileId
-            GROUP BY stream_id
-        ) AS history
-        INNER JOIN streams ON streams.uid = history.stream_id
-        LEFT JOIN stream_state AS state
-            ON state.stream_id = streams.uid AND state.profile_id = :profileId
-        ORDER BY history.latestAccess DESC, history.stream_id ASC
-        """
-    )
-    abstract fun getStatisticsIndexForProfile(profileId: String): Single<List<HistoryIndexRow>>
+    @Query(HISTORY_INDEX_SQL)
+    abstract fun getStatisticsIndexForProfile(
+        profileId: String,
+        dateFrom: Long = Long.MIN_VALUE,
+        dateTo: Long = Long.MAX_VALUE
+    ): Single<List<HistoryIndexRow>>
+
+    @Query(HISTORY_INDEX_SQL)
+    abstract fun getStatisticsIndexCursorForProfile(
+        profileId: String,
+        dateFrom: Long,
+        dateTo: Long
+    ): Cursor
+
+    /**
+     * Consume the cursor inside the transaction, rather than returning a full list of metadata.
+     * A single SQLite statement preserves the stable ordering across CursorWindow refills.
+     * The visitor must not retain the cursor or perform other database work.
+     */
+    @Transaction
+    open fun visitStatisticsIndexForProfile(
+        profileId: String,
+        dateFrom: Long,
+        dateTo: Long,
+        visitor: (HistoryIndexRow) -> Unit
+    ) {
+        val converters = Converters()
+        getStatisticsIndexCursorForProfile(profileId, dateFrom, dateTo).use { cursor ->
+            while (cursor.moveToNext()) {
+                visitor(
+                    HistoryIndexRow(
+                        streamId = cursor.getLong(0),
+                        latestAccessDate = requireNotNull(converters.offsetDateTimeFromTimestamp(cursor.getLong(1))),
+                        watchCount = cursor.getLong(2),
+                        progressMillis = cursor.getLong(3),
+                        title = cursor.getString(4),
+                        uploader = cursor.getString(5),
+                        serviceId = cursor.getInt(6),
+                        url = cursor.getString(7),
+                        streamType = StreamType.valueOf(cursor.getString(8)),
+                        duration = cursor.getLong(9),
+                        uploadDate = if (cursor.isNull(10)) null else converters.offsetDateTimeFromTimestamp(cursor.getLong(10)),
+                        shortFormContent = cursor.getInt(11) != 0,
+                        upcomingStatus = if (cursor.isNull(12)) null else cursor.getInt(12) != 0,
+                        contentCategory = cursor.getString(13)
+                    )
+                )
+            }
+        }
+    }
 
     /** Hydrate only the bounded IDs requested by a selection-index window. */
     @Transaction
@@ -428,6 +522,22 @@ abstract class StreamHistoryDAO : BasicDAO<StreamHistoryEntity> {
         profileId: String,
         streamIds: List<Long>
     ): Single<List<HistoryQueueRow>>
+
+    /** Recent local-only history for explicit library ordering, with no thumbnails or provider objects. */
+    @Query(
+        """
+        SELECT streams.url, streams.uploader AS artist, streams.local_album AS album,
+            streams.stream_type AS streamType, MAX(stream_history.access_date) AS latestAccessMillis,
+            SUM(stream_history.repeat_count) AS watchCount
+        FROM streams
+        INNER JOIN stream_history ON streams.uid = stream_history.stream_id
+        WHERE stream_history.profile_id = :profileId AND streams.source_type = 'LOCAL'
+        GROUP BY streams.uid
+        ORDER BY latestAccessMillis DESC, streams.uid ASC
+        LIMIT 200
+        """
+    )
+    abstract fun getRecentLocalMediaAffinity(profileId: String): List<LocalMediaAffinityRow>
 
     /** Deliberately do not distinctUntilChanged: equal results still invalidate a page. */
     @Query(

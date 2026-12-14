@@ -121,6 +121,40 @@ class FeedDAOTest {
     }
 
     @Test
+    fun retiredExtractionCannotBackfillFeedDurationAfterPrivateSessionEnds() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+        val previous = prefs.all[org.schabi.newpipe.local.history.IncognitoMode.KEY] as? Boolean
+        val profile = org.schabi.newpipe.profiles.ProfileManager.getActiveProfileId(context)
+        val subscription = SubscriptionEntity.from(channelInfo("privacy", "https://example.com/channel/privacy", "Privacy"))
+            .apply {
+                uid = 80
+                profileId = profile
+            }
+        val stream = stream1.copy(uid = 80, duration = 0, url = "https://example.com/video/privacy")
+        subscriptionDAO.insertAll(listOf(subscription))
+        streamDAO.insertAll(listOf(stream))
+        feedDAO.insertAll(listOf(FeedEntity(80, 80)))
+        try {
+            org.schabi.newpipe.local.history.IncognitoMode.setEnabled(context, false)
+            val old = checkNotNull(org.schabi.newpipe.local.history.ExtractionPrivacyScope.capture(context))
+            org.schabi.newpipe.local.history.IncognitoMode.setEnabled(context, true)
+            assertNull(org.schabi.newpipe.local.history.ExtractionPrivacyScope.capture(context))
+            org.schabi.newpipe.local.history.IncognitoMode.setEnabled(context, false)
+            val retiredWrite = org.schabi.newpipe.local.feed.FeedDurationCache.writeIfCurrent(context, db, old, serviceId, stream.url, 120)
+            assertEquals(0, retiredWrite)
+            assertEquals(0L, streamDAO.getStreamDirect(serviceId, stream.url)?.duration)
+            val fresh = checkNotNull(org.schabi.newpipe.local.history.ExtractionPrivacyScope.capture(context))
+            val freshWrite = org.schabi.newpipe.local.feed.FeedDurationCache.writeIfCurrent(context, db, fresh, serviceId, stream.url, 120)
+            assertEquals(1, freshWrite)
+            assertEquals(120L, streamDAO.getStreamDirect(serviceId, stream.url)?.duration)
+        } finally {
+            org.schabi.newpipe.local.history.IncognitoMode.setEnabled(context, previous == true)
+            if (previous == null) prefs.edit().remove(org.schabi.newpipe.local.history.IncognitoMode.KEY).commit()
+        }
+    }
+
+    @Test
     fun excludedSubscriptionsAreFilteredBeforePaginationOnlyForAllFeed() {
         clearAndFillTables()
         val profile = SubscriptionEntity.DEFAULT_PROFILE_ID
@@ -798,6 +832,106 @@ class FeedDAOTest {
         assertTrue(1L in feedIds())
         db.streamStateDAO().deleteStateForProfile(profile, 1)
         assertTrue(1L in visible())
+    }
+
+    @Test
+    fun mixedGroupDeduplicatesAndSortsBeforePagination() {
+        clearAndFillTables()
+        val profile = SubscriptionEntity.DEFAULT_PROFILE_ID
+        val groupId = db.feedGroupDAO().insert(
+            FeedGroupEntity(0, "Podcasts", org.schabi.newpipe.local.subscription.FeedGroupIcon.WHATS_NEW)
+        )
+        db.feedGroupDAO().updateSubscriptionsForGroupForProfile(profile, groupId, listOf(1L))
+        val playlistId = db.playlistRemoteDAO().insert(
+            org.schabi.newpipe.database.playlist.model.PlaylistRemoteEntity(
+                serviceId = serviceId,
+                orderingName = "Episodes",
+                url = "https://example.com/playlist",
+                thumbnailUrl = null,
+                uploader = null,
+                streamCount = 2,
+                profileId = profile
+            )
+        )
+        assertTrue(db.feedGroupDAO().updateRemotePlaylistsForGroupForProfile(profile, groupId, listOf(playlistId)))
+        db.remotePlaylistFeedDAO().insertItems(
+            listOf(
+                org.schabi.newpipe.database.feed.model.RemotePlaylistFeedEntity(playlistId, 2, 100),
+                org.schabi.newpipe.database.feed.model.RemotePlaylistFeedEntity(playlistId, 5, 101)
+            )
+        )
+        fun ids(owner: String, group: Long, offset: Int) = feedDAO.getStreams(
+            owner, group, true, true, null, serviceId,
+            SubscriptionEntity.YOUTUBE_MODE_REGULAR, limit = 2, offset = offset
+        ).blockingGet()!!.map { it.stream.uid }
+        assertEquals(listOf(5L, 3L), ids(profile, groupId, 0))
+        assertEquals(listOf(2L, 1L), ids(profile, groupId, 2))
+        assertTrue(ids("other-profile", groupId, 0).isEmpty())
+        db.feedGroupDAO().updateSubscriptionsForGroupForProfile(profile, groupId, emptyList())
+        assertEquals(listOf(5L, 2L), ids(profile, groupId, 0))
+    }
+
+    @Test
+    fun mixedGroupWatchCandidatesRespectCutoffAndFrozenIds() {
+        clearAndFillTables()
+        val profile = SubscriptionEntity.DEFAULT_PROFILE_ID
+        val groupId = db.feedGroupDAO().insert(
+            FeedGroupEntity(0, "Cached videos", org.schabi.newpipe.local.subscription.FeedGroupIcon.WHATS_NEW)
+        )
+        db.feedGroupDAO().updateSubscriptionsForGroupForProfile(profile, groupId, listOf(1L))
+        val playlistId = db.playlistRemoteDAO().insert(
+            org.schabi.newpipe.database.playlist.model.PlaylistRemoteEntity(
+                serviceId = serviceId,
+                orderingName = "Episodes",
+                url = "https://example.com/watch-playlist",
+                thumbnailUrl = null,
+                uploader = null,
+                streamCount = 6,
+                profileId = profile
+            )
+        )
+        assertTrue(db.feedGroupDAO().updateRemotePlaylistsForGroupForProfile(profile, groupId, listOf(playlistId)))
+        val cutoff = OffsetDateTime.parse("2026-12-01T00:00:00Z").toInstant().toEpochMilli()
+        feedDAO.deleteAll()
+        feedDAO.insertAll(
+            listOf(
+                FeedEntity(1, 1, firstDiscoveredAt = cutoff - 1),
+                FeedEntity(2, 1, firstDiscoveredAt = cutoff - 1)
+            )
+        )
+        val playlistFeed = db.remotePlaylistFeedDAO()
+        playlistFeed.insertItems(
+            listOf(
+                org.schabi.newpipe.database.feed.model.RemotePlaylistFeedEntity(playlistId, 2, cutoff - 1),
+                org.schabi.newpipe.database.feed.model.RemotePlaylistFeedEntity(playlistId, 3, cutoff - 1),
+                org.schabi.newpipe.database.feed.model.RemotePlaylistFeedEntity(playlistId, 4, cutoff - 1),
+                org.schabi.newpipe.database.feed.model.RemotePlaylistFeedEntity(playlistId, 5, cutoff),
+                org.schabi.newpipe.database.feed.model.RemotePlaylistFeedEntity(playlistId, 6, cutoff + 1)
+            )
+        )
+        db.streamStateDAO().upsert(StreamStateEntity(4, 1_000_000, profile))
+        fun candidates(owner: String = profile, frozen: List<Long>? = null, service: Int = serviceId) = feedDAO.getGroupWatchCandidates(
+            owner,
+            groupId,
+            cutoff,
+            service,
+            SubscriptionEntity.YOUTUBE_MODE_REGULAR,
+            restrictIds = frozen != null,
+            streamIds = frozen ?: listOf(-1L)
+        ).map { it.streamId }
+
+        val preview = candidates()
+        // Duplicated channel/playlist video counts once; live, completed and later videos are excluded.
+        assertEquals(listOf(1L, 2L, 5L), preview)
+        assertTrue(candidates(owner = "other-profile").isEmpty())
+        assertTrue(candidates(service = serviceId + 1).isEmpty())
+        playlistFeed.insertItems(
+            listOf(org.schabi.newpipe.database.feed.model.RemotePlaylistFeedEntity(playlistId, 7, cutoff - 1))
+        )
+        assertEquals(listOf(1L, 2L, 5L, 7L), candidates())
+        assertEquals(preview, candidates(frozen = preview))
+        db.feedGroupDAO().updateRemotePlaylistsForGroupForProfile(profile, groupId, emptyList())
+        assertEquals(listOf(1L, 2L), candidates(frozen = preview))
     }
 
     private fun feedIds(

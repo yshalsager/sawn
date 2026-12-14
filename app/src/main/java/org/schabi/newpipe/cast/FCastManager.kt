@@ -136,7 +136,8 @@ object FCastManager {
                     fixedRows[position].action()
                 } else if (source != null) {
                     availableDevices.getOrNull(position - fixedRows.size)?.let {
-                        connect(context, it, source, createPlaybackHandoff(info, localPlayer))
+                        val receiverSource = selectSource(context, info, it.protocol != ProtocolType.F_CAST) ?: source
+                        connect(context, it, receiverSource, createPlaybackHandoff(info, localPlayer))
                     }
                 }
             }
@@ -461,7 +462,11 @@ object FCastManager {
         }
         .isPresent
 
-    private fun selectSource(context: Context, info: StreamInfo): CastSource? = CastSourceSelector.select(info) { streams ->
+    private fun selectSource(
+        context: Context,
+        info: StreamInfo,
+        preferProgressiveMp4: Boolean = false
+    ): CastSource? = CastSourceSelector.select(info, preferProgressiveMp4) { streams ->
         ListHelper.getDefaultResolutionIndex(context, streams)
     }
 

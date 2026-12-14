@@ -4,6 +4,7 @@ package org.schabi.newpipe.local.radio
 import android.content.Context
 import androidx.core.content.edit
 import java.io.IOException
+import java.io.InputStream
 import org.json.JSONArray
 import org.json.JSONException
 import org.schabi.newpipe.local.tv.TvPlaylistLimitException
@@ -31,8 +32,37 @@ internal class RadioStationStore(context: Context, private val profileId: String
         // A playback queue or directory result may predate a saved rename/reorder.
         if (current.any { it.url == station.url } == favorite) return true
         val next = if (favorite) current + station else current.filterNot { it.url == station.url }
-        preferences.edit { putString(profileId, JSONArray().apply { next.forEach { put(it.json()) } }.toString()) }
-        true
+        val saved = writeOwned(next)
+        if (saved && !favorite) {
+            runCatching { RadioArtworkFiles(app, profileId).remove(station.url) }
+        }
+        saved
+    }
+
+    /** A single profile-owned write; existing saved names, artwork and manual order are retained. */
+    fun setFavorites(stations: List<RadioStation>, favorite: Boolean): Boolean = synchronized(lock) {
+        if (!ownsActiveProfile()) return false
+        val current = read()
+        val urls = stations.mapTo(hashSetOf()) { it.url }
+        val next = if (favorite) {
+            val existing = current.mapTo(hashSetOf()) { it.url }
+            val added = stations.map { station ->
+                val url = secureRadioUrl(station.url) ?: throw IOException("Unsupported station URL")
+                if (station.name.isBlank()) throw IOException("Missing station name")
+                station.copy(url = url)
+            }.filter { existing.add(it.url) }
+            if (current.size + added.size > RadioPlaylistFiles.MAX_STATIONS) throw TvPlaylistLimitException()
+            current + added
+        } else {
+            current.filterNot { it.url in urls }
+        }
+        if (next == current) return true
+        val saved = writeOwned(next)
+        if (saved && !favorite) {
+            val artwork = RadioArtworkFiles(app, profileId)
+            current.filter { it.url in urls }.forEach { runCatching { artwork.remove(it.url) } }
+        }
+        saved
     }
 
     /** Apply only edited fields to the latest record, keeping its identity and current position. Run off the UI thread. */
@@ -52,6 +82,19 @@ internal class RadioStationStore(context: Context, private val profileId: String
         val updated = station.copy(name = name, logoUrl = logo)
         if (updated == station) return true
         writeOwned(current.toMutableList().apply { set(index, updated) })
+    }
+
+    /** Device-local artwork belongs to the captured profile and a still-saved station. */
+    fun replaceArtwork(url: String, input: InputStream): Boolean = synchronized(lock) {
+        if (!ownsActiveProfile() || read().none { it.url == url && it.canEditSavedMetadata }) return false
+        RadioArtworkFiles(app, profileId).replace(url, input, ::ownsActiveProfile)
+        true
+    }
+
+    fun removeArtwork(url: String): Boolean = synchronized(lock) {
+        if (!ownsActiveProfile() || read().none { it.url == url && it.canEditSavedMetadata }) return false
+        RadioArtworkFiles(app, profileId).remove(url)
+        true
     }
 
     /** Move relative to the latest manual order, never to stale adapter positions or station copies. */
@@ -111,6 +154,7 @@ internal class RadioStationStore(context: Context, private val profileId: String
     }
 
     fun delete(): Unit = synchronized(lock) {
+        RadioArtworkFiles(app, profileId).delete()
         check(preferences.edit().remove(profileId).remove("$profileId.sortOrder").commit()) {
             "Unable to delete saved radio stations"
         }

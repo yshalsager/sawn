@@ -44,6 +44,10 @@ require(WIZESTREAM_MUSICLESS_BUILD in 1..99) { "Musicless build must be between 
 val nativeMp3Candidate = providers.gradleProperty("nativeMp3Candidate")
     .map(String::toBoolean).getOrElse(false)
 
+val nativeMp3Tester = providers.gradleProperty("nativeMp3Tester")
+    .map(String::toBoolean).getOrElse(false)
+require(!nativeMp3Tester || nativeMp3Candidate) { "The native MP3 tester requires nativeMp3Candidate=true" }
+
 val releaseAbi = providers.gradleProperty("releaseAbi").orElse("arm").get()
 val releaseAbiFilters = when (releaseAbi) {
     "arm" -> setOf("arm64-v8a", "armeabi-v7a")
@@ -123,8 +127,11 @@ configure<ApplicationExtension> {
     buildTypes {
         debug {
             isDebuggable = true
-            applicationIdSuffix = ".debug"
-            resValue("string", "app_name", "$WIZESTREAM_APP_NAME Debug")
+            applicationIdSuffix = if (nativeMp3Tester) ".mp3test" else ".debug"
+            resValue("string", "app_name", if (nativeMp3Tester) "$WIZESTREAM_APP_NAME MP3 Test" else "$WIZESTREAM_APP_NAME Debug")
+            if (nativeMp3Tester) {
+                ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
+            }
         }
 
         release {
@@ -184,6 +191,10 @@ configure<ApplicationExtension> {
             assets.directories += "$projectDir/schemas"
             assets.directories += "$buildDir/generated/plugin-test-assets"
             jniLibs.directories += "$buildDir/generated/native-mp3-probe/jniLibs"
+        }
+        if (!pluginCompatibilityTest) {
+            // Keep heap-analysis test code and dependencies out of the minified compatibility APK.
+            getByName("androidTest").java.srcDir("src/leakTest/java")
         }
         if (pluginCompatibilityTest) {
             // Common Android test sources reference these theme fixtures during compilation.
@@ -557,4 +568,7 @@ dependencies {
     androidTestImplementation(libs.androidx.runner)
     androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(libs.assertj.core)
+    if (!pluginCompatibilityTest) {
+        androidTestImplementation(libs.squareup.leakcanary.instrumentation)
+    }
 }

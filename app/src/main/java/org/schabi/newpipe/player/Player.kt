@@ -152,6 +152,7 @@ class Player(
         sponsorBlockController,
         eventDispatcher
     )
+    internal val learningQueueStart = LearningQueueStartSelection()
     private val stateController = PlayerStateController(
         this,
         historyController,
@@ -173,6 +174,7 @@ class Player(
         thumbnailController
     )
     private val localMetadataController = PlayerLocalMetadataController(this)
+    internal val autoplaySession = org.schabi.newpipe.player.autoplay.AutoplaySession(this)
     private val metadataController = PlayerMetadataController(
         this,
         appContext,
@@ -182,6 +184,7 @@ class Player(
         thumbnailController,
         localMetadataController
     )
+    val notificationPublication = org.schabi.newpipe.player.notification.PlaybackNotificationPublication()
     private val broadcastController = PlayerBroadcastController(this)
 
     private var activeTrackSelector: DefaultTrackSelector? = null
@@ -238,7 +241,7 @@ class Player(
     private val vpnObserver = org.schabi.newpipe.network.VpnNetworkPolicy.observe {
         pauseForMissingVpn()
     }
-    private val errorController = PlayerErrorController(this, eventDispatcher, videoResolver, networkDiagnostics)
+    private val errorController = PlayerErrorController(this, eventDispatcher, videoResolver, networkDiagnostics, autoplaySession)
     private val media3ListenerController = PlayerMedia3ListenerController(
         this,
         audioController,
@@ -246,7 +249,8 @@ class Player(
         playbackParametersController,
         sponsorBlockController,
         errorController,
-        sleepTimerController
+        sleepTimerController,
+        learningQueueStart
     )
 
     private val playerUis = PlayerUiList(
@@ -362,6 +366,8 @@ class Player(
 
     fun setPlayQueueForLifecycle(queue: PlayQueue) {
         activePlayQueue = queue
+        autoplaySession.bind(queue)
+        learningQueueStart.begin(queue)
         historyController.beginQueue(queue)
         // The previous engine has been released, and the new queue has not been prepared yet.
         audioController.beginItem(queue.item)
@@ -380,6 +386,7 @@ class Player(
     }
 
     fun clearExoPlayerForLifecycle() {
+        learningQueueStart.clear("engine released")
         metadataController.cancelOfflineSponsorBlock()
         streamController.onPlayerReleasing()
         protection.detach()
@@ -684,6 +691,7 @@ class Player(
 
     override fun onPlayerError(error: PlaybackException) {
         protection.onError()
+        learningQueueStart.cancelIdlePreparation()
         radioNowPlayingController.clearTrack()
         errorController.onPlayerError(error)
     }
@@ -694,6 +702,10 @@ class Player(
         get() = seekController.isLiveEdge()
 
     override fun onPlaybackSynchronize(item: PlayQueueItem, wasBlocked: Boolean) = queueSynchronizer.synchronize(item, wasBlocked)
+
+    override fun activeManagedSource(): org.schabi.newpipe.player.mediasource.ManagedMediaSource? = MediaItemTag.from(media3Player?.currentMediaItem)
+        .flatMap { it.getMaybeExtras(org.schabi.newpipe.player.mediasource.ManagedMediaSource::class.java) }
+        .orElse(null)
 
     fun canSeekCurrentWindow(): Boolean = seekController.canSeekCurrentWindow()
 
@@ -744,10 +756,10 @@ class Player(
         queueRecovery.checkpoint(true)
         val exoPlayer = media3Player ?: return
         val queue = activePlayQueue ?: return
-        if (currentMetadata == null || queue.index != exoPlayer.currentMediaItemIndex) return
-
-        queue.setRecovery(queue.index, exoPlayer.contentPosition)
-        saveStreamProgressState(exoPlayer.currentPosition)
+        if (currentMetadata == null) return
+        val position = PlaybackCheckpointPosition.read(this, queue, exoPlayer) ?: return
+        queue.setRecovery(queue.index, position)
+        saveStreamProgressState(position)
     }
 
     fun saveStreamProgressStateCompleted() {
@@ -786,6 +798,10 @@ class Player(
             seekToDefault()
         } else {
             saveStreamProgressState()
+        }
+        if (queue.index != index && queue.learningPlaylistContext != null) {
+            learningQueueStart.begin(queue)
+            learningQueueStart.armIdlePreparation(queue)
         }
         queue.index = index
         sleepTimerController.onQueueItemSelected(item)
@@ -966,7 +982,9 @@ class Player(
     fun resolvedMediaMetadata(base: androidx.media3.common.MediaMetadata): androidx.media3.common.MediaMetadata = org.schabi.newpipe.player.radio.RadioPresentationMetadata.merge(
         base,
         presentationMetadata,
-        radioNowPlayingController.currentSnapshot()
+        radioNowPlayingController.currentSnapshot(),
+        thumbnailController.savedRadioArtworkFor(playQueue?.item),
+        org.schabi.newpipe.util.image.ImageStrategy.shouldLoadImages()
     ).let { org.schabi.newpipe.player.modesty.ModestyArtwork.sessionMetadata(context, it) }
 
     internal fun onRadioPresentationChanged() {
@@ -986,6 +1004,33 @@ class Player(
     fun setCurrentItemForPlaybackSynchronization(item: PlayQueueItem) {
         activeItem = item
         audioController.beginItem(item)
+    }
+
+    /** Called only after source/queue synchronization, never to restart a stopped service. */
+    internal fun recoverIdleLearningSelection() {
+        val engine = media3Player ?: return
+        if (isPlaybackBlockedByVpn()) return
+        if (learningQueueStart.takeIdlePreparation(
+                activePlayQueue,
+                engine.currentMediaItemIndex,
+                activeItem,
+                engine.playbackState == Media3Player.STATE_IDLE && engine.playerError == null
+            ) { item -> activeManagedSource()?.isStreamEqual(item) == true }
+        ) {
+            engine.prepare()
+        }
+    }
+
+    /** Explicit stop requests retire the pending startup before stopping the engine. */
+    fun cancelLearningQueueStart() {
+        if (org.schabi.newpipe.BuildConfig.DEBUG && learningQueueStart.isPending) {
+            val callers = Throwable().stackTrace.take(8).joinToString(" <- ") {
+                "${it.className}.${it.methodName}:${it.lineNumber}"
+            }
+            learningQueueStart.clear("explicit stop: $callers")
+        } else {
+            learningQueueStart.clear("explicit stop")
+        }
     }
 
     fun clearCurrentPlaybackForBlock() {

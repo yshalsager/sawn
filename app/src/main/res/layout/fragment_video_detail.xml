@@ -35,7 +35,8 @@
                     android:clickable="true"
                     android:focusable="true"
                     android:foreground="?attr/selectableItemBackground"
-                    app:layout_collapseMode="parallax">
+                    app:layout_collapseMode="parallax"
+                    app:layout_collapseParallaxMultiplier="0">
 
                     <ImageView
                         android:id="@+id/detail_thumbnail_image_view"
@@ -170,9 +171,17 @@
                 android:layout_height="wrap_content"
                 app:layout_scrollFlags="scroll">
 
+                <LinearLayout
+                    android:id="@+id/sponsorblock_inline_editor"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone" />
+
                 <!-- TITLE -->
                 <RelativeLayout
                     android:id="@+id/detail_title_root_layout"
+                    android:layout_below="@id/sponsorblock_inline_editor"
                     android:foreground="@drawable/tv_focus_ring"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -686,7 +695,7 @@
             android:visibility="gone"
             app:layout_behavior="@string/appbar_scrolling_view_behavior" />
 
-        <com.google.android.material.bottomnavigation.BottomNavigationView
+        <org.schabi.newpipe.views.FloatingBottomNavigationView
             android:id="@+id/detail_navigation"
             android:layout_width="match_parent"
             android:layout_height="@dimen/video_detail_navigation_height"

@@ -55,6 +55,7 @@ class ChangelogPromptController internal constructor(
     }
 
     fun maybeShow() {
+        if (!ChangelogPreferences(activity).autoShow) return
         val fragments = activity.supportFragmentManager
         if (
             activity.isFinishing || activity.isDestroyed || fragments.isStateSaved ||
