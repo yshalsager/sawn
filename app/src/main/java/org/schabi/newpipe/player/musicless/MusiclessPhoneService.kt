@@ -101,11 +101,6 @@ class MusiclessPhoneService : Service() {
         private const val SKIP = "skip"
         private const val NOTIFICATION = 19377
 
-        fun lookup(context: Context, item: LocalMediaItem) = io.reactivex.rxjava3.core.Single.fromCallable {
-            java.util.Optional.ofNullable(org.schabi.newpipe.download.DownloadPlayback.find(context, item.contentUri)) to
-                org.schabi.newpipe.download.OfflinePlaybackMetadata.resolve(context, item.contentUri).voicesOnly
-        }
-
         @JvmStatic
         fun show(context: Context, item: LocalMediaItem) {
             if (!MusiclessPrefs.isSupported()) return

@@ -60,7 +60,7 @@ internal class NonLiveBufferingWatchdog(
                     player.setRecovery()
                     player.reloadPlayQueueManager()
                 } else if (!autoplaySession.handleStalledItem(queue, item)) {
-                    engine.pause()
+                    player.requestPlayWhenReady(false)
                     engine.stop()
                     player.changeState(Player.STATE_PAUSED)
                     Toast.makeText(player.context, R.string.regular_playback_stalled, Toast.LENGTH_LONG).show()
@@ -76,7 +76,7 @@ internal class NonLiveBufferingWatchdog(
         engine.playbackState == Media3Player.STATE_BUFFERING && engine.currentMediaItemIndex == queue.index &&
         !engine.isCurrentMediaItemLive && !item.isLocalMedia && !item.isRadio && !item.isLiveTv &&
         item.streamType in setOf(StreamType.VIDEO_STREAM, StreamType.AUDIO_STREAM) &&
-        !player.isPlaybackBlockedByVpn()
+        !player.isPlaybackBlockedByVpn() && !player.musiclessWaiting && !player.coverWaiting
 
     fun positionChanged() {
         cancel()
