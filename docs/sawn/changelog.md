@@ -8,7 +8,7 @@ Based on WizeStream 1.66.1.
 Saving videos and audio with Remove music on works again.
 Music removal is about 30% faster. On slow phones and TVs, playback pauses briefly to let it catch up instead of stopping.
 Add bookmarked playlists to subscription groups and see their videos alongside channel uploads. Browse tags in a new optional Home tab.
-In المِذيَاع (Radio), check which stations are likely to play, save or unsave several at once, and open your listening history from the menu.
+In Radio, check which stations are likely to play, save or unsave several at once, and open your listening history from the menu.
 Customize the player action buttons and use chapter buttons or the new video screenshot tool. Screenshots are unavailable while Cover people is on.
 Use collapsible quick filters in History and playlists, and see more detail in download progress notifications.
 Try the optional Liquid Glass look and preview the animation styles in Appearance settings. Search the current release notes from What’s New.
