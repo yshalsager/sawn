@@ -658,7 +658,7 @@
     <string name="caption_auto_generated">مُولَّدة تلقائيًا</string>
     <string name="caption_setting_title">التسميات التوضيحية</string>
     <string name="caption_setting_description">غيّر حجم نص التسميات التوضيحية وأنماط خلفيتها في المشغّل. يجب إعادة تشغيل التطبيق لتطبيق التغييرات.</string>
-    <string name="enable_leak_canary_summary">قد يتوقف التطبيق عن الاستجابة أثناء تفريغ ذاكرة الكومة عند مراقبة تسرّب الذاكرة.</string>
+    <string name="enable_leak_canary_summary">قد تتضمّن لقطات الذاكرة للتشخيص بيانات حساسة وتجمّد التطبيق مؤقتًا. أوقف الخيار قبل قياس الأداء أو استخدام بيانات حساسة. يوقف وضع التخفّي الالتقاط التلقائي حتى إعادة تشغيل التطبيق.</string>
     <string name="show_memory_leaks">إظهار حالات تسرّب الذاكرة</string>
     <string name="enable_disposed_exceptions_title">الإبلاغ عن الأخطاء خارج دورة الحياة</string>
     <string name="enable_disposed_exceptions_summary">فرض الإبلاغ عن استثناءات ⁦Rx⁩ التي يتعذّر إيصالها بعد إلغاء الاشتراك، خارج دورة حياة الجزء أو النشاط</string>
