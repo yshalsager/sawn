@@ -18,8 +18,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.SubtitleView
 import androidx.preference.PreferenceManager
 import org.schabi.newpipe.R
-import org.schabi.newpipe.player.modesty.ModestyFilter
 import org.schabi.newpipe.local.history.IncognitoMode
+import org.schabi.newpipe.player.modesty.ModestyFilter
 import org.schabi.newpipe.player.video.VideoFrameCapture
 import org.schabi.newpipe.profiles.ProfileManager
 
