@@ -104,19 +104,20 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
     private boolean tvDirectionalSeek;
     private final ChapterSeekBarController chapterController = new ChapterSeekBarController();
+    private final ChapterOverlayControls chapterOverlay;
     // other constants (TODO remove playback speeds and use normal menu for popup, too)
     private static final float[] PLAYBACK_SPEEDS = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f};
 
     private enum PlayButtonAction {
         PLAY, PAUSE, REPLAY
     }
-    /*//////////////////////////////////////////////////////////////////////////
     // Views
-    //////////////////////////////////////////////////////////////////////////*/
 
     protected PlayerBinding binding;
     private final BottomPlayerControls bottomPlayerControls;
+    private final VideoScreenshotControls screenshotControls;
     private final PlayerUiTheme playerUiTheme;
+    private final org.schabi.newpipe.themes.LiquidUiBindings.PlayerStyle liquidPlayerStyle;
     private final DanmakuController danmakuController;
     private final DualCaptionController dualCaptionController;
     private final ReplayHeatmapController replayHeatmapController;
@@ -144,9 +145,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     protected PopupMenu playbackSpeedPopupMenu;
     private PopupMenu captionPopupMenu;
     private final PlayerPopupMenu playerPopupMenu = new PlayerPopupMenu();
-    /*//////////////////////////////////////////////////////////////////////////
     // Gestures
-    //////////////////////////////////////////////////////////////////////////*/
 
     private GestureDetector gestureDetector;
     private BasePlayerGestureListener playerGestureListener;
@@ -162,13 +161,16 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                             @NonNull final PlayerBinding playerBinding) {
         super(player);
         binding = playerBinding;
+        chapterOverlay = new ChapterOverlayControls(binding, player);
         videoSurface = org.schabi.newpipe.player.video.PlayerVideoSurface.forUi(this);
         binding.abRepeatButton.bind(player);
         binding.playbackInformationPanel.bind(player.getPlaybackInformation());
         binding.playbackInformationButton.setOnClickListener(
                 view -> binding.playbackInformationPanel.toggle());
         bottomPlayerControls = new BottomPlayerControls(binding);
+        screenshotControls = new VideoScreenshotControls(this);
         playerUiTheme = new PlayerUiTheme(context, binding.playbackSeekBar);
+        liquidPlayerStyle = org.schabi.newpipe.themes.LiquidUiBindings.player(binding);
         danmakuController = new DanmakuController(player, binding);
         dualCaptionController = new DualCaptionController(player, binding.playerVideoContent,
                 binding.subtitleView);
@@ -189,6 +191,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         initViews();
         initListeners();
         SponsorBlockContributionMenu.bind(binding.sponsorBlockContributeButton, player);
+        screenshotControls.bind();
         PlayerTooltips.disable(binding.getRoot());
         PlayerControlHints.install(binding.getRoot());
         org.schabi.newpipe.themes.ThemeIcons.apply(binding.playPreviousButton, "previous");
@@ -452,6 +455,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     @Override
     public void initPlayback() {
         super.initPlayback();
+        chapterOverlay.clear();
 
         // #6825 - Ensure that the shuffle-button is in the correct state on the UI
         setShuffleButton(player.getExoPlayer().getShuffleModeEnabled());
@@ -465,6 +469,8 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
     @Override
     public void destroyPlayer() {
+        screenshotControls.retire();
+        chapterOverlay.clear();
         dismissPopupMenus();
         dualCaptionController.detachPlayer();
         replayHeatmapController.clear();
@@ -478,11 +484,14 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     @Override
     public void destroy() {
         musicless.detach();
+        screenshotControls.close();
+        chapterOverlay.close();
         dismissPopupMenus();
         binding.abRepeatButton.clear();
         binding.playbackInformationPanel.clear();
         binding.playbackInformationButton.setOnClickListener(null);
         playerUiTheme.close();
+        liquidPlayerStyle.close();
         replayHeatmapController.close();
         playbackTimeDisplay.close();
         danmakuController.destroy();
@@ -551,9 +560,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         return safeBasePadding + Math.max(Math.max(systemBarInset, displayCutoutInset), 0);
     }
     //endregion
-    /*//////////////////////////////////////////////////////////////////////////
     // Broadcast receiver
-    //////////////////////////////////////////////////////////////////////////*/
     //region Broadcast receiver
 
     @Override
@@ -568,9 +575,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         }
     }
     //endregion
-    /*//////////////////////////////////////////////////////////////////////////
     // Thumbnail
-    //////////////////////////////////////////////////////////////////////////*/
     //region Thumbnail
 
     /**
@@ -641,9 +646,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
     protected abstract float calculateMaxEndScreenThumbnailHeight(@NonNull Bitmap bitmap);
     //endregion
-    /*//////////////////////////////////////////////////////////////////////////
     // Progress loop and updates
-    //////////////////////////////////////////////////////////////////////////*/
     //region Progress loop and updates
 
     @Override
@@ -653,6 +656,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
         PlayerTimelineUi.updateProgress(binding, player, currentProgress, duration, bufferPercent);
         playbackTimeDisplay.update();
+        chapterOverlay.update();
         if (DEBUG && bufferPercent % 20 == 0) { //Limit log
             Log.d(TAG, "notifyProgressUpdateToListeners() called with: "
                     + "isVisible = " + isControlsVisible() + ", "
@@ -729,9 +733,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         showControlsThenHide();
     }
     //endregion
-    /*//////////////////////////////////////////////////////////////////////////
     // Controls showing / hiding
-    //////////////////////////////////////////////////////////////////////////*/
     //region Controls showing / hiding
 
     public boolean isControlsVisible() {
@@ -758,6 +760,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
     public void showControls(final long duration) {
         tvDirectionalSeek = false;
+        chapterOverlay.update();
         updateFullscreenOverlayInsets();
         applyPlayerSeekBarColor();
         if (DEBUG) {
@@ -853,14 +856,13 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         }
     }
     //endregion
-    /*//////////////////////////////////////////////////////////////////////////
     // Playback states
-    //////////////////////////////////////////////////////////////////////////*/
     //region Playback states
 
     @Override
     public void onPrepared() {
         super.onPrepared();
+        chapterOverlay.update();
         PlayerTimelineUi.setDuration(binding, player, (int) player.getExoPlayer().getDuration());
         playbackTimeDisplay.update();
         binding.playbackSpeed.setText(formatSpeed(player.getPlaybackSpeed()));
@@ -870,6 +872,8 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     @Override
     public void onBlocked() {
         super.onBlocked();
+        screenshotControls.retire();
+        chapterOverlay.clear();
         binding.playbackSeekBar.setPlaybackActive(false);
 
         binding.surfaceView.clearAspectRatio();
@@ -892,10 +896,12 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     @Override
     public void onMediaItemTransition() {
         super.onMediaItemTransition();
+        screenshotControls.retire();
         videoSurface.onMediaItemTransition();
         seekbarPreviewThumbnailHolder.cancelRequest();
         SeekHistoryUi.update(binding, player);
         chapterController.clear(binding);
+        chapterOverlay.clear();
         replayHeatmapController.clear();
         binding.surfaceView.clearAspectRatio();
         danmakuController.reset();
@@ -1052,9 +1058,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         }
     }
     //endregion
-    /*//////////////////////////////////////////////////////////////////////////
     // Repeat, shuffle, mute
-    //////////////////////////////////////////////////////////////////////////*/
     //region Repeat, shuffle, mute
 
     public void onRepeatClicked() {
@@ -1112,9 +1116,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                         : repeatMode == REPEAT_MODE_ONE ? "repeatOne" : "repeatOff");
     }
     //endregion
-    /*//////////////////////////////////////////////////////////////////////////
     // Other player listeners
-    //////////////////////////////////////////////////////////////////////////*/
     //region Other player listeners
 
     @Override
@@ -1127,14 +1129,13 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     @Override
     public void onRenderedFirstFrame() {
         super.onRenderedFirstFrame();
+        screenshotControls.firstFrame();
         restoreVideoAspectRatioFromPlayer();
         //TODO check if this causes black screen when switching to fullscreen
         animate(binding.surfaceForeground, false, DEFAULT_CONTROLS_DURATION);
     }
     //endregion
-    /*//////////////////////////////////////////////////////////////////////////
     // Metadata & stream related views
-    //////////////////////////////////////////////////////////////////////////*/
     //region Metadata & stream related views
 
     @Override
@@ -1142,6 +1143,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         super.onMetadataChanged(info);
         videoSurface.selectItem(info.getServiceId() + ":" + info.getUrl(), info.isSpherical());
         chapterController.setChapters(binding, info.getStreamSegments());
+        chapterOverlay.setChapters(info.getStreamSegments());
         replayHeatmapController.onMetadataChanged(info);
         binding.surfaceView.resetUserTransform();
 
@@ -1167,6 +1169,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         binding.sponsorBlockContributeButton.setVisibility(View.GONE);
         videoSurface.selectItem(tag.getServiceId() + ":" + tag.getStreamUrl(), false);
         chapterController.setChapters(binding, tag.getStreamSegments());
+        chapterOverlay.setChapters(tag.getStreamSegments());
         danmakuController.reset();
         replayHeatmapController.clear();
         dualCaptionController.clear();
@@ -1194,10 +1197,12 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     public void onPlaybackTimelineChanged() {
         ArchivePresentation.onTimelineChanged(player, binding);
         playbackTimeDisplay.update();
+        chapterOverlay.update();
     }
 
     public void updatePlaybackTime() {
         playbackTimeDisplay.update();
+        chapterOverlay.update();
     }
 
     protected void updateStreamRelatedViews() {
@@ -1280,9 +1285,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         });
     }
     //endregion
-    /*//////////////////////////////////////////////////////////////////////////
     // Popup menus ("popup" means that they pop up, not that they belong to the popup player)
-    //////////////////////////////////////////////////////////////////////////*/
     //region Popup menus ("popup" means that they pop up, not that they belong to the popup player)
 
     private void buildQualityMenu() {
@@ -1623,9 +1626,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                 : context.getString(R.string.auto) + " · " + currentResolution);
     }
 
-    /*//////////////////////////////////////////////////////////////////////////
     // Captions (text tracks)
-    //////////////////////////////////////////////////////////////////////////*/
     //region Captions (text tracks)
 
     @Override
@@ -1700,9 +1701,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
      */
     protected abstract void setupSubtitleView(float captionScale);
     //endregion
-    /*//////////////////////////////////////////////////////////////////////////
     // Click listeners
-    //////////////////////////////////////////////////////////////////////////*/
     //region Click listeners
 
     /**
@@ -1875,9 +1874,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                 ShareUtils.openUrlInBrowser(player.getContext(), streamInfo.getOriginalUrl()));
     }
     //endregion
-    /*//////////////////////////////////////////////////////////////////////////
     // Video size
-    //////////////////////////////////////////////////////////////////////////*/
     //region Video size
     protected void setResizeMode(@AspectRatioFrameLayout.ResizeMode final int resizeMode) {
         binding.surfaceView.setResizeMode(resizeMode);
@@ -1916,9 +1913,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                 pixelWidthHeightRatio);
     }
     //endregion
-    /*//////////////////////////////////////////////////////////////////////////
     // SurfaceHolderCallback helpers
-    //////////////////////////////////////////////////////////////////////////*/
     //region SurfaceHolderCallback helpers
     /**
      * Connects the video surface to the exo player. This can be called anytime without the risk for
@@ -1960,11 +1955,10 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     @Override
     public void onPlaybackPresentationModeChanged(@NonNull final PlaybackPresentationMode mode) {
         videoSurface.presentationChanged();
+        screenshotControls.refresh();
     }
     //endregion
-    /*//////////////////////////////////////////////////////////////////////////
     // Getters
-    //////////////////////////////////////////////////////////////////////////*/
     //region Getters
     public PlayerBinding getBinding() {
         return binding;

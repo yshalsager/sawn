@@ -14,6 +14,8 @@ import org.schabi.newpipe.player.playqueue.PlayQueueEvent.RemoveEvent;
 import org.schabi.newpipe.player.playqueue.PlayQueueEvent.ReorderEvent;
 import org.schabi.newpipe.player.playqueue.PlayQueueEvent.SelectEvent;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -68,14 +70,33 @@ public abstract class PlayQueue implements Serializable {
     private transient boolean disposed = false;
 
     PlayQueue(final int index, final List<PlayQueueItem> startWith) {
-        streams = startWith instanceof LazyQueueItems lazy
-                ? lazy.copyForQueue() : new ArrayList<>(startWith);
+        streams = LazyQueueItems.copyPlaybackQueueItems(startWith);
 
         if (streams.size() > index) {
             history.add(streams.get(index));
         }
 
         queueIndex = new AtomicInteger(index);
+    }
+
+    /**
+     * Restore slot-backed storage before exposing any live queue views. Persistent
+     * queue state uses the legacy list format; compact in-process copies already
+     * contain slots and must retain their shared slot graph.
+     *
+     * @param input the serialized queue input stream
+     * @throws IOException if the stream cannot be read
+     * @throws ClassNotFoundException if a serialized class cannot be resolved
+     */
+    private void readObject(final ObjectInputStream input)
+            throws IOException, ClassNotFoundException {
+        input.defaultReadObject();
+        if (!(streams instanceof LazyQueueItems)) {
+            streams = LazyQueueItems.copyPlaybackQueueItems(streams);
+        }
+        if (backup != null && !(backup instanceof LazyQueueItems)) {
+            backup = LazyQueueItems.copyPlaybackQueueItems(backup);
+        }
     }
 
     /*//////////////////////////////////////////////////////////////////////////
@@ -171,7 +192,7 @@ public abstract class PlayQueue implements Serializable {
 
         queueIndex.set(newIndex);
 
-        if (oldIndex != newIndex) {
+        if (oldIndex != newIndex && !streams.isEmpty()) {
             history.add(streams.get(newIndex));
         }
 
@@ -244,7 +265,8 @@ public abstract class PlayQueue implements Serializable {
      */
     @NonNull
     public List<PlayQueueItem> getStreams() {
-        return Collections.unmodifiableList(streams);
+        return streams instanceof LazyQueueItems lazy
+                ? lazy.readOnlyView() : Collections.unmodifiableList(streams);
     }
 
     /*//////////////////////////////////////////////////////////////////////////
@@ -294,7 +316,7 @@ public abstract class PlayQueue implements Serializable {
      * @param items {@link PlayQueueItem}s to append
      */
     public synchronized void append(@NonNull final List<PlayQueueItem> items) {
-        if (items.stream().anyMatch(item -> !item.isAutoQueued())) {
+        if (LazyQueueItems.containsManualItems(items)) {
             learningPlaylistContext = null;
         }
         appendFromSource(items);
@@ -305,18 +327,33 @@ public abstract class PlayQueue implements Serializable {
      * @param items the items fetched from the original playlist
      */
     protected synchronized void appendFromSource(@NonNull final List<PlayQueueItem> items) {
-        final List<PlayQueueItem> itemList = new ArrayList<>(items);
+        final List<PlayQueueItem> itemList = LazyQueueItems.copyQueueItems(items);
 
         if (isShuffled()) {
-            backup.addAll(itemList);
-            Collections.shuffle(itemList);
+            LazyQueueItems.appendQueueItems(backup, itemList);
+            LazyQueueItems.shuffleQueueItems(itemList);
         }
+        PlayQueueItem replaced = null;
         if (!itemList.isEmpty() && !streams.isEmpty()
-                && streams.get(streams.size() - 1).isAutoQueued()
-                && !itemList.get(0).isAutoQueued()) {
-            streams.remove(streams.size() - 1);
+                && LazyQueueItems.isAutoQueuedAt(streams, streams.size() - 1)
+                && !LazyQueueItems.isAutoQueuedAt(itemList, 0)) {
+            replaced = streams.remove(streams.size() - 1);
+            if (backup != null) {
+                backup.remove(replaced);
+            }
         }
-        streams.addAll(itemList);
+        LazyQueueItems.appendQueueItems(streams, itemList);
+
+        if (replaced != null) {
+            if (!streams.contains(replaced)) {
+                history.removeAll(Collections.singleton(replaced));
+            }
+            final PlayQueueItem selected = getItem();
+            if (selected != null && (history.isEmpty()
+                    || history.get(history.size() - 1) != selected)) {
+                history.add(selected);
+            }
+        }
 
         broadcast(new AppendEvent(itemList.size()));
     }
@@ -392,9 +429,15 @@ public abstract class PlayQueue implements Serializable {
             backup.remove(getItem(removeIndex));
         }
 
-        history.remove(streams.remove(removeIndex));
-        if (streams.size() > queueIndex.get()) {
-            history.add(streams.get(queueIndex.get()));
+        final PlayQueueItem removed = streams.remove(removeIndex);
+        if (!streams.contains(removed)) {
+            // A removed item may have been visited more than once.
+            history.removeAll(Collections.singleton(removed));
+        }
+        final PlayQueueItem selected = getItem();
+        if (selected != null && (history.isEmpty()
+                || history.get(history.size() - 1) != selected)) {
+            history.add(selected);
         }
     }
 
@@ -480,6 +523,11 @@ public abstract class PlayQueue implements Serializable {
      * top, so shuffling a size-2 list does nothing)
      */
     public synchronized void shuffle() {
+        // An exhausted queue can have an index beyond its last item after error().
+        // Do not insert a null current item or mutate its original ordering.
+        if (size() > 2 && getItem() == null) {
+            return;
+        }
         learningPlaylistContext = null;
         // Create a backup if it doesn't already exist
         // Note: The backup-list has to be created at all cost (even when size <= 2).
@@ -507,7 +555,9 @@ public abstract class PlayQueue implements Serializable {
         streams.add(0, currentItem);
         queueIndex.set(0);
 
-        history.add(currentItem);
+        if (history.isEmpty() || history.get(history.size() - 1) != currentItem) {
+            history.add(currentItem);
+        }
 
         broadcast(new ReorderEvent(originalIndex, 0));
     }
@@ -561,14 +611,16 @@ public abstract class PlayQueue implements Serializable {
         streams = backup;
         backup = null;
 
-        final int newIndex = streams.indexOf(current);
+        final int newIndex = current == null ? -1 : streams.indexOf(current);
         if (newIndex != -1) {
             queueIndex.set(newIndex);
         } else {
             queueIndex.set(0);
         }
-        if (streams.size() > queueIndex.get()) {
-            history.add(streams.get(queueIndex.get()));
+        final PlayQueueItem selected = getItem();
+        if (selected != null && (history.isEmpty()
+                || history.get(history.size() - 1) != selected)) {
+            history.add(selected);
         }
 
         broadcast(new ReorderEvent(originIndex, queueIndex.get()));
@@ -583,6 +635,18 @@ public abstract class PlayQueue implements Serializable {
      * @return true if history is not empty and the item can be played
      * */
     public synchronized boolean previous() {
+        if (getItem() == null) {
+            // Exhaustion leaves no current item to discard from navigation history.
+            while (!history.isEmpty()) {
+                final PlayQueueItem last = history.remove(history.size() - 1);
+                final int previousIndex = indexOf(last);
+                if (previousIndex >= 0) {
+                    setIndex(previousIndex);
+                    return true;
+                }
+            }
+            return false;
+        }
         if (history.size() <= 1) {
             return false;
         }

@@ -60,6 +60,7 @@ import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentContainerView;
 import androidx.fragment.app.FragmentManager;
+import androidx.lifecycle.Lifecycle;
 import androidx.preference.PreferenceManager;
 
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
@@ -86,6 +87,7 @@ import org.schabi.newpipe.fragments.detail.VideoDetailFragment;
 import org.schabi.newpipe.fragments.list.comments.CommentRepliesFragment;
 import org.schabi.newpipe.fragments.list.comments.PostCommentsFragment;
 import org.schabi.newpipe.fragments.list.search.SearchFragment;
+import org.schabi.newpipe.local.bookmark.BookmarkFragment;
 import org.schabi.newpipe.local.feed.notifications.NotificationWorker;
 import org.schabi.newpipe.learning.LearningMode;
 import org.schabi.newpipe.learning.LearningReminders;
@@ -98,6 +100,7 @@ import org.schabi.newpipe.player.pip.NativePipController;
 import org.schabi.newpipe.player.playqueue.PlayQueue;
 import org.schabi.newpipe.profiles.KidsMode;
 import org.schabi.newpipe.profiles.KidsModeDialogs;
+import org.schabi.newpipe.profiles.MainProfileActivityState;
 import org.schabi.newpipe.profiles.ProfileManager;
 import org.schabi.newpipe.profiles.ProfileRecord;
 import org.schabi.newpipe.profiles.QuickProfileToolbar;
@@ -195,6 +198,9 @@ public class MainActivity extends AppCompatActivity {
     private String activeProfileId;
     private boolean activeKidsMode;
     private boolean showHijriDate;
+    private boolean restoreProfileState;
+    private boolean profileRecreationRequested;
+    private boolean profileRestartPending;
     private NativePipController nativePipController;
     private ChangelogPromptController changelogPromptController;
     private GitHubStarPromptController githubStarPromptController;
@@ -207,6 +213,7 @@ public class MainActivity extends AppCompatActivity {
     private int lastMainTabPosition;
     private int pendingMainTabPosition = -1;
     private MainNavigationChrome navigationChrome;
+    private org.schabi.newpipe.themes.LiquidUiBindings liquidUiBindings;
     /*//////////////////////////////////////////////////////////////////////////
     // Activity's LifeCycle
     //////////////////////////////////////////////////////////////////////////*/
@@ -215,7 +222,8 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public boolean dispatchKeyEvent(final KeyEvent event) {
-        return remoteKeys.dispatch(event) || super.dispatchKeyEvent(event);
+        return (!profileRestartPending && !profileRecreationRequested
+                && remoteKeys.dispatch(event)) || super.dispatchKeyEvent(event);
     }
 
     @Override
@@ -255,20 +263,33 @@ public class MainActivity extends AppCompatActivity {
         }
 
         LearningReminders.selectProfile(this, getIntent());
-        super.onCreate(savedInstanceState);
+        // Capture the owner before FragmentManager restores any profile-bound fragments.
+        activeProfileId = ProfileManager.getActiveProfileId(this);
+        final boolean changedProfile = MainProfileActivityState.belongsToOtherProfile(
+                savedInstanceState, activeProfileId);
+        final boolean openFreshBookmarks = changedProfile
+                && MainProfileActivityState.wasBookmarks(savedInstanceState)
+                && !getIntent().hasExtra(LearningReminders.EXTRA_PROFILE_ID);
+        if (changedProfile && !getIntent().hasExtra(LearningReminders.EXTRA_PROFILE_ID)) {
+            clearProfileNavigationExtras();
+        }
+        restoreProfileState = MainProfileActivityState.canRestore(savedInstanceState,
+                activeProfileId,
+                org.schabi.newpipe.plugin.PluginManager.requiresProfileRestart(this));
+        super.onCreate(restoreProfileState ? savedInstanceState : null);
 
         // A restored fragment can be moved back to a view state while this activity is
         // finishing for a profile-triggered process restart. Install its container first so
         // FragmentManager never has to restore into a content-less activity.
         mainBinding = installMainContentView(this);
         if (org.schabi.newpipe.util.PluginProfileSession.restartIfChanged(this)) {
+            profileRestartPending = true;
             return;
         }
         ServiceVisibility.reconcileSelection(this);
         EdgeToEdgeHelper.enable(this);
         sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this);
         sharedPrefEditor = sharedPreferences.edit();
-        activeProfileId = ProfileManager.getActiveProfileId(this);
         activeKidsMode = KidsMode.isEnabled(this);
         showHijriDate = HijriDates.isEnabled(this);
 
@@ -281,6 +302,8 @@ public class MainActivity extends AppCompatActivity {
                 toolbarLayoutBinding, mainBinding.fragmentHolder);
         applyLargeScreenChrome();
         org.schabi.newpipe.themes.ThemeChrome.apply(mainBinding);
+        liquidUiBindings = org.schabi.newpipe.themes.LiquidUiBindings.install(
+                getSupportFragmentManager(), mainBinding.getRoot());
         mainBinding.mainBottomNavigation.setOnOccupiedHeightChanged(
                 this::onMainNavigationGeometryChanged);
         EdgeToEdgeHelper.applyMainActivitySystemBarInsets(
@@ -304,6 +327,10 @@ public class MainActivity extends AppCompatActivity {
                 || org.schabi.newpipe.shortcuts.LauncherShortcuts
                         .isShortcutIntent(getIntent())) {
             initFragments();
+            if (openFreshBookmarks) {
+                // Retain only this safe destination, never the old fragment or its filters.
+                NavigationHelper.openBookmarksFragment(getSupportFragmentManager());
+            }
         }
 
         setSupportActionBar(toolbarLayoutBinding.toolbar);
@@ -348,8 +375,26 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onSaveInstanceState(@NonNull final Bundle outState) {
+        super.onSaveInstanceState(outState);
+        MainProfileActivityState.recordOwner(outState, activeProfileId);
+        MainProfileActivityState.recordBookmarks(outState, getSupportFragmentManager()
+                .findFragmentById(R.id.fragment_holder) instanceof BookmarkFragment);
+    }
+
+    @Override
+    protected void onRestoreInstanceState(@NonNull final Bundle savedInstanceState) {
+        // The framework separately restores the window hierarchy after onStart.
+        // Do not let it restore old ViewPager or navigation state into fresh fragments.
+        super.onRestoreInstanceState(restoreProfileState ? savedInstanceState : new Bundle());
+    }
+
+    @Override
     protected void onPostCreate(final Bundle savedInstanceState) {
-        super.onPostCreate(savedInstanceState);
+        super.onPostCreate(restoreProfileState ? savedInstanceState : null);
+        if (profileRestartPending) {
+            return;
+        }
 
         final App app = App.getInstance();
 
@@ -365,6 +410,9 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        if (profileRestartPending) {
+            return;
+        }
         activityStarted = true;
         sharedPrefEditor.putBoolean(KEY_IS_IN_BACKGROUND, false).apply();
         Log.d(TAG, "App moved to foreground");
@@ -381,6 +429,9 @@ public class MainActivity extends AppCompatActivity {
         activityStarted = false;
         unregisterPlayerStartedReceiver();
         super.onStop();
+        if (profileRestartPending) {
+            return;
+        }
         sharedPrefEditor.putBoolean(KEY_IS_IN_BACKGROUND, true).apply();
         Log.d(TAG, "App moved to background");
     }
@@ -397,7 +448,9 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public void onUserLeaveHint() {
-        nativePipController.onUserLeaveHint();
+        if (nativePipController != null) {
+            nativePipController.onUserLeaveHint();
+        }
         super.onUserLeaveHint();
     }
 
@@ -405,7 +458,8 @@ public class MainActivity extends AppCompatActivity {
     public void onPictureInPictureUiStateChanged(
             @NonNull final PictureInPictureUiState pipState) {
         super.onPictureInPictureUiStateChanged(pipState);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        if (nativePipController != null
+                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             nativePipController.onPictureInPictureUiStateChanged(
                     pipState.isTransitioningToPip());
         }
@@ -415,7 +469,9 @@ public class MainActivity extends AppCompatActivity {
     public void onPictureInPictureModeChanged(final boolean isInPictureInPictureMode,
                                               @NonNull final Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
-        nativePipController.onPictureInPictureModeChanged(isInPictureInPictureMode);
+        if (nativePipController != null) {
+            nativePipController.onPictureInPictureModeChanged(isInPictureInPictureMode);
+        }
     }
 
     private void setupDrawer() throws ExtractionException {
@@ -698,6 +754,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showProfileSwitcher() {
+        if (!canRequestProfileSwitch()) {
+            return;
+        }
         final List<ProfileRecord> profiles = ProfileManager.getProfiles(this);
         final String currentProfileId = ProfileManager.getActiveProfileId(this);
         final CharSequence[] names = new CharSequence[profiles.size()];
@@ -717,7 +776,10 @@ public class MainActivity extends AppCompatActivity {
                     final ProfileRecord profile = profiles.get(which);
                     KidsModeDialogs.requestAccess(this, () -> {
                         try {
-                            if (profile.getId().equals(ProfileManager.getActiveProfileId(this))
+                            if (!canRequestProfileSwitch()
+                                    || !Objects.equals(currentProfileId,
+                                            ProfileManager.getActiveProfileId(this))
+                                    || profile.getId().equals(currentProfileId)
                                     || !ProfileManager.setActiveProfile(this, profile.getId())) {
                                 return;
                             }
@@ -726,11 +788,10 @@ public class MainActivity extends AppCompatActivity {
                                     Toast.LENGTH_SHORT).show();
                             if (org.schabi.newpipe.util.PluginProfileSession
                                     .restartIfChanged(this)) {
+                                profileRestartPending = true;
                                 return;
                             }
-                            activeProfileId = profile.getId();
-                            mainBinding.getRoot().closeDrawer(GravityCompat.START, false);
-                            ActivityCompat.recreate(this);
+                            recreateForProfileChange(true);
                         } finally {
                             KidsMode.lock();
                         }
@@ -742,6 +803,33 @@ public class MainActivity extends AppCompatActivity {
                 })
                 .setNegativeButton(R.string.cancel, null)
                 .show();
+    }
+
+    private boolean canRequestProfileSwitch() {
+        return !profileRestartPending && !profileRecreationRequested
+                && !isFinishing() && !isDestroyed()
+                && getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)
+                && !getSupportFragmentManager().isStateSaved();
+    }
+
+    private void recreateForProfileChange(final boolean resetIntent) {
+        if (profileRecreationRequested || isFinishing() || isDestroyed()) {
+            return;
+        }
+        profileRecreationRequested = true;
+        // Do not relabel the old Activity's state with the newly selected profile.
+        // Its existing fragments and view hierarchy still belong to activeProfileId.
+        if (resetIntent) {
+            clearProfileNavigationExtras();
+        }
+        nativePipController.prepareForInternalActivityNavigation();
+        mainBinding.getRoot().closeDrawer(GravityCompat.START, false);
+        ActivityCompat.recreate(this);
+    }
+
+    private void clearProfileNavigationExtras() {
+        // Preserve the launch identity across recreation while retiring navigation payload.
+        setIntent(MainProfileActivityState.withoutNavigationExtras(getIntent()));
     }
 
     private void setupDrawerHeader() {
@@ -844,6 +932,10 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (liquidUiBindings != null) {
+            liquidUiBindings.close();
+            liquidUiBindings = null;
+        }
         super.onDestroy();
         if (!isChangingConfigurations()) {
             StateSaver.clearStateFiles();
@@ -856,7 +948,16 @@ public class MainActivity extends AppCompatActivity {
         // Change the date format to match the selected language on resume
         Localization.initPrettyTime(Localization.resolvePrettyTime());
         super.onResume();
+        if (profileRestartPending || profileRecreationRequested) {
+            return;
+        }
         if (org.schabi.newpipe.util.PluginProfileSession.restartIfChanged(this)) {
+            profileRestartPending = true;
+            return;
+        }
+        final String currentProfileId = ProfileManager.getActiveProfileId(this);
+        if (!Objects.equals(activeProfileId, currentProfileId)) {
+            recreateForProfileChange(true);
             return;
         }
         ServiceVisibility.reconcileSelection(this);
@@ -868,10 +969,7 @@ public class MainActivity extends AppCompatActivity {
         }
         LearningReminders.initialize(this);
 
-        final String currentProfileId = ProfileManager.getActiveProfileId(this);
-        if (!Objects.equals(activeProfileId, currentProfileId)
-                || activeKidsMode != KidsMode.isEnabled(this)) {
-            activeProfileId = currentProfileId;
+        if (activeKidsMode != KidsMode.isEnabled(this)) {
             if (DEBUG) {
                 Log.d(TAG, "Active profile changed, recreating activity...");
             }
@@ -927,6 +1025,10 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onNewIntent(final Intent intent) {
+        if (profileRestartPending) {
+            super.onNewIntent(intent);
+            return;
+        }
         org.schabi.newpipe.shortcuts.LauncherShortcuts.invalidateNavigation(this);
         if (DEBUG) {
             Log.d(TAG, "onNewIntent() called with: intent = [" + intent + "]");
@@ -977,6 +1079,9 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
+        if (profileRestartPending || profileRecreationRequested) {
+            return;
+        }
         org.schabi.newpipe.shortcuts.LauncherShortcuts.invalidateNavigation(this);
         if (DEBUG) {
             Log.d(TAG, "onBackPressed() called");
@@ -1105,6 +1210,9 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public boolean onCreateOptionsMenu(final Menu menu) {
+        if (profileRestartPending) {
+            return false;
+        }
         if (DEBUG) {
             Log.d(TAG, "onCreateOptionsMenu() called with: menu = [" + menu + "]");
         }
@@ -1132,6 +1240,9 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public boolean onPrepareOptionsMenu(final Menu menu) {
+        if (profileRestartPending || profileRecreationRequested) {
+            return false;
+        }
         final boolean result = super.onPrepareOptionsMenu(menu);
         org.schabi.newpipe.player.recovery.QueueRecoveryUi.prepareMenu(this, menu);
         org.schabi.newpipe.local.history.IncognitoToolbarUi.prepareMenu(
@@ -1144,6 +1255,9 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public boolean onOptionsItemSelected(@NonNull final MenuItem item) {
+        if (profileRestartPending || profileRecreationRequested) {
+            return true;
+        }
         if (DEBUG) {
             Log.d(TAG, "onOptionsItemSelected() called with: item = [" + item + "]");
         }
@@ -1529,11 +1643,11 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
                 if (org.schabi.newpipe.util.PluginProfileSession.restartIfChanged(this)) {
+                    profileRestartPending = true;
                     return;
                 }
                 if (!Objects.equals(activeProfileId, ProfileManager.getActiveProfileId(this))) {
-                    activeProfileId = ProfileManager.getActiveProfileId(this);
-                    recreate();
+                    recreateForProfileChange(false);
                     return;
                 }
                 intent.removeExtra(LearningReminders.EXTRA_PROFILE_ID);

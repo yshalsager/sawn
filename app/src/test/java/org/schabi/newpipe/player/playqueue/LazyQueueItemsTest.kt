@@ -112,6 +112,299 @@ class LazyQueueItemsTest {
         assertEquals((0 until 30).map { "https://fixture.example/$it" }, restored.streams.map { it.url })
     }
 
+    @Test
+    fun restoredDiskQueueKeepsLaterHistoryAppendsLazy() {
+        for (shuffled in listOf(false, true)) {
+            val queue = LocalMediaPlayQueue(seeds(3), 1)
+            queue.setRecovery(1, 4321)
+            if (shuffled) queue.shuffle()
+            val bytes = ByteArrayOutputStream().also { output ->
+                ObjectOutputStream(output).use { LazyQueueItems.writeForStateCache(it, queue) }
+            }.toByteArray()
+            val restored = ObjectInputStream(ByteArrayInputStream(bytes)).use {
+                it.readObject() as LocalMediaPlayQueue
+            }
+            val selected = requireNotNull(restored.item)
+            val view = restored.streams
+            val incoming = seeds(10_000)
+            val source = LocalMediaPlayQueue(incoming, 5_000)
+            source.setRecovery(5_000, 1234)
+
+            restored.append(source.streams)
+
+            assertEquals(10_003, view.size)
+            assertSame(selected, restored.item)
+            assertEquals(4321L, selected.recoveryPosition)
+            assertEquals(1, incoming.materializedCount())
+            if (shuffled) restored.unshuffle()
+            assertEquals(1, restored.index)
+            assertSame(selected, restored.item)
+            assertSame(source.item, restored.getItem(5_003))
+            assertEquals(1234L, restored.getItem(5_003)?.recoveryPosition)
+            assertEquals(1, incoming.materializedCount())
+        }
+    }
+
+    @Test
+    fun compactQueueRestoreKeepsSharedDormantSlotsAcrossShuffleOrders() {
+        val queue = LocalMediaPlayQueue(seeds(10_000), 5_000)
+        queue.shuffle()
+        val bytes = ByteArrayOutputStream().also { output ->
+            ObjectOutputStream(output).use { LazyQueueItems.writeForMemoryCache(it, queue) }
+        }.toByteArray()
+        val restored = ObjectInputStream(ByteArrayInputStream(bytes)).use {
+            it.readObject() as LocalMediaPlayQueue
+        }
+        val selected = requireNotNull(restored.item)
+        val another = requireNotNull(restored.getItem(1))
+        restored.unshuffle()
+        assertSame(selected, restored.item)
+        assertEquals(5_000, restored.index)
+        assertSame(another, restored.getItem(restored.indexOf(another)))
+    }
+
+    @Test
+    fun publicQueueViewAndLocalMediaCheckDoNotHydrateDormantItems() {
+        val items = seeds(10_000)
+        val queue = LocalMediaPlayQueue(items, 5_000)
+        val selected = requireNotNull(queue.item)
+        assertFalse(queue.containsLocalMedia())
+        assertEquals(5_000, queue.streams.indexOf(selected))
+        assertTrue(queue.streams.contains(selected))
+        assertEquals(1, items.materializedCount())
+
+        val local = StreamEntity(serviceId = 0, url = "content://media/1", title = "Local", streamType = StreamType.AUDIO_STREAM, duration = 120, uploader = "Artist", sourceType = StreamEntity.SOURCE_TYPE_LOCAL)
+        val mixed = LazyQueueItems.fromSeeds(
+            listOf(
+                QueueItemSeed.from(StreamEntity(serviceId = 0, url = "https://fixture.example/remote", title = "Remote", streamType = StreamType.VIDEO_STREAM, duration = 120, uploader = "Channel")),
+                QueueItemSeed.from(local)
+            )
+        )
+        val mixedQueue = LocalMediaPlayQueue(mixed, 0)
+        assertTrue(mixedQueue.containsLocalMedia())
+        assertEquals(1, mixed.materializedCount())
+    }
+
+    @Test
+    fun rebuildingQueueFromPublicViewKeepsDormantItemsAndIndependentOrdering() {
+        val items = seeds(67_000)
+        val original = LocalMediaPlayQueue(items, 5_000)
+        original.setRecovery(5_000, 1234)
+        val rebuilt = LocalMediaPlayQueue(original.streams, 7_000)
+
+        assertEquals(67_000, rebuilt.size())
+        assertTrue(original.equalStreams(rebuilt))
+        assertEquals(2, items.materializedCount())
+        assertSame(original.item, rebuilt.getItem(5_000))
+        assertEquals(1234L, rebuilt.getItem(5_000)?.recoveryPosition)
+        assertSame(original.getItem(7_000), rebuilt.item)
+
+        rebuilt.move(7_000, 7_001)
+        assertEquals(7_001, rebuilt.index)
+        assertSame(rebuilt.item, original.getItem(7_000))
+        assertEquals(5_000, original.index)
+        assertEquals(2, items.materializedCount())
+        assertFalse(original.equalStreams(rebuilt))
+        assertEquals(2, items.materializedCount())
+    }
+
+    @Test
+    fun appendingLargeLazyPublicViewToShuffledLazyQueuePreservesSlotsAndOriginalOrder() {
+        val items = seeds(67_000)
+        val source = LocalMediaPlayQueue(items, 5_000)
+        source.setRecovery(5_000, 1234)
+        val destinationItems = seeds(3)
+        val destination = LocalMediaPlayQueue(destinationItems, 1)
+        val selected = requireNotNull(destination.item)
+        destination.shuffle()
+
+        destination.append(source.streams)
+        assertEquals(67_003, destination.size())
+        assertSame(selected, destination.item)
+        assertEquals(1, items.materializedCount())
+        assertEquals(1, destinationItems.materializedCount())
+
+        destination.unshuffle()
+        assertEquals(1, destination.index)
+        assertSame(selected, destination.item)
+        assertSame(source.item, destination.getItem(5_003))
+        assertEquals(1234L, destination.getItem(5_003)?.recoveryPosition)
+        assertEquals(67_000, source.size())
+        assertEquals(1, items.materializedCount())
+    }
+
+    @Test
+    fun appendingLazyHistoryToInitiallyEagerQueueKeepsExistingPublicViewLive() {
+        val initial = seeds(3).toList()
+        val destination = LocalMediaPlayQueue(initial, 1)
+        val view = destination.streams
+        val incoming = seeds(67_000)
+        val source = LocalMediaPlayQueue(incoming, 5_000)
+        source.setRecovery(5_000, 1234)
+
+        destination.append(source.streams)
+
+        assertEquals(67_003, destination.size())
+        assertEquals(67_003, view.size)
+        assertSame(initial[1], destination.item)
+        assertSame(initial[0], view[0])
+        assertSame(source.item, view[5_003])
+        assertEquals(1234L, view[5_003].recoveryPosition)
+        assertEquals(5_003, view.indexOf(requireNotNull(source.item)))
+        assertEquals(1, incoming.materializedCount())
+    }
+
+    @Test
+    fun appendingLazyHistoryToShuffledInitiallyEagerQueueKeepsSharedSlots() {
+        val initial = seeds(3).toList()
+        val destination = LocalMediaPlayQueue(initial, 1)
+        val view = destination.streams
+        destination.shuffle()
+        val incoming = seeds(10_000)
+        val source = LocalMediaPlayQueue(incoming, 5_000)
+        source.setRecovery(5_000, 1234)
+
+        destination.append(source.streams)
+        assertEquals(10_003, view.size)
+        assertSame(initial[1], destination.item)
+        assertEquals(1, incoming.materializedCount())
+        destination.unshuffle()
+
+        assertEquals(1, destination.index)
+        assertSame(initial[1], destination.item)
+        assertSame(source.item, destination.getItem(5_003))
+        assertEquals(1234L, destination.getItem(5_003)?.recoveryPosition)
+        assertEquals(1, incoming.materializedCount())
+    }
+
+    @Test
+    fun manualLazyAppendReplacesAutoQueuedTailWithoutHydratingIncomingItems() {
+        val items = seeds(10_000)
+        val source = LocalMediaPlayQueue(items, 5_000)
+        val destination = LocalMediaPlayQueue(seeds(3), 0)
+        val tail = requireNotNull(destination.getItem(2))
+        tail.setAutoQueued(true)
+        destination.append(source.streams)
+
+        assertEquals(10_002, destination.size())
+        assertFalse(destination.streams.contains(tail))
+        assertSame(source.item, destination.getItem(5_002))
+        assertEquals(1, items.materializedCount())
+    }
+
+    @Test
+    fun diskStateGraphPreservesSharedItemsWithoutHydratingTheLiveQueue() {
+        val items = seeds(10_000)
+        val queue = LocalMediaPlayQueue(items, 5_000)
+        queue.setRecovery(5_000, 1234)
+        queue.shuffle()
+        val view = queue.streams
+        val bytes = ByteArrayOutputStream().also { output ->
+            ObjectOutputStream(output).use {
+                LazyQueueItems.writeForStateCache(it, arrayListOf(queue, view))
+            }
+        }.toByteArray()
+        assertEquals(1, items.materializedCount())
+
+        val restored = ObjectInputStream(ByteArrayInputStream(bytes)).use {
+            it.readObject() as List<*>
+        }
+        val restoredQueue = restored[0] as LocalMediaPlayQueue
+        val restoredView = restored[1] as List<*>
+        assertEquals(10_000, restoredQueue.size())
+        assertSame(restoredQueue.item, restoredView[0])
+        assertEquals(1234L, restoredQueue.item?.recoveryPosition)
+        val dormant = requireNotNull(restoredQueue.getItem(1))
+        assertSame(dormant, restoredView[1])
+        restoredQueue.unshuffle()
+        assertEquals(5_000, restoredQueue.index)
+        assertSame(restoredView[0], restoredQueue.item)
+        assertSame(dormant, restoredQueue.getItem(restoredQueue.indexOf(dormant)))
+        assertEquals((0 until 10_000).map { "https://fixture.example/$it" }, restoredQueue.streams.map { it.url })
+        assertEquals(1, items.materializedCount())
+    }
+
+    @Test
+    fun failedDiskStateWriteDoesNotLeakSnapshotScope() {
+        val items = seeds(20)
+        val queue = LocalMediaPlayQueue(items, 5)
+        val failure = runCatching {
+            ObjectOutputStream(ByteArrayOutputStream()).use {
+                LazyQueueItems.writeForStateCache(it, arrayListOf(queue, Any()))
+            }
+        }
+        assertTrue(failure.exceptionOrNull() is java.io.NotSerializableException)
+        assertEquals(1, items.materializedCount())
+
+        ObjectOutputStream(ByteArrayOutputStream()).use { it.writeObject(queue) }
+        assertEquals(20, items.materializedCount())
+    }
+
+    @Test
+    fun processLocalCopyOfReadOnlyViewDoesNotMaterializeDormantItems() {
+        val items = seeds(10_000)
+        val queue = LocalMediaPlayQueue(items, 5_000)
+        val view = queue.streams
+        val serialized = ByteArrayOutputStream().also { output ->
+            ObjectOutputStream(output).use {
+                LazyQueueItems.writeForMemoryCache(it, view as java.io.Serializable)
+            }
+        }.toByteArray()
+        assertEquals(1, items.materializedCount())
+        val restored = ObjectInputStream(ByteArrayInputStream(serialized)).use {
+            @Suppress("UNCHECKED_CAST")
+            it.readObject() as List<PlayQueueItem>
+        }
+        assertEquals(10_000, restored.size)
+        assertEquals("https://fixture.example/5000", restored[5_000].url)
+        assertEquals(5_000, restored.indexOf(restored[5_000]))
+        assertEquals(1, items.materializedCount())
+    }
+
+    @Test
+    fun seedBuilderKeepsOrderedPagesAndTransfersOwnershipOnce() {
+        val builder = LazyQueueItems.SeedBuilder(3)
+        val rows = (0..2).map { index ->
+            QueueItemSeed.from(StreamEntity(serviceId = 0, url = "https://fixture.example/$index", title = "Stream $index", streamType = StreamType.VIDEO_STREAM, duration = 120, uploader = "Channel"))
+        }
+        builder.addPage(rows.take(2))
+        builder.addPage(rows.drop(2))
+        val items = builder.build()
+        assertEquals(0, items.materializedCount())
+        assertEquals(3, items.size)
+        assertEquals("https://fixture.example/2", items[2].url)
+        assertEquals(1, items.materializedCount())
+        assertTrue(runCatching { builder.build() }.isFailure)
+        assertTrue(runCatching { builder.addPage(rows) }.isFailure)
+    }
+
+    @Test
+    fun emptyQueueCanResetSelectionAfterAnError() {
+        val queue = LocalMediaPlayQueue(emptyList(), 0)
+        queue.error()
+        assertEquals(1, queue.index)
+        queue.index = 0
+        assertEquals(0, queue.index)
+        assertTrue(queue.isEmpty)
+        assertEquals(null, queue.item)
+        assertFalse(queue.previous())
+    }
+
+    @Test
+    fun exhaustedQueueDoesNotInsertNullWhenShuffled() {
+        val items = seeds(3)
+        val queue = LocalMediaPlayQueue(items, 2)
+        queue.error()
+        assertEquals(3, queue.index)
+        assertEquals(null, queue.item)
+        queue.shuffle()
+        assertFalse(queue.isShuffled)
+        assertEquals(3, queue.size())
+        assertEquals(3, queue.index)
+        assertEquals(1, items.materializedCount())
+        assertEquals((0 until 3).map { "https://fixture.example/$it" }, queue.streams.map { it.url })
+    }
+
     private fun seeds(count: Int): LazyQueueItems = LazyQueueItems.fromSeeds(
         List(count) { index ->
             QueueItemSeed.from(

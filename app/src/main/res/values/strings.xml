@@ -1047,7 +1047,7 @@
     <string name="caption_setting_description">Modify player caption text scale and background styles. Requires app restart to take effect</string>
     <!-- Debug Settings -->
     <string name="leak_canary_not_available">LeakCanary is not available</string>
-    <string name="enable_leak_canary_summary">Memory leak monitoring may cause the app to become unresponsive when heap dumping</string>
+    <string name="enable_leak_canary_summary">Debug heap dumps can contain sensitive data and temporarily freeze the app. Disable this before performance testing or using sensitive data. Private mode disables automatic dumping until the process restarts.</string>
     <string name="show_memory_leaks">Show memory leaks</string>
     <string name="enable_disposed_exceptions_title">Report out-of-lifecycle errors</string>
     <string name="enable_disposed_exceptions_summary">Force reporting of undeliverable Rx exceptions outside of fragment or activity lifecycle after disposal</string>
@@ -2043,6 +2043,7 @@ Use the button below to add For you to Home. Long-press a recommendation to excl
     <string name="selective_settings_done">Settings updated: %1$d</string>
     <string name="selective_settings_exported">Settings exported: %1$d</string>
     <string name="selective_settings_failed">Could not process the selected settings file</string>
+    <string name="service_authentication_required_advice">%1$s requires an authentication or verification step before providing this content. WizeStream does not sign in to the service. Playback or downloading may be unavailable. Try again later, or open the content in the official service if you have access.</string>
     <string name="service_rate_limited_advice">%1$s is limiting requests (HTTP 429). Wait before trying again; repeated attempts may prolong the block.</string>
     <string name="service_access_denied_advice">%1$s refused this request (HTTP 403). The media URL may have expired, or access may be temporarily restricted. Try again later or open it in your browser.</string>
     <string name="comment_view_images">View comment images (%1$d)</string>
@@ -2148,5 +2149,10 @@ Use the button below to add For you to Home. Long-press a recommendation to excl
     <string name="kiosk_filter_retry">Retry</string>
     <string name="kiosk_filter_remember">Remember these filters</string>
     <string name="kiosk_filter_remember_help">Save only the selected filters on this device for this profile and discovery tab. Uncheck and apply or reset and apply to forget them.</string>
+    <string name="feed_group_select_playlists">Select bookmarked playlists</string>
+    <string name="feed_group_select_playlists_count">Select bookmarked playlists (%1$d)</string>
+    <string name="feed_group_no_bookmarked_playlists">No bookmarked playlists in this profile.</string>
+    <string name="feed_group_save_failed">Could not save the group. Check its membership and try again.</string>
+    <string name="plugins_catalog_refresh_required">Refresh repositories to browse available plugins, or check for updates to review installed plugin updates.</string>
 </resources>
 

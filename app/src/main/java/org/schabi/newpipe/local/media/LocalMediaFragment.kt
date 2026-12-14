@@ -5,6 +5,7 @@ package org.schabi.newpipe.local.media
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -42,16 +43,24 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.schabi.newpipe.NewPipeDatabase
 import org.schabi.newpipe.R
 import org.schabi.newpipe.database.stream.model.StreamEntity
 import org.schabi.newpipe.download.DownloadActivity
 import org.schabi.newpipe.download.DownloadPlayback
+import org.schabi.newpipe.download.OfflinePlaybackMetadata
 import org.schabi.newpipe.info_list.ItemViewMode
 import org.schabi.newpipe.learning.LearningContentManager
 import org.schabi.newpipe.local.dialog.PlaylistDialog
 import org.schabi.newpipe.local.history.HistoryRecordManager
 import org.schabi.newpipe.local.history.IncognitoMode
+import org.schabi.newpipe.local.history.IncognitoSavingPolicy
+import org.schabi.newpipe.local.playlist.LikedVideosStore
+import org.schabi.newpipe.local.playlist.LocalLikeActions
+import org.schabi.newpipe.local.playlist.LocalLikeSource
 import org.schabi.newpipe.player.playqueue.LocalMediaPlayQueue
+import org.schabi.newpipe.profiles.ProfileManager
+import org.schabi.newpipe.recommendations.LocalRecommendations
 import org.schabi.newpipe.util.GridLayoutManagerHelper
 import org.schabi.newpipe.util.Localization
 import org.schabi.newpipe.util.NavigationHelper
@@ -64,6 +73,13 @@ internal fun localMediaItemLayout(itemViewMode: ItemViewMode): Int = when (itemV
     ItemViewMode.GRID -> R.layout.list_stream_grid_item
     ItemViewMode.CARD -> R.layout.list_stream_card_item
     else -> R.layout.list_stream_item
+}
+
+/** Unverified local files never inherit a provider identity merely from a filename. */
+internal fun localMediaLikeAction(verifiedSource: Boolean, liked: Boolean): Int? = when {
+    !verifiedSource -> null
+    liked -> R.string.local_unlike
+    else -> R.string.local_like
 }
 
 class LocalMediaFragment : Fragment() {
@@ -83,7 +99,7 @@ class LocalMediaFragment : Fragment() {
     }
 
     private enum class Filter { ALL, AUDIO, VIDEO, BROWSE }
-    private enum class Sort { TITLE, ARTIST, ALBUM, FOLDER, RECENT }
+    private enum class Sort { TITLE, ARTIST, ALBUM, FOLDER, RECENT, RECOMMENDED }
 
     private val disposables = CompositeDisposable()
     private var allItems = emptyList<LocalMediaItem>()
@@ -99,6 +115,26 @@ class LocalMediaFragment : Fragment() {
     private var facetGroups: List<LocalMediaGroup>? = null
     private var facetJob: Job? = null
     private var facetReader: LocalMediaFacetReader? = null
+    private var recommendationJob: Job? = null
+    private var recommendationOrder: LocalMediaRecommendationOrder? = null
+    private var recommendationProfile: String? = null
+    private var recommendationGeneration = 0L
+    private var recommendationPreferences = emptyList<SharedPreferences>()
+    private var localLikesDialog: androidx.appcompat.app.AlertDialog? = null
+    private val recommendationListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || key == IncognitoMode.KEY || key == ProfileManager.ACTIVE_PROFILE_ID_PREFERENCE_KEY) {
+            localLikesDialog?.dismiss()
+            localLikesDialog = null
+        }
+        if (key == null || key == IncognitoMode.KEY || key == ProfileManager.ACTIVE_PROFILE_ID_PREFERENCE_KEY ||
+            key == context?.getString(R.string.enable_watch_history_key) ||
+            key.endsWith(":enabled") || key.endsWith(":paused") || key.endsWith(":generation")
+        ) {
+            if (view != null && sort == Sort.RECOMMENDED) {
+                viewLifecycleOwner.lifecycleScope.launch { refreshRecommendationOrder() }
+            }
+        }
+    }
     private lateinit var adapter: LocalMediaAdapter
     private lateinit var groupAdapter: LocalMediaGroupAdapter
     private lateinit var documentAdapter: LocalMediaDocumentAdapter
@@ -170,6 +206,11 @@ class LocalMediaFragment : Fragment() {
         searchField = view.findViewById(R.id.localMediaSearch)
         list.adapter = adapter
         applyItemViewMode()
+        recommendationPreferences = listOf(
+            PreferenceManager.getDefaultSharedPreferences(requireContext()),
+            requireContext().getSharedPreferences(LocalRecommendations.PREFERENCES, Context.MODE_PRIVATE)
+        )
+        recommendationPreferences.forEach { it.registerOnSharedPreferenceChangeListener(recommendationListener) }
 
         view.findViewById<View>(R.id.localMediaGrantAccess).setOnClickListener {
             permissionLauncher.launch(requiredPermissions())
@@ -295,6 +336,7 @@ class LocalMediaFragment : Fragment() {
             browserViewModel.refresh()
         }
         requireActivity().invalidateOptionsMenu()
+        if (sort == Sort.RECOMMENDED) refreshRecommendationOrder()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -315,12 +357,18 @@ class LocalMediaFragment : Fragment() {
     override fun onPrepareOptionsMenu(menu: Menu) {
         super.onPrepareOptionsMenu(menu)
         menu.findItem(R.id.menu_item_search_content)?.isVisible = filter != Filter.BROWSE
+        menu.findItem(R.id.menu_item_local_file_likes)?.isVisible = !IncognitoMode.isEnabled(requireContext())
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
             R.id.menu_item_search_content -> {
                 toggleSearch()
+                true
+            }
+
+            R.id.menu_item_local_file_likes -> {
+                showLocalFileLikes()
                 true
             }
 
@@ -334,9 +382,14 @@ class LocalMediaFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        localLikesDialog?.dismiss()
+        localLikesDialog = null
         searchField = null
         cancelFacetScan()
         facetReader = null
+        clearRecommendationOrder()
+        recommendationPreferences.forEach { it.unregisterOnSharedPreferenceChangeListener(recommendationListener) }
+        recommendationPreferences = emptyList()
         if (::viewModel.isInitialized) viewModel.setGenreIndexEnabled(false)
         super.onDestroyView()
     }
@@ -369,6 +422,7 @@ class LocalMediaFragment : Fragment() {
         view?.findViewById<View>(R.id.localMediaMessagePanel)?.visibility = View.GONE
         viewModel.load(access, force = true)
         if (filter == Filter.BROWSE) browserViewModel.refresh()
+        if (sort == Sort.RECOMMENDED) refreshRecommendationOrder()
     }
 
     private fun toggleSearch() {
@@ -628,6 +682,7 @@ class LocalMediaFragment : Fragment() {
                 Sort.ALBUM -> compareBy(String.CASE_INSENSITIVE_ORDER, LocalMediaItem::album)
                 Sort.FOLDER -> compareBy(String.CASE_INSENSITIVE_ORDER, LocalMediaItem::folder)
                 Sort.RECENT -> compareByDescending(LocalMediaItem::addedAtSeconds)
+                Sort.RECOMMENDED -> recommendationComparator()
             }
         }
         val sourceItems = activeGroup?.items ?: allItems
@@ -1016,20 +1071,51 @@ class LocalMediaFragment : Fragment() {
         )
     }
 
+    private data class ActionSnapshot(
+        val download: FinishedMission?,
+        val likeSource: LocalLikeSource? = null,
+        val liked: Boolean = false,
+        val fileLikeAvailable: Boolean = false,
+        val fileLiked: Boolean = false,
+        val voicesOnly: Boolean = true
+    )
+
     private fun showActions(item: LocalMediaItem) {
         val context = requireContext().applicationContext
+        val profile = ProfileManager.getActiveProfileId(context)
+        val preferences = PreferenceManager.getDefaultSharedPreferences(context)
+        fun stillCurrent(): Boolean = view != null && isAdded && ProfileManager.getActiveProfileId(context) == profile
         disposables.add(
-            org.schabi.newpipe.player.musicless.MusiclessPhoneService.lookup(context, item)
-                .subscribeOn(Schedulers.io())
+            Single.fromCallable {
+                val download = runCatching { DownloadPlayback.find(context, item.contentUri) }.getOrNull()
+                val likeControls = preferences.getBoolean(context.getString(R.string.show_local_like_controls_key), true)
+                val localAvailable = likeControls && LocalFileLikesStore.allowed(context, profile)
+                val fileLiked = localAvailable && LocalFileLikesStore.read(context, profile).any { it.matches(item) }
+                val voicesOnly = runCatching { OfflinePlaybackMetadata.resolve(context, item.contentUri).voicesOnly }.getOrDefault(true)
+                val fallback = ActionSnapshot(download, fileLikeAvailable = localAvailable, fileLiked = fileLiked, voicesOnly = voicesOnly)
+                if (download == null || !likeControls || IncognitoSavingPolicy.blocksSaving(preferences)) {
+                    fallback
+                } else {
+                    runCatching {
+                        val source = LocalLikeSource.downloaded(context, item.toPlayQueueItem())
+                        val liked = source?.let {
+                            LikedVideosStore(NewPipeDatabase.getInstance(context), preferences, profile, context.getString(R.string.local_liked_videos))
+                                .observeLiked(it.stream.serviceId, it.stream.url).blockingFirst()
+                        } ?: false
+                        fallback.copy(likeSource = source, liked = liked)
+                    }.getOrElse { fallback }
+                }
+            }.subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(
-                    { (download, voicesOnly) -> if (view != null && isAdded) showActions(item, download.orElse(null), voicesOnly) },
-                    { if (view != null && isAdded) showActions(item, null, true) }
+                    { snapshot -> if (stillCurrent()) showActions(item, snapshot, profile) },
+                    { if (stillCurrent()) showActions(item, ActionSnapshot(null), profile) }
                 )
         )
     }
 
-    private fun showActions(item: LocalMediaItem, download: FinishedMission?, voicesOnly: Boolean) {
+    private fun showActions(item: LocalMediaItem, snapshot: ActionSnapshot, profile: String) {
+        val download = snapshot.download
         val context = requireContext()
         val queueItem = item.toPlayQueueItem()
         val learning = LearningContentManager.getInstance(context)
@@ -1044,7 +1130,7 @@ class LocalMediaFragment : Fragment() {
             R.string.open_with,
             R.string.local_media_ignore_item
         )
-        if (!voicesOnly && org.schabi.newpipe.player.musicless.MusiclessPrefs.isSupported()) actions += R.string.musicless_save
+        if (!snapshot.voicesOnly && org.schabi.newpipe.player.musicless.MusiclessPrefs.isSupported()) actions += R.string.musicless_save
         actions.add(2, R.string.open_in_popup_mode)
         if (!IncognitoMode.isEnabled(context)) {
             actions += R.string.mark_as_watched
@@ -1054,12 +1140,17 @@ class LocalMediaFragment : Fragment() {
         if (download != null) {
             actions += R.string.local_media_open_in_downloads
         }
+        localMediaLikeAction(snapshot.likeSource != null, snapshot.liked)?.let(actions::add)
+        if (snapshot.fileLikeAvailable && LocalFileLikesStore.allowed(context, profile)) {
+            actions += if (snapshot.fileLiked) R.string.local_file_unlike else R.string.local_file_like
+        }
         if (item.mediaStoreId >= 0 && item.relativePath.isNotBlank()) {
             actions += R.string.local_media_ignore_folder
         }
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(item.title)
             .setItems(actions.map(::getString).toTypedArray()) { _, which ->
+                if (!isAdded || view == null || ProfileManager.getActiveProfileId(context) != profile) return@setItems
                 val queue = LocalMediaPlayQueue(listOf(queueItem), 0)
                 when (actions[which]) {
                     R.string.musicless_save -> org.schabi.newpipe.player.musicless.MusiclessPhoneService.show(context, item)
@@ -1083,6 +1174,44 @@ class LocalMediaFragment : Fragment() {
                     R.string.learning_mark_content, R.string.learning_remove_content -> updateLocalMediaState(
                         learning.setStreamMarked(StreamEntity(queueItem), !markedAsLearning)
                     )
+
+                    R.string.local_like, R.string.local_unlike -> {
+                        val source = snapshot.likeSource ?: return@setItems
+                        if (!IncognitoSavingPolicy.allowUserSave(context)) return@setItems
+                        disposables.add(
+                            LocalLikeActions.setLiked(context, profile, source, actions[which] == R.string.local_like)
+                                .observeOn(AndroidSchedulers.mainThread())
+                                .subscribe({ liked ->
+                                    if (isAdded && ProfileManager.getActiveProfileId(context) == profile) {
+                                        Toast.makeText(context, if (liked) R.string.local_like_saved else R.string.local_like_removed, Toast.LENGTH_SHORT).show()
+                                    }
+                                }, {
+                                    if (isAdded && ProfileManager.getActiveProfileId(context) == profile) {
+                                        Toast.makeText(context, R.string.local_like_failed, Toast.LENGTH_SHORT).show()
+                                    }
+                                })
+                        )
+                    }
+
+                    R.string.local_file_like, R.string.local_file_unlike -> {
+                        val ticket = IncognitoMode.capturePublicSession(context)
+                        val liked = actions[which] == R.string.local_file_like
+                        val app = context.applicationContext
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            val saved = withContext(Dispatchers.IO) { LocalFileLikesStore.set(app, profile, item, liked, ticket) }
+                            if (isAdded && ProfileManager.getActiveProfileId(context) == profile) {
+                                val message = if (!saved) {
+                                    R.string.local_file_like_failed
+                                } else if (liked) {
+                                    R.string.local_like_saved
+                                } else {
+                                    R.string.local_like_removed
+                                }
+                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                if (saved && sort == Sort.RECOMMENDED) refreshRecommendationOrder()
+                            }
+                        }
+                    }
 
                     R.string.local_media_open_in_downloads -> {
                         val name = download?.displayName?.takeIf { it.isNotBlank() }
@@ -1146,20 +1275,116 @@ class LocalMediaFragment : Fragment() {
         ).show()
     }
 
+    /** Manage retained likes even if the media provider no longer exposes the file. */
+    private fun showLocalFileLikes() {
+        val context = requireContext()
+        val app = context.applicationContext
+        val owner = ProfileManager.getActiveProfileId(app)
+        val ticket = IncognitoMode.capturePublicSession(app)
+        if (ticket < 0) return
+        viewLifecycleOwner.lifecycleScope.launch {
+            val rows = withContext(Dispatchers.IO) { LocalFileLikesStore.read(app, owner) }
+            if (!isAdded || view == null || !LocalFileLikesStore.allowed(app, owner) ||
+                !IncognitoMode.isPublicSessionCurrent(app, ticket)
+            ) {
+                return@launch
+            }
+            val builder = MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.local_file_likes)
+                .setNegativeButton(R.string.cancel, null)
+            if (rows.isEmpty()) {
+                builder.setMessage(R.string.local_file_likes_empty)
+            } else {
+                builder.setItems(rows.map { listOf(it.title, it.artist).filter(String::isNotBlank).joinToString(" · ") }.toTypedArray()) { _, index ->
+                    if (!LocalFileLikesStore.allowed(app, owner) || !IncognitoMode.isPublicSessionCurrent(app, ticket)) return@setItems
+                    val row = rows[index]
+                    localLikesDialog = MaterialAlertDialogBuilder(requireContext()).setTitle(row.title)
+                        .setMessage(R.string.local_file_remove_like_prompt)
+                        .setNegativeButton(R.string.cancel, null)
+                        .setPositiveButton(R.string.local_file_unlike) { _, _ ->
+                            viewLifecycleOwner.lifecycleScope.launch {
+                                val removed = withContext(Dispatchers.IO) { LocalFileLikesStore.remove(app, owner, row.uri, ticket) }
+                                if (isAdded && LocalFileLikesStore.allowed(app, owner)) {
+                                    if (removed && sort == Sort.RECOMMENDED) refreshRecommendationOrder()
+                                    showLocalFileLikes()
+                                }
+                            }
+                        }.show()
+                }
+            }
+            localLikesDialog?.dismiss()
+            localLikesDialog = builder.show()
+        }
+    }
+
+    private fun clearRecommendationOrder() {
+        recommendationGeneration++
+        recommendationJob?.cancel()
+        recommendationJob = null
+        recommendationOrder = null
+        recommendationProfile = null
+    }
+
+    private fun refreshRecommendationOrder() {
+        clearRecommendationOrder()
+        val app = context?.applicationContext ?: return
+        if (sort != Sort.RECOMMENDED || view == null) return
+        if (!LocalMediaRecommendationOrder.allowed(app)) {
+            sort = Sort.TITLE
+            view?.findViewById<Chip>(R.id.localMediaSort)?.setText(R.string.local_media_sort_title)
+            updateList()
+            return
+        }
+        val owner = ProfileManager.getActiveProfileId(app)
+        val generation = recommendationGeneration
+        // Immediately retire old-profile scores; title order is the safe fallback during loading.
+        updateList()
+        recommendationJob = viewLifecycleOwner.lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    LocalMediaRecommendationOrder(
+                        NewPipeDatabase.getInstance(app).streamHistoryDAO().getRecentLocalMediaAffinity(owner),
+                        likes = LocalFileLikesStore.read(app, owner)
+                    )
+                }.getOrNull()
+            }
+            if (generation == recommendationGeneration && sort == Sort.RECOMMENDED && LocalMediaRecommendationOrder.allowed(app, owner)) {
+                recommendationOrder = result
+                recommendationProfile = owner
+                recommendationJob = null
+                updateList()
+            }
+        }
+    }
+
+    private fun recommendationComparator(): Comparator<LocalMediaItem> {
+        val owner = recommendationProfile
+        val snapshot = recommendationOrder?.takeIf { owner != null && LocalMediaRecommendationOrder.allowed(requireContext(), owner) }
+        return compareByDescending<LocalMediaItem> { snapshot?.score(it) ?: 0.0 }
+            .thenBy(String.CASE_INSENSITIVE_ORDER, LocalMediaItem::title)
+    }
+
     private fun showSortDialog() {
-        val options = arrayOf(
+        val options = mutableListOf(
             getString(R.string.local_media_sort_title),
             getString(R.string.local_media_sort_artist),
             getString(R.string.local_media_sort_album),
             getString(R.string.local_media_sort_folder),
             getString(R.string.local_media_sort_recent)
         )
+        if (LocalMediaRecommendationOrder.allowed(requireContext())) {
+            options.add(getString(R.string.local_media_sort_recommended_history))
+        }
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.local_media_sort)
-            .setSingleChoiceItems(options, sort.ordinal) { dialog, which ->
-                sort = Sort.values()[which]
+            .setSingleChoiceItems(options.toTypedArray(), sort.ordinal.takeIf { it < options.size } ?: Sort.TITLE.ordinal) { dialog, which ->
+                sort = Sort.entries[which]
                 view?.findViewById<Chip>(R.id.localMediaSort)?.text = options[which]
-                updateList()
+                if (sort == Sort.RECOMMENDED) {
+                    refreshRecommendationOrder()
+                } else {
+                    clearRecommendationOrder()
+                    updateList()
+                }
                 dialog.dismiss()
             }.show()
     }

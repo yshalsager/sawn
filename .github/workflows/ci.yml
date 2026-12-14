@@ -13,7 +13,30 @@ on:
       # Validate stacked PRs against their feature or fix base branch.
       - feature-**
       - fix-**
+      - isolated-plugin-**
       - radio-tv-details
+      # Qualify each dependent autoplay stage against its parent branch.
+      - bounded-autoplay-recovery
+      - regular-buffering-watchdog
+      - contextual-autoplay-ranking
+      - personalized-autoplay-ranking
+      - music-autoplay-relevance
+      - advanced-autoplay-settings
+      # Qualify the dependent appearance PRs before retargeting them to pipe.
+      - liquid-glass-foundation
+      - liquid-bubble-motion
+      - liquid-glass-integration
+      # Existing universal Tags stack uses these exact base branch names.
+      - universal-tag-catalog-contract
+      - collected-tag-index
+      - collected-tag-admission
+      - tags-home-section
+      - tags-paged-chips
+      - tags-search-facets
+      - tags-content-navigation
+      - native-tag-adapters
+      - saved-tag-topics
+      - tags-privacy-qualification
     paths-ignore:
       - 'README.md'
       # Keep the changelog and other existing docs covered by CI.
@@ -172,7 +195,8 @@ jobs:
   test-android:
     needs: build-and-test-jvm
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # API 35 runs the full suite; retain a bounded extra budget for setup and reports.
+    timeout-minutes: ${{ matrix.api-level == 35 && 40 || 30 }}
     strategy:
       # Keep platform failures from cancelling coverage on the other Android versions.
       fail-fast: false
@@ -296,6 +320,8 @@ jobs:
 
       - name: Run Android tests
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          CONNECTED_TEST_TIMEOUT: ${{ matrix.api-level == 35 && '30m' || '20m' }}
         with:
           api-level: ${{ matrix.api-level }}
           target: ${{ matrix.target }}

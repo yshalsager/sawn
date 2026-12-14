@@ -33,6 +33,37 @@ class HistoryIndexedReaderTest {
     }
 
     @Test
+    fun radioHistorySelectionKeepsOnlyRadioFromTheCurrentProfile() {
+        val profile = "radio-history"
+        val other = "other-radio-history"
+        val date = OffsetDateTime.parse("2026-11-01T10:00:00Z")
+        val dao = database.streamHistoryDAO()
+        fun record(service: Int, name: String, owner: String): Long {
+            val id = database.streamDAO().insert(
+                StreamEntity(
+                    serviceId = service,
+                    url = "https://example.org/$name",
+                    title = name,
+                    streamType = StreamType.AUDIO_LIVE_STREAM,
+                    duration = -1,
+                    uploader = "Station"
+                )
+            )
+            dao.insert(StreamHistoryEntity(id, date, 1, owner))
+            return id
+        }
+        val radio = record(PlayQueueItem.RADIO_SERVICE_ID, "Radio", profile)
+        record(0, "NonRadio", profile)
+        record(PlayQueueItem.RADIO_SERVICE_ID, "OtherProfile", other)
+        val reader = HistoryIndexedReader(dao, profile)
+        val criteria = HistorySelectionCriteria("", "", Long.MIN_VALUE, Long.MAX_VALUE, true)
+        val selection = reader.readIndex(criteria, "LAST_PLAYED").blockingGet()
+        assertEquals(1, selection.size)
+        assertEquals(radio, selection.idAt(0))
+        assertEquals(listOf(radio), reader.readWindow(selection, 0, 100).blockingGet().map { it.streamId })
+    }
+
+    @Test
     fun indexedWindowsMatchCompleteSelectionAndAllFiveOrders() {
         val dao = database.streamHistoryDAO()
         val profile = "index-profile"
@@ -60,9 +91,15 @@ class HistoryIndexedReaderTest {
         }
         val reader = HistoryIndexedReader(dao, profile)
         val full = dao.getStatisticsForProfile(profile).blockingFirst()
+        // The streaming projection must be identical to Room's existing mapped result.
+        val projected = mutableListOf<org.schabi.newpipe.database.history.model.HistoryIndexRow>()
+        dao.visitStatisticsIndexForProfile(profile, Long.MIN_VALUE, Long.MAX_VALUE, projected::add)
+        assertEquals(dao.getStatisticsIndexForProfile(profile).blockingGet(), projected)
         val criteria = listOf(
             HistorySelectionCriteria("", "", Long.MIN_VALUE, Long.MAX_VALUE),
             HistorySelectionCriteria("", "éDi", Long.MIN_VALUE, Long.MAX_VALUE),
+            HistorySelectionCriteria("", "éDi", start.toLocalDate().toEpochDay(), start.plusDays(1).toLocalDate().toEpochDay()),
+            HistorySelectionCriteria("AUDIO,WATCHED", "", start.toLocalDate().toEpochDay(), start.plusDays(1).toLocalDate().toEpochDay()),
             HistorySelectionCriteria("AUDIO,WATCHED", "", Long.MIN_VALUE, Long.MAX_VALUE),
             HistorySelectionCriteria("", "", start.toLocalDate().toEpochDay(), start.plusDays(1).toLocalDate().toEpochDay())
         )
@@ -92,6 +129,22 @@ class HistoryIndexedReaderTest {
         assertEquals(201, queue.index)
         assertEquals(expected.map { it.streamEntity.url }, queue.streams.map { it.url })
         assertEquals(expected[201].streamEntity.url, queue.item!!.url)
+
+        // The window source is independent of the display and reads only requested metadata.
+        val windows = reader.queueWindows(index)
+        assertEquals(expected.size, windows.size)
+        assertEquals(2, windows.pageCount)
+        val selectedPage = windows.readAt(201).blockingGet()
+        assertEquals(200, selectedPage.offset)
+        assertEquals(expected.size - 200, selectedPage.seeds.size)
+        assertEquals(expected[201].streamEntity.url, selectedPage.seeds[1].materialize().url)
+        // An unrelated removed item must not invalidate the first page or query another profile.
+        val lastId = index.idAt(index.size - 1)
+        dao.deleteStreamHistoryForProfile(profile, lastId)
+        assertEquals(200, windows.readAt(0).blockingGet().seeds.size)
+        windows.readAt(index.size - 1).test().awaitDone(10, TimeUnit.SECONDS)
+            .assertError(IllegalStateException::class.java)
+        assertEquals(1, dao.getQueueWindowForProfile(other, listOf(lastId)).blockingGet().size)
     }
 
     @Test
@@ -206,6 +259,13 @@ class HistoryIndexedReaderTest {
                 val expected = HistoryViewOptions.sort(full.filter(selection::matches), mode)
                 val index = reader.readIndex(selection, mode).blockingGet()
                 assertEquals(expected.map { it.streamId }, index.windowIds(0, 10))
+
+                val mapped = dao.getCompactSelectionIndexForProfile(profile, mode, day, day).blockingGet()
+                val visited = mutableListOf<Pair<Long, Long>>()
+                dao.visitCompactSelectionIndexForProfile(profile, mode, day, day) { id, millis ->
+                    visited.add(id to millis)
+                }
+                assertEquals(mapped.map { it.streamId to it.latestAccessMillis }, visited)
             }
         }
         val negative = HistorySelectionCriteria("", "", -1L, -1L)
@@ -243,5 +303,38 @@ class HistoryIndexedReaderTest {
         assertEquals(listOf(ids[0], ids[1], ids[2]), latest.map { it.streamId })
         assertEquals(start.plusDays(2).toInstant().toEpochMilli(), latest.first().latestAccessMillis)
         assertTrue(dao.getChronologicalIndexForProfile("missing-profile", false).blockingGet().isEmpty())
+
+        for ((ascending, mapped) in listOf(true to earliest, false to latest)) {
+            val visited = mutableListOf<Pair<Long, Long>>()
+            dao.visitChronologicalIndexForProfile(profile, ascending) { id, millis ->
+                visited.add(id to millis)
+            }
+            assertEquals(mapped.map { it.streamId to it.latestAccessMillis }, visited)
+        }
+        dao.visitChronologicalIndexForProfile("missing-profile", false) { _, _ ->
+            error("Missing profile must not yield rows")
+        }
+        dao.visitCompactSelectionIndexForProfile("missing-profile", "LAST_PLAYED", -1L, 0L) { _, _ ->
+            error("Missing profile must not yield rows")
+        }
+
+        // A cancelled consumer must release the transaction and leave subsequent reads usable.
+        val failure = java.util.concurrent.CancellationException("fixture cancellation")
+        val chronologicalFailure = runCatching {
+            dao.visitChronologicalIndexForProfile(profile, false) { _, _ -> throw failure }
+        }.exceptionOrNull()
+        assertEquals(failure, chronologicalFailure)
+        assertTrue(!database.inTransaction())
+
+        val compactFailure = runCatching {
+            dao.visitCompactSelectionIndexForProfile(profile, "LAST_PLAYED", Long.MIN_VALUE, Long.MAX_VALUE) { _, _ ->
+                throw failure
+            }
+        }.exceptionOrNull()
+        assertEquals(failure, compactFailure)
+        assertTrue(!database.inTransaction())
+        val recovered = mutableListOf<Long>()
+        dao.visitChronologicalIndexForProfile(profile, false) { id, _ -> recovered.add(id) }
+        assertEquals(latest.map { it.streamId }, recovered)
     }
 }
