@@ -26,6 +26,7 @@ class LocalMediaThumbnailKeyTest {
         assertNull(cache[source.copy(mediaStoreId = 5L)])
         assertNull(cache[source.copy(isVideo = true)])
         assertNull(cache[source.copy(contentUri = "content://fixture/other-audio")])
+        assertNull(cache[source.copy(coverPolicy = "cover:1:0:false:true")])
     }
 
     @Test
