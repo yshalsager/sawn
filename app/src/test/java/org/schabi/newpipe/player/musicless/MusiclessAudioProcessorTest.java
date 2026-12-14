@@ -5,6 +5,11 @@ import androidx.media3.common.C;
 import androidx.media3.common.audio.AudioProcessor.AudioFormat;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.Random;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -196,6 +201,96 @@ public class MusiclessAudioProcessorTest {
             sink.reset();
             MusiclessHold.removeListener(listener);
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        }
+    }
+
+    @Test public void overlappingAnalysisMatchesSequentialFloatBits() throws Exception {
+        ExecutorService dsp = Executors.newSingleThreadExecutor();
+        ExecutorService inference = Executors.newSingleThreadExecutor();
+        CountDownLatch predicting = new CountDownLatch(1), resume = new CountDownLatch(1);
+        var sequential = fakeModel(null, null, null);
+        var pipelined = fakeModel(dsp, predicting, resume);
+        try {
+            Random random = new Random(421);
+            for (int frames : new int[] {512, 64, 128, 256, 512}) {
+                int outputFrames = frames * MusiclessDsp.HOP - MusiclessDsp.OVERLAP;
+                float[] block = new float[frames * MusiclessDsp.HOP * 2];
+                for (int i = 0; i < block.length; i++) block[i] = random.nextFloat() * 2 - 1;
+                var job = pipelined.prepare(block, () -> true);
+                var output = inference.submit(() -> pipelined.separate(job.call(), 1, outputFrames));
+                if (resume.getCount() != 0) {
+                    assertTrue(predicting.await(10, TimeUnit.SECONDS));
+                    // A second full spectrum must finish without overwriting the first one.
+                    float[] nextBlock = block.clone();
+                    for (int i = 0; i < nextBlock.length; i++) nextBlock[i] *= -.5f;
+                    var next = pipelined.prepare(nextBlock, () -> true);
+                    dsp.submit(() -> {}).get(10, TimeUnit.SECONDS);
+                    assertFalse(output.isDone());
+                    resume.countDown();
+                    var second = inference.submit(() -> pipelined.separate(next.call(), 1, outputFrames));
+                    assertSameBits(sequential, block, outputFrames, output.get(10, TimeUnit.SECONDS));
+                    assertSameBits(sequential, nextBlock, outputFrames, second.get(10, TimeUnit.SECONDS));
+                } else {
+                    assertSameBits(sequential, block, outputFrames, output.get(10, TimeUnit.SECONDS));
+                }
+            }
+        } finally {
+            resume.countDown();
+            dsp.shutdownNow();
+            inference.shutdownNow();
+        }
+    }
+
+    @Test public void seekDropsInFlightInferenceAndPreparedLookahead() throws Exception {
+        ExecutorService dsp = Executors.newSingleThreadExecutor();
+        ExecutorService inference = Executors.newSingleThreadExecutor();
+        CountDownLatch predicting = new CountDownLatch(1), resume = new CountDownLatch(1);
+        MusiclessAudioProcessor processor = configured(fakeModel(dsp, predicting, resume), inference);
+        MusiclessAudioProcessor expected = configured(fakeModel(null, null, null), Runnable::run);
+        try {
+            processor.queueInput(pcm(MusiclessAudioProcessor.FIRST_WINDOW * 3, 0));
+            assertTrue(predicting.await(10, TimeUnit.SECONDS));
+            dsp.submit(() -> {}).get(10, TimeUnit.SECONDS);
+            processor.flush();
+            resume.countDown();
+            inference.submit(() -> {}).get(10, TimeUnit.SECONDS);
+            assertFalse(processor.getOutput().hasRemaining());
+            assertEquals(0, processor.readyFrames());
+            processor.queueInput(pcm(MusiclessAudioProcessor.FIRST_WINDOW, 401));
+            expected.queueInput(pcm(MusiclessAudioProcessor.FIRST_WINDOW, 401));
+            inference.submit(() -> {}).get(10, TimeUnit.SECONDS);
+            ByteBuffer output = processor.getOutput();
+            assertTrue(output.hasRemaining());
+            assertEquals(expected.getOutput(), output);
+        } finally {
+            resume.countDown();
+            processor.reset();
+            expected.reset();
+            assertTrue(inference.awaitTermination(10, TimeUnit.SECONDS));
+            assertTrue(dsp.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    private static MusiclessAudioProcessor.DspWorker fakeModel(ExecutorService dsp,
+            CountDownLatch predicting, CountDownLatch resume) {
+        return new MusiclessAudioProcessor.DspWorker(dsp) {
+            @Override long predict(float[] magnitude, float[] mask, int frames) throws Exception {
+                if (predicting != null) {
+                    predicting.countDown();
+                    if (!resume.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Model timed out");
+                }
+                for (int i = 0; i < mask.length; i++) mask[i] = 1 / (1 + magnitude[i]);
+                return 0;
+            }
+        };
+    }
+
+    private static void assertSameBits(MusiclessAudioProcessor.DspWorker sequential,
+            float[] block, int outputFrames, float[] actual) throws Exception {
+        float[] expected = sequential.separate(sequential.prepare(block, () -> true).call(), 1, outputFrames);
+        assertEquals(expected.length, actual.length);
+        for (int i = 0; i < actual.length; i++) {
+            assertEquals(Float.floatToRawIntBits(expected[i]), Float.floatToRawIntBits(actual[i]));
         }
     }
 

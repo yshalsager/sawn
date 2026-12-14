@@ -43,6 +43,37 @@ public class MusiclessDspTest {
         for (float sample : output) assertEquals(0, sample, 0);
     }
 
+    @Test public void packedStereoMatchesTwoFftsWithIndependentChannelMasks() {
+        java.util.Random random = new java.util.Random(975);
+        for (int frames : new int[] {64, 128, 256, 512}) {
+            MusiclessDsp packed = new MusiclessDsp(frames);
+            LegacyMusiclessDsp legacy = new LegacyMusiclessDsp(frames);
+            float[] input = new float[frames * MusiclessDsp.HOP * 2];
+            // Different gains, DC and noise keep both channels and the reflected edges distinct.
+            for (int i = 0; i < input.length; i += 2) {
+                input[i] = random.nextFloat() - .2f;
+                input[i + 1] = (random.nextFloat() - .7f) * .1f;
+            }
+            float[][] oldAnalysis = legacy.analyze(input), newAnalysis = packed.analyze(input);
+            float[] mask = new float[oldAnalysis[1].length];
+            for (int i = 0; i < mask.length; i++) {
+                assertEquals(oldAnalysis[1][i], newAnalysis[1][i], 1e-5f);
+                mask[i] = random.nextFloat();
+            }
+            float[] expected = legacy.synthesize(oldAnalysis[0], mask);
+            float[] actual = packed.synthesize(newAnalysis[0], mask);
+            double max = 0, error = 0, signal = 0;
+            for (int i = 0; i < actual.length; i++) {
+                double d = (double) actual[i] - expected[i];
+                max = Math.max(max, Math.abs(d));
+                error += d * d;
+                signal += (double) expected[i] * expected[i];
+            }
+            assertTrue("Max difference: " + max, max <= 1e-5);
+            assertTrue("Relative error power: " + error / signal, error / signal < 1e-10);
+        }
+    }
+
     @Test public void overlapWeightsSumToOne() {
         assertEquals(MusiclessDsp.WINDOW, MusiclessDsp.STRIDE + MusiclessDsp.OVERLAP);
         for (int i = 0; i < MusiclessDsp.OVERLAP; i++) {
