@@ -2,6 +2,25 @@
 
 One change per line; prefix Arabic notes with `ar: `. Add new releases at the top.
 
+## 1.66.1-sawn.1 (`106600101`) — 2026-12-14
+
+Based on WizeStream 1.66.1.
+Saving videos and audio with Remove music on works again.
+Music removal is about 30% faster. On slow phones and TVs, playback pauses briefly to let it catch up instead of stopping.
+Add bookmarked playlists to subscription groups and see their videos alongside channel uploads. Browse tags in a new optional Home tab.
+In المِذيَاع (Radio), check which stations are likely to play, save or unsave several at once, and open your listening history from the menu.
+Customize the player action buttons and use chapter buttons or the new video screenshot tool. Screenshots are unavailable while Cover people is on.
+Use collapsible quick filters in History and playlists, and see more detail in download progress notifications.
+Try the optional Liquid Glass look and preview the animation styles in Appearance settings. Search the current release notes from What’s New.
+ar: مبني على WizeStream 1.66.1.
+ar: عاد حفظ الفيديو والصوت للعمل عند تفعيل «إزالة الموسيقى».
+ar: إزالة الموسيقى أسرع بنحو ٣٠٪. على الأجهزة البطيئة وأجهزة التلفاز، يتوقّف التشغيل مؤقتًا حتى تلحق المعالجة به، بدلًا من أن ينقطع.
+ar: أضف قوائم التشغيل المحفوظة إلى مجموعات الاشتراكات لتظهر فيديوهاتها بجانب فيديوهات القنوات، وتصفّح الوسوم في علامة تبويب اختيارية في الرئيسية.
+ar: في «المِذيَاع»، تحقّق من المحطات التي يُرجّح أن تعمل، واحفظ عدة محطات أو ألغِ حفظها دفعة واحدة، وافتح سجل الاستماع من القائمة.
+ar: رتّب أزرار المشغّل واستخدم أزرار الفصول أو التقط صورة من الفيديو. لا تتوفر لقطات الفيديو أثناء تفعيل «تغطية الأشخاص».
+ar: استخدم عوامل التصفية السريعة القابلة للطيّ في السجل وقوائم التشغيل، وتابع تقدم التنزيل بتفصيل أكبر في الإشعارات.
+ar: جرّب مظهر «الزجاج السائل» الاختياري وعاين تأثيرات الحركة في إعدادات المظهر، وابحث في ملاحظات الإصدار الحالي من «ما الجديد».
+
 ## 1.64.0-sawn.1 (`106400001`) — 2026-12-09
 
 Based on WizeStream 1.64.0.

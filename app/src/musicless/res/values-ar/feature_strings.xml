@@ -342,8 +342,8 @@
     <string name="freetube_export_failed">تعذّرت كتابة ملف التصدير بتنسيق FreeTube.</string>
 
     <!-- full_video_labels.xml -->
-    <string name="full_video_labels_title">وسوم الرعاية على مستوى الفيديو</string>
-    <string name="full_video_labels_summary">عرض تنبيهات الرعاية التي يضيفها المجتمع على صور YouTube المصغّرة باستخدام SponsorBlock.</string>
+    <string name="full_video_labels_title">عرض شارات الرعاية</string>
+    <string name="full_video_labels_summary">عرض شارات SponsorBlock للرعاية والوصول الحصري والترويج الذاتي للفيديو كله على صور يوتيوب المصغّرة وفي تفاصيل الفيديو. إخفاء الشارات لا يؤثر في الصوت أو تخطّي المقاطع.</string>
     <string name="full_video_label_sponsor">⁦SponsorBlock⁩: فيديو برعاية كاملة</string>
     <string name="full_video_label_exclusive">⁦SponsorBlock⁩: وصول حصري أو مدعوم</string>
     <string name="full_video_label_self_promotion">⁦SponsorBlock⁩: ترويج غير مدفوع أو ترويج ذاتي</string>

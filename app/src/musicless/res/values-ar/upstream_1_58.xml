@@ -9,8 +9,8 @@
     <string name="channel_sections_hide">إخفاء</string>
 
     <!-- feed_interaction_strings.xml -->
-    <string name="feed_pull_to_refresh_title">السحب لتحديث «آخر المستجدات»</string>
-    <string name="feed_pull_to_refresh_summary">اسحب لأسفل لتحديث الخلاصة. أوقف هذا الخيار لتجنّب التحديث غير المقصود. لا يعمل السحب للتحديث ما دام زر التحديث العائم مفعّلًا.</string>
+    <string name="feed_pull_to_refresh_title">السحب لتحديث الخلاصات وعلامات تبويب الخدمات</string>
+    <string name="feed_pull_to_refresh_summary">اسحب لأسفل لتحديث «ما الجديد» وعلامات تبويب الخدمات. أوقف الخيار لتجنّب التحديث غير المقصود. في «ما الجديد»، لا يعمل السحب عند تفعيل زر التحديث العائم.</string>
 
     <!-- launcher_shortcut_strings.xml -->
     <string name="launcher_shortcut_add">إضافة إلى الشاشة الرئيسية</string>
