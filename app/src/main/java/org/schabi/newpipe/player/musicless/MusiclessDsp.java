@@ -12,49 +12,62 @@ final class MusiclessDsp {
     private final double[] hann = new double[FFT];
     private final double[] re = new double[FFT], im = new double[FFT];
     private final int frames, window;
-    private final float[] spec, magnitude, result;
-    private final float[][] analysis;
-    private final double[] output, weight;
+    private float[] result;
+    private float[][] analysis;
+    private double[] output, weight;
 
     MusiclessDsp() { this(FRAMES); }
 
     MusiclessDsp(int frames) {
         this.frames = frames;
         window = frames * HOP;
-        spec = new float[2 * (frames + 1) * BINS * 2];
-        magnitude = new float[2 * frames * BINS];
-        analysis = new float[][] {spec, magnitude};
-        output = new double[window * 2]; weight = new double[window];
-        result = new float[window * 2];
         for (int i = 0; i < FFT; i++) hann[i] = .5 - .5 * Math.cos(2 * Math.PI * i / FFT);
+    }
+
+    private void allocateSynthesis() {
+        double[] weights = new double[window];
+        output = new double[window * 2];
+        result = new float[window * 2];
         for (int f = 0; f <= frames; f++) {
             for (int i = 0; i < FFT; i++) {
                 int at = f * HOP - FFT / 2 + i;
-                if (at >= 0 && at < window) weight[at] += hann[i] * hann[i];
+                if (at >= 0 && at < window) weights[at] += hann[i] * hann[i];
             }
         }
+        weight = weights;
     }
 
     float[][] analyze(float[] audio) {
+        if (analysis == null) {
+            analysis = new float[][] {new float[4 * (frames + 1) * BINS], new float[2 * frames * BINS]};
+        }
+        float[] spec = analysis[0], magnitude = analysis[1];
         double sum = 0;
         for (float sample : audio) sum += sample * sample;
         double gain = Math.max(1 / Math.pow(10, 1.5), Math.min(Math.pow(10, 1.5),
                 Math.pow(10, -1.2) / (Math.sqrt(sum / audio.length) + 1e-9)));
-        for (int c = 0; c < 2; c++) {
-            for (int f = 0; f <= frames; f++) {
-                for (int i = 0; i < FFT; i++) {
-                    int at = f * HOP - FFT / 2 + i;
-                    at = at < 0 ? -at : at >= window ? 2 * (window - 1) - at : at;
-                    re[i] = audio[at * 2 + c] * hann[i];
-                    im[i] = 0;
-                }
-                fft(false);
-                for (int k = 0; k < BINS; k++) {
-                    int at = (c * (frames + 1) + f) * BINS + k;
-                    spec[at * 2] = (float) re[k];
-                    spec[at * 2 + 1] = (float) im[k];
-                    if (f < frames) magnitude[(c * frames + f) * BINS + k] =
-                            (float) (Math.sqrt(re[k] * re[k] + im[k] * im[k]) * gain);
+        int rightSpec = (frames + 1) * BINS * 2, rightMag = frames * BINS;
+        for (int f = 0; f <= frames; f++) {
+            for (int i = 0; i < FFT; i++) {
+                int at = f * HOP - FFT / 2 + i;
+                at = at < 0 ? -at : at >= window ? 2 * (window - 1) - at : at;
+                re[i] = audio[at * 2] * hann[i];
+                im[i] = audio[at * 2 + 1] * hann[i];
+            }
+            fft(false);
+            for (int k = 0; k < BINS; k++) {
+                // Z = L + iR; conjugating Z[-k] gives L - iR for real channels.
+                int mirror = (FFT - k) & (FFT - 1);
+                double lr = (re[k] + re[mirror]) * .5, li = (im[k] - im[mirror]) * .5;
+                double rr = (im[k] + im[mirror]) * .5, ri = (re[mirror] - re[k]) * .5;
+                int bin = f * BINS + k, at = bin * 2;
+                spec[at] = (float) lr;
+                spec[at + 1] = (float) li;
+                spec[at + rightSpec] = (float) rr;
+                spec[at + rightSpec + 1] = (float) ri;
+                if (f < frames) {
+                    magnitude[bin] = (float) (Math.sqrt(lr * lr + li * li) * gain);
+                    magnitude[bin + rightMag] = (float) (Math.sqrt(rr * rr + ri * ri) * gain);
                 }
             }
         }
@@ -62,24 +75,29 @@ final class MusiclessDsp {
     }
 
     float[] synthesize(float[] spec, float[] mask) {
+        if (weight == null) allocateSynthesis();
         java.util.Arrays.fill(output, 0);
-        for (int c = 0; c < 2; c++) {
-            for (int f = 0; f <= frames; f++) {
-                java.util.Arrays.fill(re, 0);
-                java.util.Arrays.fill(im, 0);
-                for (int k = 0; k < BINS; k++) {
-                    int at = (c * (frames + 1) + f) * BINS + k;
-                    float m = mask[(c * frames + Math.min(f, frames - 1)) * BINS + k];
-                    re[k] = spec[at * 2] * m;
-                    im[k] = spec[at * 2 + 1] * m;
-                    if (k > 0) { re[FFT - k] = re[k]; im[FFT - k] = -im[k]; }
-                }
-                fft(true);
-                for (int i = 0; i < FFT; i++) {
-                    int at = f * HOP - FFT / 2 + i;
-                    if (at < 0 || at >= window) continue;
-                    output[at * 2 + c] += re[i] / FFT * hann[i];
-                }
+        int rightSpec = (frames + 1) * BINS * 2, rightMask = frames * BINS;
+        for (int f = 0; f <= frames; f++) {
+            java.util.Arrays.fill(re, BINS, FFT - BINS + 1, 0);
+            java.util.Arrays.fill(im, BINS, FFT - BINS + 1, 0);
+            int specStart = f * BINS * 2, maskStart = Math.min(f, frames - 1) * BINS;
+            re[0] = spec[specStart] * mask[maskStart];
+            im[0] = spec[specStart + rightSpec] * mask[maskStart + rightMask];
+            for (int k = 1; k < BINS; k++) {
+                int at = specStart + k * 2;
+                float ml = mask[maskStart + k], mr = mask[maskStart + k + rightMask];
+                double lr = spec[at] * ml, li = spec[at + 1] * ml;
+                double rr = spec[at + rightSpec] * mr, ri = spec[at + rightSpec + 1] * mr;
+                re[k] = lr - ri; im[k] = li + rr;
+                re[FFT - k] = lr + ri; im[FFT - k] = rr - li;
+            }
+            fft(true);
+            for (int i = 0; i < FFT; i++) {
+                int at = f * HOP - FFT / 2 + i;
+                if (at < 0 || at >= window) continue;
+                output[at * 2] += re[i] / FFT * hann[i];
+                output[at * 2 + 1] += im[i] / FFT * hann[i];
             }
         }
         for (int i = 0; i < window; i++) {

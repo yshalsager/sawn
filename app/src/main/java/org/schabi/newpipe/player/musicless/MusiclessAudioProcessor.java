@@ -8,9 +8,13 @@ import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.util.ArrayDeque;
 import java.util.Collections;
+import java.util.concurrent.Callable;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import ai.onnxruntime.OnnxTensor;
 import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtSession;
@@ -115,22 +119,33 @@ public final class MusiclessAudioProcessor extends BaseAudioProcessor {
         window = Math.min(window * 2, MusiclessDsp.WINDOW);
         filled = MusiclessDsp.OVERLAP;
         submittedFrames += outputFrames;
-        int token = generation.get();
+        int token = generation.get(), frames = block.length / (2 * MusiclessDsp.HOP);
         AtomicInteger count = outstanding;
         count.incrementAndGet();
         Worker target = worker;
         long submittedNs = System.nanoTime();
         long number = ++windowNumber, endFrame = submittedFrames;
+        BooleanSupplier current = () -> generation.get() == token && !failed;
+        Callable<float[]> process;
+        try {
+            process = target.prepare(block, current);
+        } catch (Exception | OutOfMemoryError | LinkageError error) {
+            count.decrementAndGet();
+            fail(error);
+            return;
+        }
         Runnable task = () -> {
             boolean published = false;
             try {
-                if (generation.get() != token || failed) return;
                 long queuedMs = (System.nanoTime() - submittedNs) / 1000000;
-                float[] vocals = target.separate(block, token, outputFrames);
+                float[] output = process.call();
+                if (output == null || !current.getAsBoolean()) return;
+                float[] vocals = target.separate(output, token, outputFrames);
                 queueMs = queuedMs;
+                inferMs = target.pipelineMs;
                 Log.i(TAG, "Window pipeline ms=" + target.pipelineMs + " processor=" + id
                         + " generation=" + token + " window=" + number
-                        + " frames=" + block.length / (2 * MusiclessDsp.HOP)
+                        + " frames=" + frames
                         + " outputStartFrame=" + (endFrame - outputFrames) + " outputFrames=" + outputFrames
                         + " queueMs=" + queuedMs + " waitModelMs=" + target.modelMs + target.timings
                         + " users=" + (context == null ? 0 : MusiclessModelHolder.get().userCount())
@@ -267,11 +282,14 @@ public final class MusiclessAudioProcessor extends BaseAudioProcessor {
         private float[] tail;
         private int lastGeneration = -1;
 
-        abstract float[] infer(float[] block) throws Exception;
+        float[] infer(float[] block) throws Exception { throw new UnsupportedOperationException(); }
 
-        final float[] separate(float[] block, int token, int outputFrames) throws Exception {
+        Callable<float[]> prepare(float[] block, BooleanSupplier current) {
+            return () -> current.getAsBoolean() ? infer(block) : null;
+        }
+
+        final float[] separate(float[] output, int token, int outputFrames) {
             if (lastGeneration != token) { tail = null; lastGeneration = token; }
-            float[] output = infer(block);
             for (int i = 0; i < MusiclessDsp.OVERLAP; i++) {
                 float rise = (i + .5f) / MusiclessDsp.OVERLAP;
                 for (int c = 0; c < 2; c++) {
@@ -290,27 +308,98 @@ public final class MusiclessAudioProcessor extends BaseAudioProcessor {
         void close() {}
     }
 
-    private final class OrtWorker extends Worker {
-        MusiclessDsp full;
-        float[] mask;
-        @Override float[] infer(float[] block) throws Exception {
-            if (passThrough) return block.clone();
+    abstract static class DspWorker extends Worker {
+        private final ExecutorService analyzer;
+        private final MusiclessDsp[] fullAnalysis = new MusiclessDsp[2];
+        private int nextSlot;
+        private MusiclessDsp fullSynthesis;
+        private float[] mask;
+        private long vocalsNs, accompanimentNs, maskNs;
+
+        DspWorker(ExecutorService analyzer) { this.analyzer = analyzer; }
+
+        private record Analysis(float[][] data, long ns) { }
+
+        @Override Callable<float[]> prepare(float[] block, BooleanSupplier current) {
+            // Submission and retirement are FIFO, even on seek. At most two slots are live.
+            int slot = nextSlot;
+            int frames = block.length / (2 * MusiclessDsp.HOP);
+            FutureTask<Analysis> analysis = new FutureTask<>(() -> {
+                if (!current.getAsBoolean()) return null;
+                long start = System.nanoTime();
+                MusiclessDsp dsp = frames == MusiclessDsp.FRAMES ? fullAnalysis[slot] : null;
+                if (dsp == null) {
+                    dsp = new MusiclessDsp(frames);
+                    if (frames == MusiclessDsp.FRAMES) fullAnalysis[slot] = dsp;
+                }
+                float[][] data = dsp.analyze(block);
+                return new Analysis(data, System.nanoTime() - start);
+            });
+            Callable<float[]> process = () -> {
+                long start = System.nanoTime();
+                long cpuStart = android.os.Debug.threadCpuTimeNanos();
+                if (analyzer == null) analysis.run();
+                // Always join before retiring the slot, including stale jobs.
+                Analysis result = analysis.get();
+                if (result == null || !current.getAsBoolean()) return null;
+                long analyzeWait = System.nanoTime() - start;
+                if (mask == null || mask.length != result.data()[1].length) mask = new float[result.data()[1].length];
+                vocalsNs = accompanimentNs = maskNs = 0;
+                long modelNs = predict(result.data()[1], mask, frames);
+                if (!current.getAsBoolean()) return null;
+                long synthesizeStart = System.nanoTime();
+                MusiclessDsp dsp = frames == MusiclessDsp.FRAMES ? fullSynthesis : null;
+                if (dsp == null) {
+                    dsp = new MusiclessDsp(frames);
+                    if (frames == MusiclessDsp.FRAMES) fullSynthesis = dsp;
+                }
+                float[] output = dsp.synthesize(result.data()[0], mask);
+                long end = System.nanoTime(), elapsed = end - start - modelNs;
+                pipelineMs = elapsed / 1000000;
+                timings = " analyzeMs=" + result.ns() / 1000000 + " analyzeWaitMs=" + analyzeWait / 1000000
+                        + " vocalsMs=" + vocalsNs / 1000000 + " accompanimentMs=" + accompanimentNs / 1000000
+                        + " maskMs=" + maskNs / 1000000 + " synthesizeMs=" + (end - synthesizeStart) / 1000000
+                        + " otherMs=" + (elapsed - analyzeWait - vocalsNs - accompanimentNs
+                                - maskNs - (end - synthesizeStart)) / 1000000
+                        + " cpuMs=" + (android.os.Debug.threadCpuTimeNanos() - cpuStart) / 1000000;
+                return output;
+            };
+            if (analyzer != null) {
+                analyzer.execute(analysis);
+                nextSlot ^= 1;
+            }
+            return process;
+        }
+
+        abstract long predict(float[] magnitude, float[] mask, int frames) throws Exception;
+
+        final void modelTimings(long vocals, long accompaniment, long mask) {
+            vocalsNs = vocals;
+            accompanimentNs = accompaniment;
+            maskNs = mask;
+        }
+
+        @Override void close() {
+            if (analyzer != null) analyzer.shutdown();
+        }
+    }
+
+    private final class OrtWorker extends DspWorker {
+        OrtWorker() {
+            super(export || Runtime.getRuntime().availableProcessors() == 1 ? null
+                    : Executors.newSingleThreadExecutor(r -> new Thread(r, "Musicless-DSP")));
+        }
+
+        @Override long predict(float[] magnitude, float[] mask, int frames) throws Exception {
             MusiclessModelHolder holder = MusiclessModelHolder.get();
             long wait = System.nanoTime();
             holder.load(MusiclessModels.get(context));
-            waitModelMs = modelMs = (System.nanoTime() - wait) / 1000000;
+            long loadNs = System.nanoTime() - wait;
+            waitModelMs = modelMs = loadNs / 1000000;
             OrtSession vocals = holder.vocals, accompaniment = holder.accompaniment;
-            long start = System.nanoTime();
-            long cpuStart = android.os.Debug.threadCpuTimeNanos();
-            int frames = block.length / (2 * MusiclessDsp.HOP);
-            // Only the full size is kept: ramp windows run a few times per seek and would pin ~22 MB.
-            MusiclessDsp dsp = frames != MusiclessDsp.FRAMES ? new MusiclessDsp(frames) : full != null ? full : (full = new MusiclessDsp());
-            long analyzeStart = System.nanoTime();
-            float[][] analysis = dsp.analyze(block);
-            long analyzeEnd = System.nanoTime(), vocalsNs, accompanimentNs, maskNs;
-            if (mask == null || mask.length != analysis[1].length) mask = new float[analysis[1].length];
+            long vocalsNs, accompanimentNs, maskNs;
             try (OnnxTensor tensor = OnnxTensor.createTensor(OrtEnvironment.getEnvironment(),
-                    FloatBuffer.wrap(analysis[1]), new long[] {2, 1, frames, MusiclessDsp.BINS})) {
+                    FloatBuffer.wrap(magnitude), new long[] {2, 1, frames, MusiclessDsp.BINS})) {
                 long runStart = System.nanoTime();
                 try (OrtSession.Result result = vocals.run(Collections.singletonMap(vocals.getInputNames().iterator().next(), tensor))) {
                     vocalsNs = System.nanoTime() - runStart;
@@ -326,17 +415,8 @@ public final class MusiclessAudioProcessor extends BaseAudioProcessor {
                     maskNs = System.nanoTime() - maskStart;
                 }
             }
-            long synthesizeStart = System.nanoTime();
-            float[] output = dsp.synthesize(analysis[0], mask);
-            long end = System.nanoTime();
-            inferMs = pipelineMs = (end - start) / 1000000;
-            timings = " analyzeMs=" + (analyzeEnd - analyzeStart) / 1000000
-                    + " vocalsMs=" + vocalsNs / 1000000 + " accompanimentMs=" + accompanimentNs / 1000000
-                    + " maskMs=" + maskNs / 1000000 + " synthesizeMs=" + (end - synthesizeStart) / 1000000
-                    + " otherMs=" + (end - start - (analyzeEnd - analyzeStart) - vocalsNs
-                            - accompanimentNs - maskNs - (end - synthesizeStart)) / 1000000
-                    + " cpuMs=" + (android.os.Debug.threadCpuTimeNanos() - cpuStart) / 1000000;
-            return output;
+            modelTimings(vocalsNs, accompanimentNs, maskNs);
+            return loadNs;
         }
 
     }
