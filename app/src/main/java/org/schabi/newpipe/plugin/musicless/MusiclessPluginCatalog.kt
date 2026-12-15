@@ -23,7 +23,8 @@ internal object MusiclessPluginCatalog {
         "kalelm" to R.string.islamic_content_kalelm,
         "salehaf" to R.string.islamic_content_salehaf,
         "shkhudheir" to R.string.islamic_content_shkhudheir,
-        "sunnahwadeha" to R.string.islamic_content_sunnahwadeha
+        "sunnahwadeha" to R.string.islamic_content_sunnahwadeha,
+        "faqieh" to R.string.islamic_content_faqieh
     )
 
     fun publisherPin(pluginId: String): String? = PUBLISHER_KEY.takeIf { pluginId.startsWith(ID_PREFIX) }

@@ -43,8 +43,8 @@ class IslamicContentTest {
     @Test
     fun `starter list is opt-in and skips excluded, unknown, missing and installed entries`() {
         val entries = catalog("mp3quran", "binbaz", "faqieh", "shawared", "unknown")
-        assertEquals(listOf(id("mp3quran"), id("binbaz")), ids(MusiclessPluginCatalog.starterChoices(entries, emptySet())))
-        assertEquals(listOf(id("binbaz")), ids(MusiclessPluginCatalog.starterChoices(entries, setOf(id("mp3quran")))))
+        assertEquals(listOf(id("mp3quran"), id("binbaz"), id("faqieh")), ids(MusiclessPluginCatalog.starterChoices(entries, emptySet())))
+        assertEquals(listOf(id("binbaz"), id("faqieh")), ids(MusiclessPluginCatalog.starterChoices(entries, setOf(id("mp3quran")))))
         assertTrue(MusiclessPluginCatalog.starterChoices(catalog("mp3quran", key = OTHER_KEY), emptySet()).isEmpty())
     }
 

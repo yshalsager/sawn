@@ -46,5 +46,6 @@
     <string name="islamic_content_salehaf">صالح آل الشيخ — محاضرات وخطب وفتاوى مسجّلة من الموقع الرسمي.</string>
     <string name="islamic_content_shkhudheir">عبد الكريم الخضير — سلاسل الدروس الرسمية والفتاوى المسجّلة.</string>
     <string name="islamic_content_sunnahwadeha">السنة الواضحة — أرشيف دروس وشروح كتب مرتّبة حسب الموضوع.</string>
+    <string name="islamic_content_faqieh">فقيه — دروس ومحاضرات صوتية ومرئية، مع البحث في نصوصها.</string>
     <string name="musicless_show_hijri_date">إظهار التاريخ الهجري</string>
 </resources>
