@@ -1,0 +1,352 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="absolute_video_dates_title">عرض التواريخ على بطاقات الفيديو عند توفرها</string>
+    <string name="mute_app">كتم صوت WizeStream</string>
+    <string name="unmute_app">إلغاء كتم صوت WizeStream</string>
+    <string name="autoplay_next_item">التالي: %1$s</string>
+    <string name="autoplay_preview_title">التشغيل التلقائي التالي</string>
+    <string name="autoplay_reason_related">اختير من المقاطع ذات الصلة بحسب الموضوع والقناة والمدة.</string>
+    <string name="autoplay_reason_personalized">رُتّب ضمن المقاطع ذات الصلة بناءً على اهتماماتك المحلية المفعّلة واشتراكاتك والوسوم التي تتابعها.</string>
+    <string name="autoplay_reason_music">اختير بحسب صلته بالموسيقى وتفضيلات المدة.</string>
+    <string name="autoplay_reason_channel">اختير من القناة نفسها.</string>
+    <string name="autoplay_preview_skip">تخطّي الاقتراح</string>
+    <string name="autoplay_preview_not_interested">غير مهتم</string>
+    <string name="autoplay_feedback_scope">يزيل «تخطّي» هذا العنصر من قائمة انتظار التشغيل الحالية. ويحدّث «غير مهتم» أيضًا الاقتراحات المحلية المفعّلة أثناء التشغيل غير الخاص.</string>
+    <string name="autoplay_candidate_mode_title">اقتراحات التشغيل التلقائي</string>
+    <string name="autoplay_candidate_mode_summary">يتطلّب التخصيص تفعيل اقتراحات التشغيل التلقائي المحلية المخصّصة.</string>
+    <string name="autoplay_mode_auto">تلقائي (بحسب إعداد الاقتراحات المحلية)</string>
+    <string name="autoplay_mode_related">فيديوهات ذات صلة</string>
+    <string name="autoplay_mode_personalized">مخصّص عند تفعيله</string>
+    <string name="autoplay_mode_music">الموسيقى فقط</string>
+    <string name="autoplay_mode_channel">القناة نفسها</string>
+    <string name="autoplay_duration_title">المدة القصوى للتشغيل التلقائي</string>
+    <string name="autoplay_duration_similar">مماثلة للفيديو الحالي</string>
+    <string name="autoplay_duration_no_limit">بلا حد أقصى</string>
+    <string name="autoplay_duration_5">٥ دقائق</string>
+    <string name="autoplay_duration_10">١٠ دقائق</string>
+    <string name="autoplay_duration_30">٣٠ دقيقة</string>
+    <string name="autoplay_duration_60">٦٠ دقيقة</string>
+    <string name="autoplay_skip_failed_title">تخطّي العناصر التي تعذّر تشغيلها تلقائيًا</string>
+    <string name="autoplay_avoid_watched_title">تجنّب ما سبق مشاهدته</string>
+    <string name="autoplay_avoid_watched_summary">يستخدم السجل المحلي عند تفعيله، ولا يستخدمه أثناء التشغيل الخاص.</string>
+    <string name="autoplay_avoid_repeated_title">تجنّب تكرار الاقتراحات</string>
+    <string name="autoplay_avoid_repeated_summary">يتذكّر العناصر المقترحة مؤخرًا لقائمة انتظار التشغيل الحالية فقط.</string>
+    <string name="bookmark_user_playlists">قوائم التشغيل الشخصية</string>
+    <string name="bookmark_bookmarked_playlists">قوائم التشغيل المحفوظة</string>
+    <string name="selected_channel_notifications">إدارة الإشعارات</string>
+    <string name="selected_channel_notification_count">إشعارات القنوات المحدّدة (%1$d)</string>
+    <string name="channel_notification_state">إشعارات القناة، %1$s</string>
+    <string name="channel_notification_load_error">تعذّر تحميل الاشتراكات. اضغط للمحاولة مجددًا.</string>
+    <string name="channel_notification_bulk_enable">تفعيل الإشعارات لكل المقاطع الجديدة</string>
+    <string name="channel_notification_bulk_disable">إيقاف الكل</string>
+    <string name="channel_notification_bulk_title">أتريد تغيير الإشعارات لكل القنوات؟</string>
+    <plurals name="channel_notification_bulk_message">
+        <item quantity="zero">أتريد ضبط الإشعارات في %1$d من القنوات على «%2$s» في هذا الملف الشخصي؟ سيحلّ هذا الإعداد محلّ الإعدادات الفردية، بما فيها مطابقة الكلمات المفتاحية، دون حذف الكلمات المحفوظة. لإيقاف التنبيهات مؤقتًا، استخدم «تعليق إشعارات القنوات».</item>
+        <item quantity="one">أتريد ضبط الإشعارات في %1$d من القنوات على «%2$s» في هذا الملف الشخصي؟ سيحلّ هذا الإعداد محلّ الإعدادات الفردية، بما فيها مطابقة الكلمات المفتاحية، دون حذف الكلمات المحفوظة. لإيقاف التنبيهات مؤقتًا، استخدم «تعليق إشعارات القنوات».</item>
+        <item quantity="two">أتريد ضبط الإشعارات في %1$d من القنوات على «%2$s» في هذا الملف الشخصي؟ سيحلّ هذا الإعداد محلّ الإعدادات الفردية، بما فيها مطابقة الكلمات المفتاحية، دون حذف الكلمات المحفوظة. لإيقاف التنبيهات مؤقتًا، استخدم «تعليق إشعارات القنوات».</item>
+        <item quantity="few">أتريد ضبط الإشعارات في %1$d من القنوات على «%2$s» في هذا الملف الشخصي؟ سيحلّ هذا الإعداد محلّ الإعدادات الفردية، بما فيها مطابقة الكلمات المفتاحية، دون حذف الكلمات المحفوظة. لإيقاف التنبيهات مؤقتًا، استخدم «تعليق إشعارات القنوات».</item>
+        <item quantity="many">أتريد ضبط الإشعارات في %1$d من القنوات على «%2$s» في هذا الملف الشخصي؟ سيحلّ هذا الإعداد محلّ الإعدادات الفردية، بما فيها مطابقة الكلمات المفتاحية، دون حذف الكلمات المحفوظة. لإيقاف التنبيهات مؤقتًا، استخدم «تعليق إشعارات القنوات».</item>
+        <item quantity="other">أتريد ضبط الإشعارات في %1$d من القنوات على «%2$s» في هذا الملف الشخصي؟ سيحلّ هذا الإعداد محلّ الإعدادات الفردية، بما فيها مطابقة الكلمات المفتاحية، دون حذف الكلمات المحفوظة. لإيقاف التنبيهات مؤقتًا، استخدم «تعليق إشعارات القنوات».</item>
+    </plurals>
+    <string name="pause_channel_notifications">تعليق إشعارات القنوات</string>
+    <string name="resume_channel_notifications">استئناف إشعارات القنوات</string>
+    <string name="channel_notifications_paused">عُلّقت إشعارات القنوات لكل الملفات الشخصية. بقيت إعدادات القنوات محفوظة.</string>
+    <string name="channel_notifications_resumed">استُؤنفت إشعارات القنوات</string>
+    <string name="channel_sorted_matches">عرض النتائج المحمّلة بالترتيب المحدّد</string>
+    <string name="channel_search_broader">البحث في الكل</string>
+    <string name="search_loaded_channel_tab">عرض المطابقات من العناصر المحمّلة في علامة التبويب هذه</string>
+    <string name="search_entire_channel">البحث في القناة</string>
+    <string name="codec_priority_title">ترتيب برامج ترميز الفيديو عند تساوي الجودة</string>
+    <string name="comment_position_seek">انتقل إلى %1$s في هذا المقطع</string>
+    <string name="comment_position_inactive">شغّل هذا المقطع أولًا للانتقال إلى موضع التعليق.</string>
+    <string name="comments_creator_only">صاحب الفيديو فقط</string>
+    <string name="description_scheduled_date">الموعد: %1$s</string>
+    <string name="description_live_date">مباشر منذ %1$s</string>
+    <string name="description_broadcast_date">تاريخ البث · %1$s</string>
+    <string name="direct_video_share_title">فتح قائمة مشاركة أندرويد مباشرةً</string>
+    <string name="download_open_uploader">فتح قناة %1$s</string>
+    <string name="download_channel_unavailable">تعذّر فتح هذه القناة. تحقّق من الاتصال أو حاول لاحقًا.</string>
+    <string name="download_import_title">استيراد التنزيلات الموجودة</string>
+    <string name="download_import_scanning">جارٍ فحص ملفات الصوت والفيديو في هذا المجلد…</string>
+    <string name="download_import_summary">متاح: %1$d · مكرّر: %2$d · تم تخطّيه: %3$d</string>
+    <string name="download_import_add">إضافة المحدّد</string>
+    <string name="download_import_empty">لا توجد ملفات جديدة قابلة للتشغيل هنا. اختر المجلد الذي يحتوي على الملفات مباشرةً؛ لن تُفحص المجلدات الفرعية.</string>
+    <string name="download_import_done">إدخالات جديدة في التنزيلات · %1$d</string>
+    <string name="download_import_error">تعذّر استيراد الملفات. تحقّق من إمكانية الوصول إلى المجلد وحاول مجددًا.</string>
+    <string name="download_import_missing">الملف غير متاح. أعِد توصيل وحدة التخزين أو استورد المجلد مجددًا.</string>
+    <string name="download_import_remove">إزالة من القائمة</string>
+    <string name="download_import_remove_confirm">أتريد إزالة «%1$s» من تنزيلات هذا الملف الشخصي؟ سيبقى الملف الأصلي في مجلده.</string>
+    <string name="download_import_status">مستورَد</string>
+    <string name="external_translator_title">استخدام Offline Translator</string>
+    <string name="external_translator_summary">ترجم النص المحدّد بتطبيق Offline Translator واللغات المنزّلة فيه. تستمر ترجمة النصوص تلقائيًا عبر أندرويد.</string>
+    <string name="external_translator_consent">عند الضغط على «ترجمة»، يرسل WizeStream النص إلى Offline Translator (dev.davidv.translator) على هذا الجهاز. يكتشف التطبيق لغة المصدر ويترجم النص إلى اللغة المحدّدة فيه. لا تفعّل هذا الخيار إلا إذا كنت تثق به. يسري على هذا الملف الشخصي خارج وضع التصفّح الخفي.</string>
+    <string name="external_translator_missing">ثبّت Offline Translator ونزّل اللغات التي تحتاجها قبل تفعيل هذا الخيار.</string>
+    <string name="search_this_feed">البحث في هذه الخلاصة</string>
+    <string name="feed_load_group_playlists">حدّث المجموعة لتحميل قوائم التشغيل المحفوظة</string>
+    <string name="feed_group_playlist_scope">بعض قوائم التشغيل على منصات أخرى. لإدراجها، فعّل «%1$s» في إعدادات المحتوى.</string>
+    <string name="feed_sort_short_publication">النشر</string>
+    <string name="feed_sort_short_discovery">الاكتشاف</string>
+    <string name="feed_sort_short_relevance">الصلة</string>
+    <string name="feed_sort_short_popularity">الرواج</string>
+    <string name="additional_plays">مرات التشغيل الإضافية</string>
+    <string name="repeat_forever">التكرار بلا حد</string>
+    <string name="full_detail_views_title">عرض عدد المشاهدات كاملًا أسفل المشغّل</string>
+    <string name="full_card_views_title">عرض عدد المشاهدات كاملًا على بطاقات الفيديو</string>
+    <string name="full_reaction_counts_title">عرض أعداد الإعجاب وعدم الإعجاب كاملةً</string>
+    <string name="about_total_downloads">إجمالي التنزيلات</string>
+    <plurals name="about_review_count">
+        <item quantity="zero">عدد المراجعات: %1$s</item>
+        <item quantity="one">عدد المراجعات: %1$s</item>
+        <item quantity="two">عدد المراجعات: %1$s</item>
+        <item quantity="few">عدد المراجعات: %1$s</item>
+        <item quantity="many">عدد المراجعات: %1$s</item>
+        <item quantity="other">عدد المراجعات: %1$s</item>
+    </plurals>
+    <string name="group_move_playlist_memberships_confirm">روابط قوائم التشغيل بالمجموعات المراد نقلها: %1$d\nستبقى قوائم التشغيل محفوظة في المصدر.</string>
+    <string name="group_remove_playlist_memberships_confirm">روابط قوائم التشغيل بالمجموعات المراد إزالتها: %1$d\nستبقى قوائم التشغيل محفوظة.</string>
+    <string name="home_tab_pin_action">تعيين %1$s علامة تبويب البداية</string>
+    <string name="home_tab_unpin_action">علامة تبويب البداية هي %1$s. اضغط للبدء بأول علامة تبويب بدلًا منها.</string>
+    <string name="home_tab_first_action">%1$s أول علامة تبويب. اضغط لتبقى علامة تبويب البداية عند تغيير الترتيب.</string>
+    <string name="jump_to_top_enabled_title">عرض زر للانتقال إلى أعلى القوائم الطويلة</string>
+    <string name="jump_to_top_action">الانتقال إلى الأعلى</string>
+    <string name="libretube_export_history">تضمين سجل المشاهدة</string>
+    <string name="libretube_export_positions">تضمين مواضع التشغيل</string>
+    <string name="libretube_export_title">التصدير إلى LibreTube</string>
+    <string name="libretube_export_summary">احفظ اشتراكات YouTube ومجموعات القنوات وقوائم التشغيل المحلية والمحفوظة في نسخة احتياطية متقدّمة بصيغة JSON.</string>
+    <string name="libretube_export_profile">التصدير من %1$s</string>
+    <string name="libretube_export_notice">لا تُضمَّن إلا إدخالات YouTube المدعومة. الملف غير مشفّر، فاحتفظ به في مكان خاص وخذ نسخة احتياطية من LibreTube قبل الاستعادة.</string>
+    <string name="libretube_export_blocked">اخرج من وضع التصفّح الخفي قبل التصدير.</string>
+    <string name="libretube_export_saved">حُفظت نسخة LibreTube الاحتياطية.</string>
+    <string name="libretube_export_failed">انقطع التصدير. احذف أي ملف غير مكتمل وحاول مجددًا.</string>
+    <string name="libretube_import_notifications">استعادة خيارات إشعارات القنوات للاشتراكات الجديدة</string>
+    <string name="libretube_update_existing_notifications">تحديث القنوات الموجودة أيضًا مع إبقاء قواعد الكلمات المفتاحية</string>
+    <string name="libretube_updated_notifications">عدد خيارات إشعارات القنوات التي حُدّثت: %1$d.</string>
+    <string name="libretube_export_notifications">تضمين إشعارات القنوات لتثبيت جديد من LibreTube فقط. تعيد الاستعادة مع هذا الخيار ضبط إعدادات LibreTube الأخرى، وتوقف إشعارات القنوات التي تعتمد على الكلمات المفتاحية فقط.</string>
+    <string name="list_quick_filters_summary">عرض عوامل التصفية السريعة في الخلاصات والقنوات وقوائم التشغيل والسجل. يؤدي إخفاؤها إلى تعليق التصفية مع إبقاء الترتيب متاحًا.</string>
+    <string name="monochrome_theme_title">أحادي اللون</string>
+    <string name="monochrome_theme_summary">خلفيات سوداء خالصة وأزرار بيضاء ورمادية. تبقى ألوان الفيديو كما هي.</string>
+    <string name="niconico_live_denied">لم تسمح NicoNico بتشغيل هذا البث المباشر (HTTP 403). تحقّق مما إذا كان البث ما يزال متاحًا.</string>
+    <string name="popup_hold_speed_title">التسريع بالضغط المطوّل في النافذة المنبثقة</string>
+    <string name="popup_hold_speed_summary">يستمر التشغيل بالسرعة المحدّدة حتى ترفع إصبعك. غيّر حجم النافذة بإصبعين. وعند إيقاف هذا الخيار، يكبّر الضغط المطوّل النافذة.</string>
+    <string name="playback_step_choices_title">درجات تغيير السرعة وحدّة الصوت</string>
+    <string name="playback_step_choices_hint">أدخل أربع نسب مئوية صحيحة ومختلفة من ١ إلى ١٠٠، وافصل بينها بمسافات. اترك الحقل فارغًا لاستعادة ١ و٥ و١٠ و٢٥.</string>
+    <string name="control_fade_in">ظهور أزرار المشغّل</string>
+    <string name="control_fade_out">اختفاء أزرار المشغّل</string>
+    <string name="control_fade_in_duration">مدة الظهور المخصّصة (ملّي ثانية)</string>
+    <string name="control_fade_out_duration">مدة الاختفاء المخصّصة (ملّي ثانية)</string>
+    <string-array name="control_fade_names">
+        <item>افتراضي</item>
+        <item>فوري</item>
+        <item>سريع (١٥٠ ملّي ثانية)</item>
+        <item>تدريجي (٦٠٠ ملّي ثانية)</item>
+        <item>مخصّص</item>
+    </string-array>
+    <string name="player_layout_edit">تخصيص المشغّل</string>
+    <string name="player_layout_top">الشريط العلوي</string>
+    <string name="player_layout_more">القائمة الموسّعة</string>
+    <string name="player_layout_bottom">الشريط السفلي</string>
+    <string name="player_layout_session_only">لهذه الجلسة</string>
+    <string name="player_layout_mute">نقل زر كتم الصوت إلى الشريط السفلي</string>
+    <string name="player_layout_expand">عرض زر ملء الشاشة</string>
+    <string name="player_layout_seek">عرض شريط التقدّم</string>
+    <string name="player_layout_exit">يبقى زر الخروج متاحًا في وضع ملء الشاشة.</string>
+    <string name="player_layout_quality">الجودة</string>
+    <string name="player_layout_speed">السرعة</string>
+    <string name="clone_playlist">نسخ قائمة التشغيل</string>
+    <string name="clone_playlist_loaded_items">قد تتغيّر قائمة التشغيل هذه. ستتضمّن النسخة العناصر المحمّلة حتى الآن.</string>
+    <string name="clone_playlist_profile_changed">تغيّر الملف الشخصي النشط. افتح قائمة التشغيل في الملف الشخصي المقصود وحاول مجددًا.</string>
+    <string name="plugin_isolation">التشغيل في عملية معزولة</string>
+    <string name="plugin_isolation_summary">ميزة تجريبية. بعد إعادة التشغيل، استخدم هذه الإضافة من إعداداتها في أي ملف شخصي. راجع الأذونات لكل ملف على حدة. يعيد إيقاف هذا الخيار تشغيل الإضافة داخل التطبيق بعد إعادة تشغيله.</string>
+    <string name="plugin_isolated_browser">تصفّح الإضافة المعزولة</string>
+    <string name="plugin_isolated_search">بحث</string>
+    <string name="plugin_isolated_kiosk">معرّف صفحة الاستكشاف</string>
+    <string name="plugin_isolated_more">الصفحة التالية</string>
+    <string name="plugin_isolated_unavailable">تعذّر فتح المحتوى. تحقّق من أذونات الإضافة والاتصال. لا يتوفر التصفّح المعزول في التصفّح الخفي أو وضع الأطفال.</string>
+    <string name="subscriptions_json">اشتراكات WizeStream ‏(JSON)</string>
+    <string name="queue_repeat_one">تكرار عنصر واحد</string>
+    <string name="queue_repeat_all">تكرار الكل</string>
+    <string name="quick_speed_advanced">إعدادات متقدّمة</string>
+    <string name="active_proxy_test_title">اختبار اتصال الخادم الوكيل النشط</string>
+    <string name="active_proxy_test_summary">يقيس تأخّر اتصال TCP بخادم HTTP الوكيل، أو يطلب من خادم SOCKS5 الوكيل النشط الاتصال بـ github.com على المنفذ 443. لا يرسل بيانات اعتماد أو طلبات ويب أو وسائط.</string>
+    <string name="active_socks_connected">اتصل خادم SOCKS5 خلال %1$d ملّي ثانية، بما في ذلك التفاوض والاتصال بالوجهة.</string>
+    <string name="active_socks_auth">يتطلّب خادم SOCKS5 المصادقة. توقّف الاختبار قبل إرسال بيانات الاعتماد.</string>
+    <string name="active_socks_rejected">رفض خادم SOCKS5 التفاوض أو الاتصال بالوجهة.</string>
+    <string name="active_socks_invalid">لم تُرجع الوجهة استجابة SOCKS5 صالحة.</string>
+    <string name="active_proxy_not_configured">لم يُضبط خادم وكيل نشط صالح.</string>
+    <string name="active_proxy_socks_require_vpn">لا يمكن ربط خادم SOCKS5 الوكيل النشط بمسار «اشتراط VPN» في WizeStream. لم يُجرَ اتصال للاختبار. استخدم وكيل HTTP مع هذا الإعداد، أو فعّل «VPN قيد التشغيل دائمًا» و«حظر الاتصالات بدون VPN» في أندرويد قبل استخدام SOCKS5 مع إيقاف «اشتراط VPN» في التطبيق.</string>
+    <string name="playlist_list_layout">تخطيط قوائم التشغيل</string>
+    <string name="for_you_list_layout">تخطيط «لك»</string>
+    <string name="search_loaded_results">النتائج المحمّلة</string>
+    <string name="settings_pins">الإعدادات المثبّتة</string>
+    <string name="settings_manage_pins">إدارة الإعدادات المثبّتة</string>
+    <string name="share_shortcut_title">عرض آخر تطبيق استُخدم للمشاركة</string>
+    <string name="share_shortcut_summary">اعرض بجانب «مشاركة» في المشغّل وتفاصيل الفيديو آخر تطبيق شاركت معه رابطًا. يُحفظ على هذا الجهاز لهذا الملف الشخصي فقط. أوقف الخيار لنسيان التطبيق.</string>
+    <string name="share_shortcut_description">مشاركة مباشرةً مع %1$s</string>
+    <string name="shuffle_loaded_playlist">خلط العناصر المحمّلة وتشغيلها</string>
+    <string name="square_channel_avatars_title">صور مربّعة للقنوات والتعليقات</string>
+    <string name="prefer_av1_title">تفضيل فيديو AV1</string>
+    <string name="prefer_av1_summary">فضّل بث AV1 المدعوم عند تساوي الدقة ومعدل الإطارات. لا يؤثّر هذا الخيار في اختيار الجودة يدويًا.</string>
+    <string name="play_alongside_other_apps_title">التشغيل بالتزامن مع التطبيقات الأخرى</string>
+    <string name="play_alongside_other_apps_summary">اسمح للتطبيقات الأخرى بتشغيل الصوت في الوقت نفسه. قد يستمر التشغيل أثناء المكالمات.</string>
+    <string name="comment_auto_expand_title">توسيع التعليقات تلقائيًا</string>
+    <string name="comment_auto_expand_summary">عرض النص الكامل لتعليقات YouTube المحمّلة افتراضيًا</string>
+    <string name="feed_attention_title">بحاجة إلى مراجعة</string>
+    <string name="feed_attention_empty">لا توجد اشتراكات بحاجة إلى مراجعة في هذا العرض</string>
+    <string name="feed_attention_remove_both">أتريد إلغاء الاشتراك في %1$s على YouTube وYouTube Music؟</string>
+    <string name="feed_attention_show_all">عرض كل الاشتراكات</string>
+    <string name="feed_attention_review">مراجعة الاشتراكات</string>
+    <string name="feed_attention_open">فتح القناة</string>
+    <string name="feed_attention_retry_all">إعادة محاولة الكل</string>
+    <string name="feed_attention_retrying">جارٍ إعادة محاولة الاشتراكات التي تعذّر تحديثها…</string>
+    <string name="feed_attention_done">اكتملت المحاولة. حُدّث %1$d من أصل %2$d.</string>
+    <string name="feed_attention_previous">آخر تحديث ناجح · %1$s</string>
+    <string name="feed_attention_unknown">لم يُسجَّل تحديث ناجح</string>
+    <string name="feed_attention_terminated">أفادت الخدمة بأن هذا الحساب أُغلق.</string>
+    <string name="feed_attention_fast">تعذّر التحميل السريع. ستفحص المحاولة التالية القناة كاملةً.</string>
+    <string name="feed_attention_unavailable">لم تكن هذه القناة متاحة عند آخر تحديث.</string>
+    <string name="feed_attention_partial">لم يُحمّل إلا جزء من الخلاصة.</string>
+    <string name="feed_attention_temporary">تعذّر تحديث الخلاصة. قد تكون المشكلة مؤقتة.</string>
+    <string name="feed_attention_unsubscribe">أتريد إلغاء الاشتراك في %1$s؟</string>
+    <plurals name="feed_attention_summary">
+        <item quantity="zero">اشتراكات بحاجة إلى مراجعة: %d</item>
+        <item quantity="one">اشتراكات بحاجة إلى مراجعة: %d</item>
+        <item quantity="two">اشتراكات بحاجة إلى مراجعة: %d</item>
+        <item quantity="few">اشتراكات بحاجة إلى مراجعة: %d</item>
+        <item quantity="many">اشتراكات بحاجة إلى مراجعة: %d</item>
+        <item quantity="other">اشتراكات بحاجة إلى مراجعة: %d</item>
+    </plurals>
+    <string name="youtube_sabr_only">لم يُتح YouTube إلا صيغة بث لا يمكن تشغيلها أو تنزيلها في WizeStream. حاول لاحقًا أو شاهد الفيديو على YouTube.</string>
+    <string name="watch_on_youtube">المشاهدة على YouTube</string>
+    <string name="live_chat_overlay_settings">إعدادات الدردشة فوق الفيديو</string>
+    <string name="live_chat_overlay_hide_buttons">إخفاء أزرار الدردشة</string>
+    <string name="live_chat_overlay_opacity">عتامة الخلفية %1$d%%</string>
+    <string name="subscription_sort_invert_visible">عكس تحديد العناصر الظاهرة</string>
+    <string name="subscriptions_activity_title">نشاط الاشتراكات</string>
+    <string name="subscriptions_activity_info">أحدث المنشورات المعروفة في خلاصتك المحفوظة. تتطلّب التصفية بحسب الأيام تحديثًا خلال آخر ٧ أيام ومنشورات مؤرّخة.</string>
+    <string name="subscriptions_activity_all">كل الاشتراكات</string>
+    <string name="subscriptions_activity_newest">أحدث منشور أولًا</string>
+    <string name="subscriptions_activity_oldest">أقدم منشور أولًا</string>
+    <string name="subscriptions_activity_days">لا منشورات معروفة خلال %1$d يومًا</string>
+    <string name="subscriptions_activity_custom">عدد أيام مخصّص</string>
+    <string name="subscriptions_activity_days_hint">الأيام بلا منشورات معروفة</string>
+    <string name="subscriptions_activity_count">المطابق: %1$d · المحدّد: %2$d</string>
+    <string name="subscriptions_activity_unavailable">القناة غير متاحة</string>
+    <string name="subscriptions_activity_failed">تعذّر التحديث</string>
+    <string name="subscriptions_activity_stale">يلزم التحديث أو القناة مكتومة</string>
+    <string name="subscriptions_activity_unknown">تواريخ المنشورات غير متاحة</string>
+    <string name="subscriptions_activity_approximate">نحو %1$s</string>
+    <string name="unsubscribe_youtube_title">أتريد إلغاء الاشتراك في %1$s؟</string>
+    <string name="unsubscribe_youtube_only">إزالة من YouTube وإبقاء YouTube Music</string>
+    <string name="unsubscribe_music_only">إزالة من YouTube Music وإبقاء YouTube</string>
+    <string name="unsubscribe_youtube_both">إزالة من YouTube وYouTube Music</string>
+    <string name="subtitle_appearance_title">مظهر الترجمة النصية</string>
+    <string name="subtitle_appearance_summary">عاين حجم النص ولونه وخلفيته، أو استعد إعدادات أندرويد</string>
+    <string name="subtitle_appearance_sample">أمسية هادئة بجانب البحر</string>
+    <string name="subtitle_appearance_size">حجم النص (%1$d%%)</string>
+    <string name="subtitle_appearance_color">لون النص (#RRGGBB)</string>
+    <string name="subtitle_appearance_invalid">أدخل ست خانات بالنظام الست عشري، مثل #FFFFFF</string>
+    <string name="subtitle_appearance_reset">استخدام إعدادات أندرويد</string>
+    <string-array name="subtitle_appearance_backgrounds">
+        <item>بلا خلفية</item>
+        <item>خلفية شبه شفّافة</item>
+        <item>خلفية مصمتة</item>
+    </string-array>
+    <string name="tags_remove">إزالة</string>
+    <string name="tags_no_filtered">لا توجد وسوم تطابق عامل التصفية.</string>
+    <string name="tags_browse_provider">تصفّح وسوم الخدمة</string>
+    <string name="collected_tags_page_size_title">عدد الوسوم في الصفحة</string>
+    <string name="collected_tags_page_size_summary">عدد الوسوم المجمّعة أو ذات الصلة التي تُحمّل في كل دفعة.</string>
+    <string name="tags_collected_title">الوسوم المجمّعة</string>
+    <string name="tags_local_related_title">وسوم ذات صلة بـ %1$s</string>
+    <string name="tags_local_related_empty">لم تُجمع وسوم ذات صلة بعد.</string>
+    <string name="tags_collection_manage">جمع الوسوم</string>
+    <string name="tags_collection_pause">تعليق الجمع</string>
+    <string name="tags_collection_clear">مسح الوسوم المجمّعة</string>
+    <string name="tags_local_matches">الفيديوهات المطابقة</string>
+    <string name="tags_provider_age_unavailable">وسوم هذه الخدمة مخفيّة بحسب إعدادات إضافات البالغين أو المحتوى المقيّد بالعمر.</string>
+    <string name="tags_provider_browse">تصفّح وسوم الخدمة</string>
+    <string name="tags_provider_search">البحث في وسوم الخدمة</string>
+    <string name="tags_provider_previous">الصفحة السابقة</string>
+    <string name="tags_provider_next">الصفحة التالية</string>
+    <string name="tags_provider_empty">لا توجد وسوم أو عناصر مطابقة من هذه الخدمة في الصفحة.</string>
+    <string name="tags_provider_no_content">لا تدعم هذه الخدمة تصفّح المحتوى بحسب وسومها.</string>
+    <string name="tags_provider_unavailable">لا تقدّم هذه الخدمة دليلًا لوسومها.</string>
+    <string name="tags_provider_source">وسوم تنشرها الخدمة</string>
+    <string name="tags_provider_filter">تصفية</string>
+    <string name="tags_provider_sort">ترتيب</string>
+    <string name="tags_provider_follow">متابعة</string>
+    <string name="tags_provider_favorites">المفضّلة</string>
+    <string name="tags_provider_related">ذات صلة</string>
+    <string name="tags_provider_refresh">تحديث</string>
+    <string name="tags_provider_selected">الوسوم المحدّدة</string>
+    <string name="tags_provider_general">كل وسوم الخدمة</string>
+    <string name="tags_provider_related_title">وسوم ذات صلة من الخدمة</string>
+    <string name="tags_provider_related_unavailable">لا توفّر هذه الخدمة وسومًا ذات صلة.</string>
+    <string name="tags_provider_default_order">ترتيب الخدمة</string>
+    <string name="tags_provider_sort_az">أبجديًا (الصفحة الحالية)</string>
+    <string name="tags_provider_sort_za">أبجديًا بالعكس (الصفحة الحالية)</string>
+    <string name="tags_provider_sort_count">حسب العدد لدى الخدمة (الصفحة الحالية)</string>
+    <string name="tags_provider_default_filter">الإعداد الافتراضي للخدمة</string>
+    <string name="tags_provider_selection_limit">حدّد ما يصل إلى ثمانية وسوم.</string>
+    <string name="tags_provider_remove_favorite">إزالة من المفضّلة</string>
+    <string name="tags_provider_favorites_limit">تعذّر حفظ المفضّلة أو بلغ عددها الحد الأقصى.</string>
+    <string name="tags_provider_private_unavailable">وسوم الخدمة غير متاحة في الجلسات الخاصة أو المقيّدة.</string>
+    <string name="tags_provider_blocking_unavailable">وسوم الخدمة غير متاحة ما دامت قواعد حجب المحتوى المفعّلة لا تُطبَّق بأمان.</string>
+    <string name="tags_provider_published_snapshot">قائمة وسوم تنشرها الخدمة (ليست ترتيبًا مباشرًا)</string>
+    <string name="tags_provider_niconico_trends">وسوم رائجة تنشرها الخدمة (مجموعات ترتيب عامة)</string>
+    <string name="tags_provider_bitchute_trends">وسوم رائجة تنشرها الخدمة (دليل محدود)</string>
+    <string name="tags_provider_soundcloud_genres">أنواع رائجة تنشرها الخدمة (الوسوم الرئيسية)</string>
+    <string name="tags_provider_youtube_prompt">استخدم «تصفية ← البحث في وسوم الخدمة» لإدخال وسم واحد من YouTube. لا يوجد دليل عام.</string>
+    <string name="tags_provider_youtube_lookup">البحث عن وسم تؤكّده الخدمة (ليس دليلًا عامًا)</string>
+    <string name="tags_provider_youtube_single">حدّد وسمًا واحدًا لتصفّح صفحته في الخدمة.</string>
+    <string name="tags_provider_youtube_content">أول فيديوهات الوسم التي تعرضها الخدمة</string>
+    <string name="tags_provider_lookup_prompt">أدخل وسمًا واحدًا مطابقًا ثم حدّده لاستخدام «متابعة» أو «المفضّلة».</string>
+    <string name="tags_provider_lookup_source">البحث عن وسم تؤكّده الخدمة (ليس دليلًا عامًا)</string>
+    <string name="tags_provider_lookup_single">حدّد وسمًا واحدًا لتصفّح المحتوى المطابق من الخدمة.</string>
+    <string name="tags_provider_vimeo_token">اضبط رمز وصول عامًا لواجهة Vimeo في «الإعدادات ← المحتوى ← Vimeo» للبحث عن وسم مطابق.</string>
+    <string name="tags_provider_bilibili_lookup">تؤكّد الخدمة اسم الوسم فقط، ولا تتيح تصفّح الفيديوهات المطابقة.</string>
+    <string name="tags_provider_rumble_unavailable">لا يوجد في Rumble دليل موثّق لوسوم المواضيع أو طريقة للتصفّح بحسب وسم مطابق.</string>
+    <string name="tags_provider_podcasts_unavailable">لا يوجد دليل مركزي لوسوم المواضيع في RSS. تصنيفات دليل البودكاست ووسوم صيغة الخلاصة غير وسوم المواضيع.</string>
+    <string name="taste_time_summary">مدة التشغيل\nالإجمالي  %1$s\nالمتوسط اليومي  %2$s\nالمتوسط لكل تشغيل عند الطلب  %3$s\nالمتوسط لكل تشغيل مباشر  %4$s</string>
+    <string name="taste_time_empty">لم تُسجّل مدة تشغيل بعد. تُحسب المدة عند تفعيل سجل المشاهدة والاقتراحات المحلية والتعلّم. يُستثنى التشغيل في وضع التصفّح الخفي.</string>
+    <string name="taste_time_services">مدة التشغيل حسب الخدمة</string>
+    <string name="taste_time_channels">أكثر القنوات تشغيلًا</string>
+    <string name="taste_time_help">يشمل المتوسط اليومي جميع الأيام منذ أول تشغيل مسجّل، بما فيها أيام عدم التشغيل. لا تُحسب فترات التوقّف المؤقت أو التنقّل داخل المقطع. تبقى هذه البيانات على الجهاز ولا تشمل التشغيل في وضع التصفّح الخفي.</string>
+    <string name="taste_time_reset">إعادة ضبط المدة</string>
+    <string name="taste_time_reset_help">أتمسح مدة التشغيل لهذا الملف الشخصي؟ سيبقى سجل المشاهدة والاهتمامات والاقتراحات كما هي.</string>
+    <string name="scheduled_card_badge">قريبًا</string>
+    <string name="scheduled_countdown">يبدأ بعد %1$s</string>
+    <string name="scheduled_card_display_title">أوقات البث القادم</string>
+    <string-array name="scheduled_card_display_entries">
+        <item>العدّ التنازلي وموعد البدء</item>
+        <item>العدّ التنازلي فقط</item>
+        <item>التاريخ والوقت فقط</item>
+    </string-array>
+    <string-array name="codec_priority_labels">
+        <item>تلقائي</item>
+        <item>⁦AV1 → H.264 → VP9 → H.265⁩</item>
+        <item>⁦AV1 → H.264 → H.265 → VP9⁩</item>
+        <item>⁦AV1 → VP9 → H.264 → H.265⁩</item>
+        <item>⁦AV1 → VP9 → H.265 → H.264⁩</item>
+        <item>⁦AV1 → H.265 → H.264 → VP9⁩</item>
+        <item>⁦AV1 → H.265 → VP9 → H.264⁩</item>
+        <item>⁦H.264 → AV1 → VP9 → H.265⁩</item>
+        <item>⁦H.264 → AV1 → H.265 → VP9⁩</item>
+        <item>⁦H.264 → VP9 → AV1 → H.265⁩</item>
+        <item>⁦H.264 → VP9 → H.265 → AV1⁩</item>
+        <item>⁦H.264 → H.265 → AV1 → VP9⁩</item>
+        <item>⁦H.264 → H.265 → VP9 → AV1⁩</item>
+        <item>⁦VP9 → AV1 → H.264 → H.265⁩</item>
+        <item>⁦VP9 → AV1 → H.265 → H.264⁩</item>
+        <item>⁦VP9 → H.264 → AV1 → H.265⁩</item>
+        <item>⁦VP9 → H.264 → H.265 → AV1⁩</item>
+        <item>⁦VP9 → H.265 → AV1 → H.264⁩</item>
+        <item>⁦VP9 → H.265 → H.264 → AV1⁩</item>
+        <item>⁦H.265 → AV1 → H.264 → VP9⁩</item>
+        <item>⁦H.265 → AV1 → VP9 → H.264⁩</item>
+        <item>⁦H.265 → H.264 → AV1 → VP9⁩</item>
+        <item>⁦H.265 → H.264 → VP9 → AV1⁩</item>
+        <item>⁦H.265 → VP9 → AV1 → H.264⁩</item>
+        <item>⁦H.265 → VP9 → H.264 → AV1⁩</item>
+    </string-array>
+</resources>

@@ -84,7 +84,7 @@
     <string name="player_overlay_chapter_navigation_title">أزرار الفصول فوق الفيديو</string>
     <string name="player_overlay_chapter_navigation_summary">عرض زري الفصل السابق والتالي عند توفر الفصول. بعد مرور خمس ثوانٍ، يعيد زر السابق تشغيل الفصل الحالي من بدايته.</string>
     <string name="plugin_sandbox_permissions">مراجعة أذونات الإضافة المعزولة</string>
-    <string name="plugin_sandbox_permissions_preview">معاينة فقط: وافق على الأذونات لبيئة التشغيل المعزولة. لا يعزل هذا الإضافة المحمّلة حاليًا. قد تكون قيم الإعدادات حساسة، فوافق فقط على ما تريد مشاركته.</string>
+    <string name="plugin_sandbox_permissions_preview">وافق فقط على جهات الاتصال الشبكي والإعدادات المحفوظة التي تريد مشاركتها مع هذه الحزمة في الملف الشخصي الحالي. ينهي تغيير الأذونات الجلسات المعزولة النشطة.</string>
     <string name="plugin_sandbox_network_origin">الشبكة: ⁨%1$s⁩</string>
     <string name="plugin_sandbox_preference_key">قراءة الإعداد المحفوظ: ⁨%1$s⁩</string>
     <string name="plugin_sandbox_login_origin">السماح بتسجيل الدخول المحفوظ لدى ⁨%1$s⁩ (إن كان مدعومًا)</string>
@@ -170,11 +170,11 @@
     <string name="tags_home_pending">جارٍ إعداد تصفّح الوسوم لهذه الخدمة.</string>
     <string name="tags_private_unavailable">الوسوم المُجمّعة غير متاحة في جلسات التخفّي أو الجلسات المقيّدة.</string>
     <string name="tags_service_unavailable">تصفّح الوسوم غير متاح للخدمة المحددة.</string>
-    <string name="tags_collection_explanation">يمكن جمع وسوم المحتوى العام الذي تفتحه في هذا الملف الشخصي. تُحفظ بيانات المواضيع والمحتوى على الجهاز دون طلبات إضافية. لا تُجمع وسوم في وضع التخفّي، ولا تُزامن البيانات المُجمّعة أو تُنسخ احتياطيًا.</string>
+    <string name="tags_collection_explanation">يمكنك جمع الوسوم من المحتوى العام المحمّل حديثًا في هذا الملف الشخصي. تُحفظ بيانات الموضوع والمحتوى محليًا بلا طلبات إضافية. يشمل ذلك الإضافات المدعومة للبالغين إذا كانت مفعّلة وكان المحتوى المقيّد بالعمر ظاهرًا. لا تُجمع وسوم من الجلسات الخاصة، ولا تُزامَن البيانات المجمّعة أو تُنسخ احتياطيًا.</string>
     <string name="tags_enable_collection">تفعيل جمع الوسوم على الجهاز</string>
     <string name="tags_refresh">تحديث الوسوم</string>
     <string name="tags_loading">جارٍ تحميل الوسوم…</string>
-    <string name="tags_empty">لم تُجمع وسوم بعد. افتح محتوى عامًا له وسوم ثم حدّث القائمة.</string>
+    <string name="tags_empty">لم تُجمع وسوم بعد. بعض الخدمات لا تنشر وسومًا. افتح محتوى عامًا وحدّث الصفحة، أو استخدم «تصفية» لحفظ تسمية والبحث في الخدمة.</string>
     <string name="tags_collected_source">وسوم مُجمّعة على الجهاز، لا تعكس الانتشار عالميًا</string>
     <string name="tags_load_failed">تعذّر تحميل الوسوم. حدّث القائمة لإعادة المحاولة.</string>
     <string name="tags_local_occurrences">ظهر في ⁦%1$d⁩ من عناصر المحتوى المختلفة.</string>

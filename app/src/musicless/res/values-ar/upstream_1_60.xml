@@ -54,12 +54,12 @@
     <string name="history_import_preview_unknown">يُحسب عدد الإدخالات بلا فئة معروفة قبل التصفية حسب الفئة. ملفات الإصدار الأول لا تتضمّن فئات. لن يُجرى أي تغيير قبل التأكيد.</string>
     <string name="history_import_omit_conflicts">تخطّي الإدخالات المتعارضة</string>
     <plurals name="history_import_apply">
-        <item quantity="zero">لا إدخالات لإضافتها</item>
-        <item quantity="one">إضافة إدخال واحد</item>
-        <item quantity="two">إضافة إدخالين</item>
-        <item quantity="few">إضافة %1$d إدخالات</item>
-        <item quantity="many">إضافة %1$d إدخالًا</item>
-        <item quantity="other">إضافة %1$d إدخال</item>
+        <item quantity="zero">إضافة إدخالات: %1$d</item>
+        <item quantity="one">إضافة إدخالات: %1$d</item>
+        <item quantity="two">إضافة إدخالات: %1$d</item>
+        <item quantity="few">إضافة إدخالات: %1$d</item>
+        <item quantity="many">إضافة إدخالات: %1$d</item>
+        <item quantity="other">إضافة إدخالات: %1$d</item>
     </plurals>
     <string name="history_import_review_ready">راجع بيانات السجل المراد استيرادها للمتابعة.</string>
     <string name="selective_settings_select_all">تحديد الكل</string>

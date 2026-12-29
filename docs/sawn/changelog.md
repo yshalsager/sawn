@@ -2,6 +2,27 @@
 
 One change per line; prefix Arabic notes with `ar: `. Add new releases at the top.
 
+## 1.71.0-sawn.1 (`107100001`) — 2026-12-29
+
+Based on WizeStream 1.71.0.
+Faqieh is now offered in the first-run «قرآن ودروس» card.
+Choose which Home tab opens first, pin settings per profile, and search within your Home feed.
+Customize the player buttons and subtitle appearance. Repeat the current item a set number of times, or let audio play alongside other apps.
+See local start times and countdowns for upcoming streams. Filter comments to see only the creator’s, and tap timestamps on SoundCloud comments to jump to that point.
+Import audio and video into Downloads without moving the files, transfer podcast subscriptions with OPML, and export supported YouTube data to LibreTube.
+Review subscriptions by their latest known post, change channel notifications in bulk, and refresh grouped playlists on demand.
+Filter and follow tags across services, choose separate layouts for playlists and For You, and see how much time you spend listening or watching.
+This update also improves YouTube playback and Android Auto controls. Radio remains available from service settings.
+ar: مبني على WizeStream 1.71.0.
+ar: أصبحت إضافة «فقيه» متاحة في بطاقة «قرآن ودروس» عند أول تشغيل.
+ar: اختر علامة التبويب التي تفتح أولًا في الرئيسية، وثبّت الإعدادات لكل ملف شخصي، وابحث في خلاصة الرئيسية.
+ar: خصّص أزرار المشغّل ومظهر الترجمة النصية، وكرّر المقطع الحالي عددًا محدّدًا من المرات، أو شغّل الصوت بالتزامن مع التطبيقات الأخرى.
+ar: اعرض مواعيد البث القادم بتوقيتك المحلي مع العدّ التنازلي. صفِّ التعليقات لعرض تعليقات صاحب الفيديو فقط، واضغط على وقت تعليق في SoundCloud للانتقال إليه.
+ar: استورد ملفات الصوت والفيديو إلى التنزيلات دون نقلها، وانقل اشتراكات البودكاست بصيغة OPML، وصدّر بيانات YouTube المدعومة إلى LibreTube.
+ar: راجع الاشتراكات بحسب آخر منشور معروف، وغيّر إشعارات عدة قنوات دفعة واحدة، وحدّث قوائم التشغيل في المجموعات عند الحاجة.
+ar: صفِّ الوسوم وتابعها عبر الخدمات، واختر تخطيطًا لكلّ من قوائم التشغيل و«لك»، واعرف كم من الوقت تقضيه في الاستماع أو المشاهدة.
+ar: تحسّن أيضًا تشغيل YouTube والتحكّم عبر Android Auto. ويظلّ «المِذيَاع» متاحًا من إعدادات الخدمات.
+
 ## 1.66.1-sawn.1 (`106600101`) — 2026-12-14
 
 Based on WizeStream 1.66.1.

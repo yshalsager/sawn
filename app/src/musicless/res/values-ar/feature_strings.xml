@@ -385,7 +385,7 @@
 
     <!-- interface_preferences.xml -->
     <string name="show_voice_search_button_title">إظهار زر البحث الصوتي</string>
-    <string name="show_voice_search_button_summary">إظهار زر الميكروفون بجوار حقل البحث</string>
+    <string name="show_voice_search_button_summary">عرض الميكروفون بجانب حقل البحث أو في القائمة على الشاشات الضيّقة</string>
     <string name="toolbar_title_alignment_title">محاذاة عنوان شريط الأدوات</string>
     <string name="toolbar_title_alignment_start">البداية</string>
     <string name="toolbar_title_alignment_center">الوسط</string>
@@ -851,7 +851,7 @@
     <string name="plugins_unofficial_repository_title">هل تريد إضافة مستودع غير رسمي؟</string>
     <string name="plugins_unofficial_repository_warning">المستودع: ⁨%1$s⁩\nالمصدر: ⁨%2$s⁩\n\nهذا المصدر ليس المستودع المدمج في WizeStream. لا يراجع WizeStream ولا متجر تطبيقاتك الإضافات المتاحة فيه. يتيح تثبيتها تشغيل شيفرة قابلة للتنفيذ بصلاحيات WizeStream والوصول إلى بياناته، بما فيها بيانات تسجيل الدخول المحفوظة.\n\nلا تضف هذا المستودع إلا إذا كنت تثق بناشره. إضافة المستودع لا تثبّت إضافاته.</string>
     <string name="plugins_direct_install_title">هل تريد تثبيت إضافة من هذا المصدر؟</string>
-    <string name="plugins_direct_install_warning">الإضافة: ⁨%1$s⁩\nالمصدر: ⁨%2$s⁩\n\nيقدّم هذا المصدر الإضافة مباشرةً. لا يراجع WizeStream ولا متجر تطبيقاتك إضافات الجهات الخارجية. تشغّل هذه الإضافات شيفرة قابلة للتنفيذ بصلاحيات WizeStream ويمكنها الوصول إلى بياناته، بما فيها بيانات تسجيل الدخول المحفوظة.\n\nيحدّد التوقيع الصالح مفتاح التوقيع، لكنه لا يثبت أن الإضافة آمنة. لا تثبّت الإضافة إلا إذا كنت تثق بناشرها.</string>
+    <string name="plugins_direct_install_warning">الإضافة: %1$s\nالمصدر: %2$s\n\nتأتي الإضافة مباشرةً من هذا المصدر. يتجاوز تثبيتها فحوص F-Droid ومتاجر التطبيقات الأخرى. لا يراجع WizeStream إضافات الجهات الخارجية. وهي تشغّل شيفرة بصلاحيات WizeStream ويمكنها الوصول إلى بياناته، ومنها بيانات تسجيل الدخول المحفوظة.\n\nيحدّد التوقيع الصالح مفتاح التوقيع لكنه لا يضمن سلامة الإضافة. لا تثبّت إلا إضافات الناشرين الذين تثق بهم.</string>
     <string name="plugins_local_repository">مستودع محلي</string>
     <string name="plugins_local_repository_source">التخزين المحلي · ⁨%s⁩</string>
     <string name="plugins_local_repository_summary">نسخة مستوردة من الفهرس. اختر ملفات الحزم من وحدة التخزين للتثبيت أو التحديث.</string>
@@ -892,7 +892,7 @@
     <string name="plugins_enable_title">السماح بالإضافات</string>
     <string name="plugins_enable_summary">تثبيت إضافات الخدمات من المستودعات أو المشاريع أو مساحة التخزين المحلية</string>
     <string name="plugins_warning_title">هل تريد تفعيل الإضافات؟</string>
-    <string name="plugins_warning_message">الإضافات شيفرات قابلة للتنفيذ مصدرها مستودعات أو مشاريع أو مساحة تخزين محلية. تعمل بصلاحيات ⁦WizeStream⁩ ويمكنها الوصول إلى بياناته، بما فيها بيانات تسجيل الدخول المحفوظة. لا يراجع ⁦WizeStream⁩ ولا متجر تطبيقاتك إضافات الجهات الخارجية.\n\nلا تثبّت إلا إضافات الناشرين الذين تثق بهم.</string>
+    <string name="plugins_warning_message">الإضافات شيفرة قابلة للتنفيذ من المستودعات أو المشاريع أو التخزين المحلي. تعمل بصلاحيات WizeStream ويمكنها الوصول إلى بياناته، ومنها بيانات تسجيل الدخول المحفوظة. يتجاوز تثبيتها فحوص F-Droid ومتاجر التطبيقات الأخرى. لا يراجع WizeStream إضافات الجهات الخارجية.\n\nلا تثبّت إلا إضافات الناشرين الذين تثق بهم.</string>
     <string name="plugins_warning_accept">تفعيل</string>
     <string name="plugins_repositories">المستودعات</string>
     <string name="plugins_add_repository">إضافة مستودع</string>
@@ -955,7 +955,7 @@
     <string name="plugin_updates_checking">جارٍ البحث عن تحديثات الإضافات…</string>
     <string name="plugin_updates_none">لم يُعثر على تحديثات متوافقة للإضافات</string>
     <string name="plugin_updates_review">مراجعة التحديثات المتاحة</string>
-    <string name="plugin_updates_prompt">حدّد الإضافات التي تريد تنزيل تحديثاتها وتثبيتها.</string>
+    <string name="plugin_updates_prompt">يؤدي تحديث الإضافات إلى تنزيل شيفرة من جهات خارجية وتشغيلها دون فحوص F-Droid ومتاجر التطبيقات الأخرى. اختر فقط تحديثات الناشرين الذين تثق بهم.</string>
     <string name="plugin_updates_selected">تحديث الإضافات المحددة</string>
     <string name="plugin_updates_later">لاحقًا</string>
     <string name="plugin_updates_versions">⁦%1$s → %2$s⁩</string>
@@ -1368,10 +1368,10 @@
     <string name="upcoming_stream_waiting">قيد الانتظار</string>
 
     <!-- update_source_safety_strings.xml -->
-    <string name="app_update_store_source_warning">إذا ثبّتّ WizeStream من IzzyOnDroid أو من متجر تطبيقات آخر، فحدّثه من المتجر نفسه متى أمكن. ملفات APK التي تُنزّلها مباشرةً من GitHub لا تخضع للمراجعة والتحقّق اللذين يجريهما متجر التطبيقات.</string>
+    <string name="app_update_store_source_warning">إذا ثبّتّ WizeStream من F-Droid أو IzzyOnDroid أو متجر آخر، فحدّثه من المتجر نفسه إن أمكن. ملفات APK المنزّلة مباشرةً من GitHub لا تخضع لمراجعة المتجر أو التحقّق فيه.</string>
     <string name="app_update_download_from_github">التنزيل من GitHub</string>
     <string name="app_update_no_browser">لم يُعثر على متصفّح متوافق. يُرجى فتح صفحة الإصدار يدويًا.</string>
-    <string name="app_update_check_setting_description">تحقّق من توفر تحديثات عبر GitHub Releases. إذا ثبّتّ التطبيق من IzzyOnDroid أو من متجر تطبيقات آخر، فحدّثه من المتجر نفسه متى أمكن. ملفات APK من GitHub مباشرةً لا تخضع لمراجعة المتجر أو التحقّق الذي يجريه.</string>
+    <string name="app_update_check_setting_description">ابحث عن التحديثات في إصدارات GitHub. إذا ثبّتّ التطبيق من F-Droid أو IzzyOnDroid أو متجر آخر، فحدّثه من المتجر نفسه إن أمكن. ملفات APK المباشرة لا تخضع لمراجعة المتجر أو التحقّق فيه.</string>
 
     <!-- video_inversion.xml -->
     <string name="video_adjustments_inverted">عكس ألوان الفيديو (SDR)</string>
