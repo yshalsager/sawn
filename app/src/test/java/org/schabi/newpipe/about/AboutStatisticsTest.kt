@@ -78,15 +78,13 @@ class AboutStatisticsTest {
     }
 
     @Test
-    fun failuresAndThrottlingAreIndependentAndPreserveTheLastReviewAverage() {
+    fun sawnDoesNotFetchUpstreamReviewOrDownloadCounts() {
         val app = RuntimeEnvironment.getApplication()
         PreferenceManager.getDefaultSharedPreferences(app).edit()
             .putBoolean(app.getString(R.string.update_check_consent_key), true).commit()
-        val result = Result(42, 4.75)
-        assertEquals(result, AboutStatistics.refresh(app, Source.REVIEWS, 0) { """{"count":42,"average":4.75}""" })
-        assertEquals(Result(71000), AboutStatistics.refresh(app, Source.DOWNLOADS, 0) { """{"total":71000}""" })
-        assertNull(AboutStatistics.refresh(app, Source.REVIEWS, 86_400_000) { "offline" })
-        assertEquals(result, AboutStatistics.cached(app, Source.REVIEWS))
-        assertEquals(Result(71000), AboutStatistics.cached(app, Source.DOWNLOADS))
+        for (source in listOf(Source.REVIEWS, Source.DOWNLOADS)) {
+            assertNull(AboutStatistics.refresh(app, source, 0) { throw AssertionError("Unexpected request to $it") })
+            assertNull(AboutStatistics.cached(app, source))
+        }
     }
 }

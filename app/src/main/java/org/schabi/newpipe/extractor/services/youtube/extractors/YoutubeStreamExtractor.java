@@ -1575,7 +1575,7 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         if (streamType != StreamType.LIVE_STREAM && sabrOnly) {
             throw new ContentNotSupportedException(
                     "YouTube returned SABR-only streaming data without usable stream URLs. "
-                    + "This stream is not supported by this Sawn build.");
+                    + "This stream is not supported by this WizeStream build.");
         }
     }
 

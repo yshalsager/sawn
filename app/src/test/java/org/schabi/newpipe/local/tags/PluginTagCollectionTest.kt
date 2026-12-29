@@ -86,6 +86,7 @@ class PluginTagCollectionTest {
         @Suppress("UNCHECKED_CAST")
         val loaded = PluginManager::class.java.getDeclaredField("loaded").apply { isAccessible = true }.get(null) as MutableMap<Int, PluginManifest>
         ServiceList.register(service)
+        val nsfwAllowed = PluginNsfwPreferences.allowed
         try {
             pluginProfile.set(null, profile)
             loaded[serviceId] = manifest
@@ -97,6 +98,8 @@ class PluginTagCollectionTest {
             assertTrue(TagCollector.setEnabled(app, profile, true))
             if (restricted) {
                 assertNull(TagCollector.capture(app, serviceId))
+                assertFalse(PluginNsfwPreferences.confirmAdult(app, profile))
+                PluginNsfwPreferences.allowed = true
                 assertTrue(PluginNsfwPreferences.confirmAdult(app, profile))
                 assertNull(TagCollector.capture(app, serviceId))
                 prefs.edit().putBoolean(playback, true).commit()
@@ -148,6 +151,7 @@ class PluginTagCollectionTest {
             installed.edit().remove("installed").commit()
             prefs.edit().remove(playback).commit()
             PluginNsfwPreferences.hide(app)
+            PluginNsfwPreferences.allowed = nsfwAllowed
             IncognitoMode.setEnabled(app, false)
         }
     }
