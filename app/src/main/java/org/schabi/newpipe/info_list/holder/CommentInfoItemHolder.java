@@ -6,7 +6,6 @@ import static org.schabi.newpipe.util.text.TouchUtils.getOffsetForHorizontalLine
 import android.text.Spanned;
 import android.text.method.LinkMovementMethod;
 import android.text.style.ClickableSpan;
-import android.text.style.URLSpan;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -27,6 +26,7 @@ import org.schabi.newpipe.extractor.comments.CommentPictures;
 import org.schabi.newpipe.extractor.stream.Description;
 import org.schabi.newpipe.info_list.InfoItemBuilder;
 import org.schabi.newpipe.local.history.HistoryRecordManager;
+import org.schabi.newpipe.util.CommentExpansionPreference;
 import org.schabi.newpipe.util.CommentTextSizeHelper;
 import org.schabi.newpipe.util.CommentTranslationProvider;
 import org.schabi.newpipe.util.image.CommentImageViewerDialog;
@@ -129,6 +129,7 @@ public class CommentInfoItemHolder extends InfoItemHolder {
             return;
         }
 
+        CommentPosition.bind(itemRoot.findViewById(R.id.comment_position), item);
         CommentTextSizeHelper.applyCommentTextSize(itemContentView);
 
         // load the author avatar
@@ -216,6 +217,7 @@ public class CommentInfoItemHolder extends InfoItemHolder {
     @Override
     public void recycle() {
         cancelTranslationRequest();
+        CommentPosition.bind(itemRoot.findViewById(R.id.comment_position), null);
         boundComment = null;
         originalCommentText = null;
         translatedCommentText = null;
@@ -268,7 +270,8 @@ public class CommentInfoItemHolder extends InfoItemHolder {
     }
 
     private void requestTranslationAvailability(@NonNull final CommentsInfoItem item) {
-        if (!CommentTranslationProvider.isAvailableOnPlatform()
+        if ((!CommentTranslationProvider.isAvailableOnPlatform()
+                && !org.schabi.newpipe.util.OfflineTranslator.enabled(itemBuilder.getContext()))
                 || originalCommentText == null
                 || originalCommentText.trim().isEmpty()) {
             return;
@@ -356,8 +359,8 @@ public class CommentInfoItemHolder extends InfoItemHolder {
     }
 
     private void showCommentText(final Description description) {
-        textEllipsizer.setContent(description);
-        textEllipsizer.ellipsize();
+        CommentExpansionPreference.show(itemBuilder.getContext(),
+                boundComment.getServiceId(), textEllipsizer, description);
     }
 
     private void showTranslationFailure(
@@ -404,9 +407,9 @@ public class CommentInfoItemHolder extends InfoItemHolder {
             return false;
         }
 
-        final URLSpan[] urls = itemContentView.getUrls();
-
-        return urls != null && urls.length != 0;
+        final CharSequence text = itemContentView.getText();
+        return text instanceof Spanned buffer
+                && buffer.getSpans(0, buffer.length(), ClickableSpan.class).length != 0;
     }
 
     private void determineMovementMethod() {

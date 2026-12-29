@@ -220,6 +220,8 @@ public class StatisticsPlaylistFragment
     @Override
     protected void initViews(final View rootView, final Bundle savedInstanceState) {
         super.initViews(rootView, savedInstanceState);
+        // Never crossfade a recycled placeholder with a newly loaded History row.
+        itemsList.setItemAnimator(null);
         contentBinding = FragmentPlaylistBinding.bind(rootView);
         contentBinding.historyDateFastScroller.setOnPositionChangedListener(
                 this::scrollToHistoryPosition);
@@ -268,7 +270,8 @@ public class StatisticsPlaylistFragment
 
     private String effectiveStreamFilters() {
         return HistoryQuickFilterControls.effectiveSelection(
-                selectedStreamFilters, historyQuickFiltersEnabled);
+                selectedStreamFilters,
+                historyQuickFiltersEnabled && ListControlsHeader.globallyEnabled(getContext()));
     }
 
     private void bindHistoryQuickFilters() {
@@ -1257,10 +1260,24 @@ public class StatisticsPlaylistFragment
     }
 
     private void requestIndexedQueue(final int index, final Consumer<PlayQueue> callback) {
+        requestIndexedQueue(index, false, callback);
+    }
+
+    @Override
+    public void requestQueueForAppend(final Consumer<PlayQueue> callback) {
+        if (historyDisplay == null) {
+            requestPlayQueue(callback);
+        } else {
+            requestIndexedQueue(0, true, callback);
+        }
+    }
+
+    private void requestIndexedQueue(final int index, final boolean enqueue,
+                                     final Consumer<PlayQueue> callback) {
         if (historyDisplay == null || !displayedHistoryComplete || !isCurrentIndexedProfile()) {
             return;
         }
-        historyDisplay.requestQueue(index, queue -> {
+        historyDisplay.requestQueue(index, enqueue, queue -> {
             if (isResumed() && isCurrentIndexedProfile()) {
                 callback.accept(queue);
             }

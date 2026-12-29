@@ -6,7 +6,7 @@ import android.view.View
 import android.widget.HorizontalScrollView
 
 /** Keep the action row at its logical start until it is scrolled in this showing. */
-class SecondaryControlsScrollView(context: Context, attrs: AttributeSet? = null) : HorizontalScrollView(context, attrs) {
+open class SecondaryControlsScrollView(context: Context, attrs: AttributeSet? = null) : HorizontalScrollView(context, attrs) {
     private var scrolled = false
     private var layingOut = false
 

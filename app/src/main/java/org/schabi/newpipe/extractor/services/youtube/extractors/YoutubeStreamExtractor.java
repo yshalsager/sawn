@@ -37,7 +37,6 @@ import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeChannelL
 import org.schabi.newpipe.extractor.stream.*;
 import org.schabi.newpipe.extractor.utils.JsonUtils;
 import org.schabi.newpipe.extractor.utils.Pair;
-import org.schabi.newpipe.extractor.utils.Parser;
 import org.schabi.newpipe.extractor.utils.SubtitleDeduplicator;
 import org.schabi.newpipe.extractor.utils.Utils;
 
@@ -116,6 +115,7 @@ public class YoutubeStreamExtractor extends StreamExtractor {
     private String iosCpn;
     private String visionOsCpn;
     private String safariCpn;
+    private String watchMediaOutcome = "skipped";
 
     public WatchDataCache watchDataCache;
 
@@ -189,8 +189,8 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                 getTextFromObject(getVideoPrimaryInfoRenderer().getObject("dateText"));
 
         if (videoPrimaryInfoRendererDateText != null) {
-            if (videoPrimaryInfoRendererDateText.startsWith("Premiered")) {
-                final String time = videoPrimaryInfoRendererDateText.substring(13);
+            if (videoPrimaryInfoRendererDateText.startsWith("Premiered ")) {
+                final String time = videoPrimaryInfoRendererDateText.substring("Premiered ".length()).replaceFirst("^on ", "");
 
                 try { // Premiered 20 hours ago
                     final TimeAgoParser timeAgoParser = TimeAgoPatternsManager.getTimeAgoParserFor(
@@ -222,7 +222,8 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                         DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH));
                 return DateTimeFormatter.ISO_LOCAL_DATE.format(localDate);
             } catch (final Exception e) {
-                throw new ParsingException("Could not get upload date", e);
+                // Preserve localized watch-next text when it cannot be normalized.
+                return videoPrimaryInfoRendererDateText;
             }
         }
 
@@ -841,7 +842,8 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                 new Pair<>(safariStreamingData, safariCpn),
                 new Pair<>(iosStreamingData, iosCpn),
                 new Pair<>(tvHtml5SimplyEmbedStreamingData, tvHtml5SimplyEmbedCpn),
-                new Pair<>(androidStreamingData, androidCpn));
+                new Pair<>(androidStreamingData, androidCpn),
+                new Pair<>(webStreamingData, webCpn));
     }
 
     /**
@@ -915,7 +917,9 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                 }
             }
 
-            if (cachedAudioStreams.isEmpty() && cachedVideoOnlyStreams.isEmpty()) {
+            if ((cachedAudioStreams.isEmpty() && cachedVideoOnlyStreams.isEmpty())
+                    || (cachedVideoStreams.isEmpty()
+                    && (cachedAudioStreams.isEmpty() || cachedVideoOnlyStreams.isEmpty()))) {
                 tryExtractHlsStreams(videoId);
             }
 
@@ -938,22 +942,19 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             final String manifestContent = response.responseBody();
             parseHlsMasterManifest(manifestContent, videoId);
         } catch (final Exception e) {
+            if (!cachedVideoStreams.isEmpty()) {
+                errors.add(e);
+                return;
+            }
             throw new ParsingException("Could not extract HLS streams", e);
         }
     }
 
     @Nonnull
     private String getHlsManifestUrlFromStreamingData() {
-        for (final JsonObject sd : Arrays.asList(
-                safariStreamingData)) {
-            if (sd != null) {
-                final String url = sd.getString("hlsManifestUrl");
-                if (url != null && !url.isEmpty()) {
-                    return url;
-                }
-            }
-        }
-        return EMPTY_STRING;
+        return getManifestUrl("hls", Arrays.asList(safariStreamingData, visionOsStreamingData,
+                iosStreamingData, tvHtml5SimplyEmbedStreamingData, androidStreamingData,
+                webStreamingData));
     }
 
     private void parseHlsMasterManifest(@Nonnull final String manifestContent,
@@ -1286,7 +1287,7 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                     .getObject("secondaryResults")
                     .getArray("results");
 
-            final TimeAgoParser timeAgoParser = getTimeAgoParser();
+            final TimeAgoParser timeAgoParser = new YoutubeWatchNextDates(getTimeAgoParser());
             results.stream()
                     .filter(JsonObject.class::isInstance)
                     .map(JsonObject.class::cast)
@@ -1309,7 +1310,7 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                             }
                             else if ("LOCKUP_CONTENT_TYPE_VIDEO".equals(
                                     lockupViewModel.getString("contentType"))){
-                                return new YoutubeLockupStreamInfoItemExtractor(lockupViewModel, timeAgoParser);
+                                return new YoutubeRelatedLockup(lockupViewModel, timeAgoParser);
                             }
                         }
                         return null;
@@ -1358,8 +1359,6 @@ public class YoutubeStreamExtractor extends StreamExtractor {
     private static final String STREAMING_DATA = "streamingData";
     private static final String PLAYER = "player";
     private static final String NEXT = "next";
-    private static final String SIGNATURE_CIPHER = "signatureCipher";
-    private static final String CIPHER = "cipher";
 
 
 
@@ -1371,7 +1370,7 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         // InnerTube's hl parameter is a language code, while the content country is sent as gl.
         // Passing Android's regional locale (for example en-AE) can produce unrelated localized
         // playability responses, so keep player requests in English and preserve the selected gl.
-        final Localization localization = new Localization("en");
+        final Localization localization = YoutubeWatchNextDates.REQUEST_LOCALE;
         final ContentCountry contentCountry = getExtractorContentCountry();
 
         errors.clear();
@@ -1388,6 +1387,7 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         visionOsStreamingData = null;
         safariStreamingData = null;
         webStreamingData = null;
+        watchMediaOutcome = "skipped";
         tvHtml5SimplyEmbedStreamingData = null;
         playerCaptionsTracklistRenderer = null;
         streamType = null;
@@ -1397,14 +1397,16 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         CancellableCall webPageCall = YoutubeParsingHelper.getWebPlayerResponse(
                 localization, contentCountry, videoId, this);
 
+        // Preserve the service's watch-next language independently of playback negotiation.
+        final Localization watchNextLocalization = YoutubeWatchNextDates.requestLocale(this);
         final byte[] body = JsonWriter.string(
-                prepareDesktopJsonBuilder(localization, contentCountry)
+                prepareDesktopJsonBuilder(watchNextLocalization, contentCountry)
                         .value(VIDEO_ID, videoId)
                         .value(CONTENT_CHECK_OK, true)
                         .value(RACY_CHECK_OK, true)
                         .done())
                 .getBytes(StandardCharsets.UTF_8);
-       CancellableCall nextDataCall = getJsonPostResponseAsync(NEXT, body, localization, new Downloader.AsyncCallback() {
+       CancellableCall nextDataCall = getJsonPostResponseAsync(NEXT, body, watchNextLocalization, new Downloader.AsyncCallback() {
             @Override
             public void onSuccess(Response response) throws ExtractionException {
                 try {
@@ -1459,7 +1461,11 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         CancellableCall primaryCall = null;
         if (!playableResponseSelected || needsDirectStreamFallback()) {
             if (StringUtils.isBlank(ServiceList.YouTube.getTokens())) {
-                primaryCall = fetchAndroidVRJsonPlayer(contentCountry, localization, videoId);
+                try {
+                    primaryCall = fetchAndroidVRJsonPlayer(contentCountry, localization, videoId);
+                } catch (final IOException | ExtractionException error) {
+                    errors.add(error);
+                }
             } else {
                 primaryCall = tryFetchSafariJsonPlayer(contentCountry, localization, videoId);
             }
@@ -1518,7 +1524,36 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         final JsonObject playabilityStatus = playerResponse.getObject("playabilityStatus");
         upcoming = isUpcomingPlayabilityStatus(playabilityStatus);
         if (!upcoming) {
-            checkPlayabilityStatus(playabilityStatus, videoId);
+            final boolean needsRecovery = needsConventionalMedia();
+            final boolean hasMedia = !needsRecovery && hasAnyUsablePlaybackData();
+            final boolean requestMedia = !hasMedia && YoutubePlayabilityRecheck.shouldRequestMedia(
+                    playabilityStatus, needsRecovery);
+            final String nonce = requestMedia ? generateContentPlaybackNonce() : null;
+            final boolean confirmedSabr = requestMedia && YoutubePlayabilityRecheck.hasSabrOffer(
+                    videoId, androidPlayerResponse, visionOsPlayerResponse, iosPlayerResponse,
+                    safariPlayerResponse, tvHtml5EmbedPlayerResponse);
+            final JsonObject recovery = checkPlayabilityStatus(playabilityStatus, videoId,
+                    hasMedia, contentCountry, nonce, confirmedSabr);
+            if (nonce != null && recovery != null) {
+                playerResponse = recovery;
+                webCpn = nonce;
+                webStreamingData = recovery.getObject(STREAMING_DATA);
+                if (isNullOrEmpty(playerCaptionsTracklistRenderer)) {
+                    playerCaptionsTracklistRenderer = recovery.getObject("captions")
+                            .getObject("playerCaptionsTracklistRenderer");
+                }
+            }
+            // A matching public watch page can provide direct media or enable one
+            // alternative player request when the normal clients have no complete source.
+            if (confirmedSabr && needsConventionalMedia()) {
+                final JsonObject watch = YoutubeWatchMedia.fetch(downloader, localization,
+                        contentCountry, videoId, outcome -> watchMediaOutcome = outcome);
+                if (watch != null) {
+                    playerResponse = watch;
+                    webStreamingData = watch.getObject(STREAMING_DATA);
+                    webCpn = generateContentPlaybackNonce();
+                }
+            }
         }
         setStreamType();
         try {
@@ -1528,8 +1563,16 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             errors.add(error);
         }
 
-        if (streamType != StreamType.LIVE_STREAM && isSabrOnlyResponse()
-                && getHlsManifestUrlFromStreamingData().isEmpty()) {
+        // A partial response can still serve audio-only playback if recovery failed.
+        final boolean noMedia = !hasAnyUsablePlaybackData();
+        final boolean sabrOnly = noMedia && needsConventionalMedia();
+        if (!upcoming && streamType == StreamType.VIDEO_STREAM && noMedia
+                && !sabrOnly && !playerResponse.getObject(STREAMING_DATA)
+                        .getArray(ADAPTIVE_FORMATS).isEmpty()) {
+            throw new ContentNotSupportedException("YouTube returned no supported media formats.");
+        }
+
+        if (streamType != StreamType.LIVE_STREAM && sabrOnly) {
             throw new ContentNotSupportedException(
                     "YouTube returned SABR-only streaming data without usable stream URLs. "
                     + "This stream is not supported by this Sawn build.");
@@ -1596,9 +1639,11 @@ public class YoutubeStreamExtractor extends StreamExtractor {
     }
 
     private boolean needsDirectStreamFallback() {
-        return Arrays.asList(visionOsStreamingData, safariStreamingData, iosStreamingData,
-                        tvHtml5SimplyEmbedStreamingData, androidStreamingData, webStreamingData)
-                .stream()
+        // Only keep looking for complementary tracks when a SABR offer is incomplete.
+        // Ordinary media and live manifest discovery retain the normal request budget.
+        return needsConventionalMedia() || Arrays.asList(visionOsStreamingData, safariStreamingData,
+                        iosStreamingData, tvHtml5SimplyEmbedStreamingData, androidStreamingData,
+                        webStreamingData).stream()
                 .noneMatch(YoutubeStreamExtractor::hasUsableAdaptiveOrManifestData);
     }
 
@@ -1607,7 +1652,8 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         if (streamingData == null || streamingData.isEmpty()) {
             return false;
         }
-        return hasUsableFormats(streamingData.getArray(ADAPTIVE_FORMATS))
+        return YoutubePlayabilityRecheck.hasNativeFormats(
+                streamingData.getArray(ADAPTIVE_FORMATS), true)
                 || !isNullOrEmpty(streamingData.getString("hlsManifestUrl"))
                 || !isNullOrEmpty(streamingData.getString("dashManifestUrl"));
     }
@@ -1616,21 +1662,8 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         if (streamingData == null || streamingData.isEmpty()) {
             return false;
         }
-        return hasUsableFormats(streamingData.getArray(FORMATS))
+        return YoutubePlayabilityRecheck.hasNativeFormats(streamingData.getArray(FORMATS), false)
                 || hasUsableAdaptiveOrManifestData(streamingData);
-    }
-
-    private static boolean hasUsableFormats(@Nullable final JsonArray formats) {
-        if (formats == null || formats.isEmpty()) {
-            return false;
-        }
-        for (int i = 0; i < formats.size(); i++) {
-            final JsonObject format = formats.getObject(i);
-            if (format.has("url") || format.has(SIGNATURE_CIPHER) || format.has(CIPHER)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private void selectPrimaryErrorResponse(@Nonnull final String videoId) {
@@ -1646,43 +1679,60 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         }
     }
 
-    private boolean isSabrOnlyResponse() {
-        boolean foundSabrData = false;
-        for (final JsonObject streamingData : Arrays.asList(
-                safariStreamingData, androidStreamingData,
-                visionOsStreamingData, iosStreamingData, webStreamingData,
-                tvHtml5SimplyEmbedStreamingData)) {
-            if (streamingData == null || streamingData.isEmpty()) {
-                continue;
-            }
-            if (hasUsableStreamingData(streamingData)) {
-                return false;
-            }
-            final JsonArray adaptive = streamingData.getArray(ADAPTIVE_FORMATS);
-            foundSabrData |= (adaptive != null && !adaptive.isEmpty())
-                    || !isNullOrEmpty(streamingData.getString("serverAbrStreamingUrl"));
-        }
-        return foundSabrData;
+    public String getWatchMediaOutcome() {
+        return watchMediaOutcome;
     }
 
-
+    private boolean needsConventionalMedia() {
+        return YoutubeMediaFormats.needsConventionalMedia(safariStreamingData, androidStreamingData,
+                visionOsStreamingData, iosStreamingData, webStreamingData,
+                tvHtml5SimplyEmbedStreamingData);
+    }
 
     public static JsonObject checkPlayabilityStatus(@Nonnull JsonObject playabilityStatus, String videoId)
             throws ParsingException {
+        return checkPlayabilityStatus(playabilityStatus, videoId, true,
+                ContentCountry.DEFAULT, null, false);
+    }
+
+    private static JsonObject checkPlayabilityStatus(@Nonnull JsonObject playabilityStatus,
+                                                     String videoId, boolean hasMedia,
+                                                     ContentCountry country, String nonce,
+                                                     boolean confirmedSabr)
+            throws ParsingException {
         String status = playabilityStatus.getString("status");
-        if (status == null || status.equalsIgnoreCase("ok")) {
+        if (status == null || (nonce == null && status.equalsIgnoreCase("ok"))) {
             return null;
         }
 
         try {
-            JsonObject response = JsonParser.object().from(getWebPlayerResponseSync(videoId).responseBody());
-            playabilityStatus = response.getObject("playabilityStatus");
-            status = playabilityStatus.getString("status");
-            if (status == null || status.equalsIgnoreCase("ok")) {
+            final Response probe = nonce == null ? getWebPlayerResponseSync(videoId)
+                    : getWebPlayerResponseSync(videoId, country, nonce);
+            final JsonObject response = JsonParser.object().from(probe.responseBody());
+            final String probeId = response.getObject("videoDetails").getString("videoId");
+            if (!isNullOrEmpty(probeId) && !videoId.equals(probeId)) {
+                throw new ParsingException("Mismatched WEB video ID");
+            }
+            if (nonce != null && YoutubePlayabilityRecheck.canRecover(response, videoId)) {
                 return response;
             }
+            if (confirmedSabr && YoutubePlayabilityRecheck.isReload(
+                    response.getObject("playabilityStatus"))) {
+                // Preserve the matching SABR offer for the unsupported-media check below.
+                return null;
+            }
+            playabilityStatus = YoutubePlayabilityRecheck.selectStatus(playabilityStatus,
+                    response.getObject("playabilityStatus"), hasMedia);
+            status = playabilityStatus.getString("status");
+            if (status == null || status.equalsIgnoreCase("ok")) {
+                // Only the validated recovery above may replace the selected player response.
+                return nonce == null ? response : null;
+            }
         } catch (IOException | ExtractionException | JsonParserException e) {
-            // this should not happen
+            // A failed optional probe must not turn a valid status into a null-reason error.
+            if (status.equalsIgnoreCase("ok")) {
+                return null;
+            }
         }
 
 
@@ -1830,13 +1880,13 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                                               @Nonnull final Localization localization,
                                               @Nonnull final String videoId)
             throws IOException, ExtractionException {
-        androidCpn = generateContentPlaybackNonce();
+        final String vrCpn = generateContentPlaybackNonce();
         final InnertubeClientRequestInfo innertubeClientRequestInfo =
-                InnertubeClientRequestInfo.ofAndroidClient();
+                InnertubeClientRequestInfo.ofAndroidVRClient();
 
         final Map<String, List<String>> headers = new HashMap<>();
         headers.put("Content-Type", singletonList("application/json"));
-        headers.put("User-Agent", singletonList(getAndroidUserAgent(localization)));
+        headers.put("User-Agent", singletonList(getAndroidVRUserAgent(localization)));
         headers.put("X-Goog-Api-Format-Version", singletonList("2"));
 
         String visitorData = YoutubeParsingHelper.getVisitorDataFromInnertube(innertubeClientRequestInfo,
@@ -1844,7 +1894,7 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         final byte[] body = JsonWriter.string(
                 prepareAndroidVRJsonBuilder(localization, contentCountry, visitorData)
                         .value(VIDEO_ID, videoId)
-                        .value(CPN, androidCpn)
+                        .value(CPN, vrCpn)
                         .value(CONTENT_CHECK_OK, true)
                         .value(RACY_CHECK_OK, true)
                         .done())
@@ -1854,14 +1904,16 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             @Override
             public void onSuccess(Response response) throws ExtractionException {
                 try {
-                    androidPlayerResponse = JsonUtils.toJsonObject(getValidJsonResponseBody(response));
-                    if (isPlayerResponseNotValid(androidPlayerResponse, videoId)) {
+                    final JsonObject candidate = JsonUtils.toJsonObject(getValidJsonResponseBody(response));
+                    if (!YoutubePlayabilityRecheck.replaceAndroid(androidPlayerResponse, candidate, videoId)) {
                         return;
                     }
 
-                    final JsonObject streamingData = androidPlayerResponse.getObject(STREAMING_DATA);
+                    androidPlayerResponse = candidate;
+                    androidCpn = vrCpn;
+                    final JsonObject streamingData = candidate.getObject(STREAMING_DATA);
+                    androidStreamingData = streamingData;
                     if (!isNullOrEmpty(streamingData)) {
-                        androidStreamingData = streamingData;
                         if (isNullOrEmpty(playerCaptionsTracklistRenderer)) {
                             playerCaptionsTracklistRenderer = androidPlayerResponse.getObject("captions")
                                     .getObject("playerCaptionsTracklistRenderer");
@@ -2431,20 +2483,15 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             @Nonnull final ItagItem itagItem,
             @Nonnull final ItagItem.ItagType itagType,
             @Nonnull final String contentPlaybackNonce) throws IOException, ExtractionException {
-        String streamUrl;
-        String obfuscatedSignature = null;
-
-        if (formatData.has("url")) {
-            streamUrl = formatData.getString("url");
-        } else if (formatData.has(SIGNATURE_CIPHER) || formatData.has(CIPHER)) {
-            final String cipherString = formatData.getString(CIPHER,
-                    formatData.getString(SIGNATURE_CIPHER));
-            final Map<String, String> cipher = Parser.compatParseMap(cipherString);
-            obfuscatedSignature = cipher.getOrDefault("s", "");
-            streamUrl = cipher.get("url") + "&" + cipher.get("sp") + "=SIGNATURE_PLACEHOLDER";
-        } else {
+        if (!YoutubeMediaFormats.validMetadata(formatData)) {
             return null;
         }
+        final YoutubeFormatSource source = YoutubeFormatSource.from(formatData);
+        if (source == null) {
+            return null;
+        }
+        String streamUrl = source.getUrl();
+        final String obfuscatedSignature = source.getSignature();
 
         // Add the content playback nonce to the stream URL
         streamUrl += "&" + CPN + "=" + contentPlaybackNonce;
@@ -2455,8 +2502,8 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         final JsonObject initRange = formatData.getObject("initRange");
         final JsonObject indexRange = formatData.getObject("indexRange");
         final String mimeType = formatData.getString("mimeType", EMPTY_STRING);
-        final String codec = mimeType.contains("codecs")
-                ? mimeType.split("\"")[1] : EMPTY_STRING;
+        final String codec = mimeType.contains("codecs") && mimeType.indexOf('"') >= 0
+                ? mimeType.split("\"", -1)[1] : EMPTY_STRING;
         final int fps = formatData.getInt("fps", -1);
 
         itagItem.setBitrate(formatData.getInt("bitrate"));
@@ -2479,6 +2526,9 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             itagItem.setFps(formatData.getInt("fps"));
         } else if (itagType == ItagItem.ItagType.AUDIO) {
             // YouTube return the audio sample rate as a string
+            if (!formatData.has("audioSampleRate")) {
+                return null;
+            }
             itagItem.setSampleRate(Integer.parseInt(formatData.getString("audioSampleRate")));
             itagItem.setAudioChannels(formatData.getInt("audioChannels"));
         }

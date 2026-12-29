@@ -27,6 +27,38 @@ class RemotePlaylistPageCollectionTest {
     )
 
     @Test
+    fun retiredInitialPageDoesNotRetainResultsOrDiagnostics() {
+        val result = collectRemotePlaylistPages(
+            initial = RemotePlaylistRefreshPage(listOf("retired"), 1, listOf(IOException("retired"))),
+            maxPages = 5,
+            maxItems = 500,
+            current = { false },
+            identity = { it },
+            valid = { it > 0 },
+            fetchNext = { throw AssertionError("No continuation expected") }
+        )
+        assertTrue(result.items.isEmpty())
+        assertTrue(result.errors.isEmpty())
+        assertFalse(result.complete)
+    }
+
+    @Test
+    fun errorDeliveryStopsWhenTheRefreshOwnerRetires() {
+        val errors = listOf(IOException("first"), IOException("second"))
+        val reported = mutableListOf<Throwable>()
+        var current = false
+        reportCurrentPlaylistErrors(errors, { current }, reported::add)
+        assertTrue(reported.isEmpty())
+
+        current = true
+        reportCurrentPlaylistErrors(errors, { current }) {
+            reported.add(it)
+            current = false
+        }
+        assertEquals(listOf(errors.first()), reported)
+    }
+
+    @Test
     fun failedContinuationKeepsEarlierPagesWithoutCompleting() {
         val failure = IOException("continuation failed")
         val result = collect { token ->
@@ -40,6 +72,40 @@ class RemotePlaylistPageCollectionTest {
         assertEquals(listOf("first", "second"), result.items)
         assertEquals(listOf(failure), result.errors)
         assertFalse(result.complete)
+    }
+
+    @Test
+    fun unreadableFirstPageCannotClearCachedMembershipButEmptyPlaylistsCan() {
+        fun snapshot(rows: List<String>) = collectRemotePlaylistPages(
+            initial = RemotePlaylistRefreshPage<String, Int>(rows, null),
+            maxPages = 5,
+            maxItems = 500,
+            current = { true },
+            identity = { it.takeIf(String::isNotBlank) },
+            valid = { it > 0 },
+            fetchNext = { throw AssertionError("No continuation expected") }
+        )
+
+        val unreadable = snapshot(listOf("", " "))
+        assertTrue(unreadable.items.isEmpty())
+        assertFalse(unreadable.complete)
+        assertTrue(unreadable.errors.single() is IOException)
+        assertTrue(snapshot(emptyList()).complete)
+    }
+
+    @Test
+    fun unreadableMiddlePageKeepsUsableRowsWithoutPruning() {
+        val result = collect { token ->
+            if (token == 1) {
+                RemotePlaylistRefreshPage(listOf(" "), 2)
+            } else {
+                RemotePlaylistRefreshPage(listOf("second"), null)
+            }
+        }
+        assertEquals(listOf("first", "second"), result.items)
+        assertFalse(result.complete)
+        assertTrue(result.errors.single() is IOException)
+        assertTrue(collect { RemotePlaylistRefreshPage(listOf("first"), null) }.complete)
     }
 
     @Test
@@ -87,6 +153,49 @@ class RemotePlaylistPageCollectionTest {
 
         assertEquals(listOf("first", "second"), result.items)
         assertFalse(result.complete)
+    }
+
+    @Test
+    fun exactlyFullFinalPageCompletesWithoutOmittingDistinctItems() {
+        val result = collect(maxItems = 2) {
+            RemotePlaylistRefreshPage(listOf("second", "first", "", "second"), null)
+        }
+
+        assertEquals(listOf("first", "second"), result.items)
+        assertTrue(result.complete)
+        assertTrue(result.errors.isEmpty())
+    }
+
+    @Test
+    fun exactlyFullPageWithContinuationRemainsIncomplete() {
+        var calls = 0
+        val result = collect(maxItems = 2) {
+            calls++
+            RemotePlaylistRefreshPage(listOf("second"), 2)
+        }
+
+        assertEquals(1, calls)
+        assertEquals(listOf("first", "second"), result.items)
+        assertFalse(result.complete)
+        assertTrue(result.errors.isEmpty())
+    }
+
+    @Test
+    fun initialPageAtItemLimitCompletesOnlyWithoutOmittedItems() {
+        fun initial(items: List<String>) = collectRemotePlaylistPages(
+            initial = RemotePlaylistRefreshPage<String, Int>(items, null),
+            maxPages = 5,
+            maxItems = 2,
+            current = { true },
+            identity = { it.takeIf(String::isNotBlank) },
+            valid = { it > 0 },
+            fetchNext = { throw AssertionError("No continuation expected") }
+        )
+
+        assertTrue(initial(listOf("first", "second", "first")).complete)
+        val truncated = initial(listOf("first", "second", "third"))
+        assertEquals(listOf("first", "second"), truncated.items)
+        assertFalse(truncated.complete)
     }
 
     @Test

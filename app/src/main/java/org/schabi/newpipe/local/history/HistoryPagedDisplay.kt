@@ -4,6 +4,7 @@ package org.schabi.newpipe.local.history
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
 import io.reactivex.rxjava3.disposables.SerialDisposable
 import java.time.LocalDate
+import java.util.concurrent.TimeUnit
 import java.util.function.BiConsumer
 import java.util.function.Consumer
 import org.schabi.newpipe.database.stream.StreamStatisticsEntry
@@ -42,19 +43,30 @@ internal class HistoryPagedDisplay(
         cancelPlayback()
         indexWork.set(null)
         val selection = ++selectionGeneration
+        invalidate()
         indexWork.set(
-            reader.changes().onBackpressureLatest().observeOn(main, false, 1)
-                .switchMapSingle {
-                    invalidate()
-                    val token = generation
-                    reader.readIndex(criteria, sortMode).map { index -> token to index }
-                }
-                .observeOn(main)
-                .subscribe({ (token, index) ->
-                    if (!closed && selection == selectionGeneration && token == generation) {
-                        currentIndex = index
-                        valid = true
-                        onReady.run()
+            reader.changes()
+                .throttleLatest(500, TimeUnit.MILLISECONDS, true)
+                .onBackpressureLatest()
+                .concatMapSingle({ reader.readIndex(criteria, sortMode) }, 1)
+                .observeOn(main, false, 1)
+                .subscribe({ index ->
+                    if (!closed && selection == selectionGeneration) {
+                        if (valid && currentIndex?.sameRows(index) == true) {
+                            // Room also invalidates History when feed metadata changes.
+                            // Preserve the current fling, placeholders and in-flight page.
+                            val requested = pending.toList()
+                            pending.clear()
+                            pending.addAll(cache.keys)
+                            pending.addAll(requested)
+                            activeOffset?.let(pending::add)
+                        } else {
+                            if (valid) invalidate(index)
+                            currentIndex = index
+                            valid = true
+                            onReady.run()
+                        }
+                        loadNext()
                     }
                 }, { error ->
                     if (!closed && selection == selectionGeneration) onError.accept(error)
@@ -62,14 +74,22 @@ internal class HistoryPagedDisplay(
         )
     }
 
-    private fun invalidate() {
+    private fun invalidate(replacement: HistorySelectionIndex? = null) {
         onInvalidated.run()
         valid = false
         generation++
         windowWork.set(null)
         activeOffset = null
         pending.clear()
-        cache.clear()
+        // Keep matching pages visible while refreshing metadata. Explicit selections
+        // must drop all previous rows even if the filter happens to match the same IDs.
+        val previous = currentIndex
+        if (previous == null || replacement == null) {
+            cache.clear()
+        } else {
+            cache.keys.retainAll { matchesWindow(previous, replacement, it) }
+            pending.addAll(cache.keys)
+        }
     }
 
     override fun itemAt(position: Int): StreamStatisticsEntry? {
@@ -100,9 +120,9 @@ internal class HistoryPagedDisplay(
             reader.readWindow(index, offset, PAGE_SIZE).observeOn(main).subscribe({ rows ->
                 if (!closed && valid && token == generation) {
                     activeOffset = null
-                    cache[offset] = rows
+                    val previous = cache.put(offset, rows)
                     while (cache.size > MAX_WINDOWS) cache.remove(cache.keys.first())
-                    onWindowReady.accept(offset, rows.size)
+                    if (previous != rows) onWindowReady.accept(offset, rows.size)
                     loadNext()
                 }
             }, { error ->
@@ -115,14 +135,15 @@ internal class HistoryPagedDisplay(
         )
     }
 
-    fun requestQueue(start: Int, callback: Consumer<PlayQueue>, failure: Consumer<Throwable>) {
+    fun requestQueue(start: Int, enqueue: Boolean, callback: Consumer<PlayQueue>, failure: Consumer<Throwable>) {
         val index = currentIndex ?: return
         if (!valid || closed || start !in 0 until index.size) return
         // A database progress update may refresh the display; explicit playback still owns the
         // selection captured at the click. A changed filter or retired view cancels that action.
         val selection = selectionGeneration
+        val work = if (enqueue) reader.readQueue(index, start) else reader.startQueue(index, start)
         queueWork.set(
-            reader.readQueue(index, start).observeOn(main).subscribe({ queue ->
+            work.observeOn(main).subscribe({ queue ->
                 if (!closed && selection == selectionGeneration) callback.accept(queue)
             }, { error ->
                 if (!closed && selection == selectionGeneration) failure.accept(error)
@@ -152,6 +173,11 @@ internal class HistoryPagedDisplay(
     private fun pageOffset(position: Int): Int = position / PAGE_SIZE * PAGE_SIZE
 
     companion object {
+        fun matchesWindow(previous: HistorySelectionIndex, next: HistorySelectionIndex, offset: Int): Boolean {
+            if (offset >= previous.size || offset >= next.size) return false
+            return previous.windowIds(offset, PAGE_SIZE) == next.windowIds(offset, PAGE_SIZE)
+        }
+
         const val PAGE_SIZE = 100
         const val MAX_WINDOWS = 3
         private const val MAX_PENDING_WINDOWS = 4

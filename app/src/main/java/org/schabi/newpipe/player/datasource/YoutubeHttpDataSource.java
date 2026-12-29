@@ -48,6 +48,7 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Sets;
 import com.google.common.net.HttpHeaders;
 
+import org.schabi.newpipe.extractor.services.youtube.YoutubeProducerMedia;
 import org.schabi.newpipe.extractor.services.youtube.invidious.InvidiousBackend;
 import org.schabi.newpipe.DownloaderImpl;
 import org.schabi.newpipe.network.AppProxySelector;
@@ -300,6 +301,7 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
     private boolean opened;
     private int responseCode;
     private long bytesToRead;
+    private final YoutubeRangeRecovery rangeRecovery = new YoutubeRangeRecovery();
     private long bytesRead;
 
     private long requestNumber;
@@ -379,6 +381,11 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
      */
     @Override
     public long open(@NonNull final DataSpec dataSpecParameter) throws HttpDataSourceException {
+        rangeRecovery.reset();
+        return openRange(dataSpecParameter);
+    }
+
+    private long openRange(final DataSpec dataSpecParameter) throws HttpDataSourceException {
         this.dataSpec = dataSpecParameter;
         bytesRead = 0;
         bytesToRead = 0;
@@ -497,6 +504,9 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
                     HttpDataSourceException.TYPE_OPEN);
         }
 
+        rangeRecovery.expect(dataSpecParameter, bytesToRead,
+                httpURLConnection.getHeaderField(HttpHeaders.CONTENT_LENGTH),
+                bytesToSkip, invidiousResponse || isCompressed);
         if (invidiousResponse) {
             checkInvidiousResponseBody(dataSpecParameter);
         }
@@ -541,7 +551,23 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
     public int read(@NonNull final byte[] buffer, final int offset, final int length)
             throws HttpDataSourceException {
         try {
-            return readInternal(buffer, offset, length);
+            try {
+                return readInternal(buffer, offset, length);
+            } catch (final IOException interrupted) {
+                final DataSpec remaining = rangeRecovery.resume(
+                        castNonNull(dataSpec), bytesRead, interrupted);
+                if (remaining == null) {
+                    throw interrupted;
+                }
+                Log.w(TAG, "Resuming interrupted YouTube transfer after "
+                        + interrupted.getClass().getSimpleName() + ", bytesRead=" + bytesRead
+                        + ", remaining=" + remaining.length);
+                close();
+                openRange(remaining);
+                return readInternal(buffer, offset, length);
+            }
+        } catch (final HttpDataSourceException e) {
+            throw e;
         } catch (final IOException e) {
             throw HttpDataSourceException.createForIOException(e, castNonNull(dataSpec),
                     HttpDataSourceException.TYPE_READ);
@@ -765,7 +791,7 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
     }
 
     @NonNull
-    static String resolveUserAgent(@NonNull final String requestUrl) {
+    public static String resolveUserAgent(@NonNull final String requestUrl) {
         // Safari fallback URLs still identify as c=WEB. Check their client version first so they
         // are not replayed with WizeStream's default Firefox user agent, which YouTube may reject.
         if (isSafariStreamingUrl(requestUrl)) {
@@ -775,6 +801,9 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
             // Improvement which may be done: find the content country used to request YouTube
             // contents to add it in the user agent instead of using the default
             return getAndroidUserAgent(null);
+        }
+        if (YoutubeProducerMedia.CLIENT.equals(getUrlParameter(requestUrl, "c"))) {
+            return YoutubeProducerMedia.USER_AGENT;
         }
         if (isIosStreamingUrl(requestUrl)) {
             return getIosUserAgent(null);
@@ -829,6 +858,9 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
         }
         if (isAndroidStreamingUrl(requestUrl)) {
             return "ANDROID";
+        }
+        if (YoutubeProducerMedia.CLIENT.equals(getUrlParameter(requestUrl, "c"))) {
+            return YoutubeProducerMedia.CLIENT;
         }
         if (isIosStreamingUrl(requestUrl)) {
             return "IOS";
@@ -982,6 +1014,7 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
 
         final int read = castNonNull(inputStream).read(buffer, offset, readLength);
         if (read == -1) {
+            rangeRecovery.checkEnd(bytesRead);
             return C.RESULT_END_OF_INPUT;
         }
 

@@ -249,7 +249,14 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         playerGestureListener = buildGestureListener();
         gestureDetector = new GestureDetector(context, playerGestureListener);
         binding.getRoot().setOnTouchListener(playerGestureListener);
+        binding.getRoot().bindTimeout(controlsVisibilityHandler, () -> {
+            if (player.getCurrentState() == STATE_PLAYING && !isSomePopupMenuVisible
+                    && isControlsVisible()) {
+                scheduleControlsAutoHide(true);
+            }
+        });
         binding.repeatButton.setOnClickListener(v -> onRepeatClicked());
+        binding.repeatButton.setOnLongClickListener(v -> RepeatPicker.show(v, player));
         binding.shuffleButton.setOnClickListener(v -> onShuffleClicked());
         binding.playPauseButton.setOnClickListener(makeOnClickListener(player::playPause));
         binding.playPreviousButton.setOnClickListener(
@@ -258,14 +265,12 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                 makeOnClickListener(() -> PlayerNavigationButtons.next(player)));
         binding.moreOptionsButton.setOnClickListener(
                 makeOnClickListener(this::onMoreOptionsClicked));
+        binding.shareShortcut.setOnClickListener(makeOnClickListener(
+                () -> binding.shareShortcut.shareCurrent(player)));
+        binding.copyPlaybackTime.setOnClickListener(makeOnClickListener(
+                () -> PlaybackLinkAction.copy(player)));
         binding.share.setOnClickListener(makeOnClickListener(this::onShareClicked));
-        binding.share.setOnLongClickListener(v -> {
-            if (player.getCurrentItem() == null) {
-                return false;
-            }
-            ShareUtils.copyToClipboard(context, player.getVideoUrlAtCurrentTime());
-            return true;
-        });
+        binding.share.setOnLongClickListener(v -> PlaybackLinkAction.copyCurrent(player));
         binding.fullScreenButton.setOnClickListener(makeOnClickListener(() -> {
             player.setRecovery();
             NavigationHelper.playOnMainPlayer(context,
@@ -306,10 +311,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                     binding.playerOverlays.setPadding(v.getPaddingLeft(), v.getPaddingTop(),
                             v.getPaddingRight(), v.getPaddingBottom());
 
-                    // If we added padding to the fast seek overlay, too, it would not go under the
-                    // system ui. Instead we apply negative margins equal to the window insets of
-                    // the opposite side, so that the view covers all of the player (overflowing on
-                    // some sides) and its center coincides with the center of other controls.
+                    // Opposite negative margins keep the overlay under system UI and centered.
                     final RelativeLayout.LayoutParams fastSeekParams = (RelativeLayout.LayoutParams)
                             binding.fastSeekOverlay.getLayoutParams();
                     fastSeekParams.leftMargin = -v.getPaddingRight();
@@ -337,9 +339,14 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         binding.playbackLiveSync.setOnClickListener(null);
         binding.playbackLiveSync.setOnLongClickListener(null);
         binding.getRoot().setOnTouchListener(null);
+        binding.getRoot().setOnInteractionChanged(null);
+        if (playerGestureListener != null) {
+            playerGestureListener.detach();
+        }
         playerGestureListener = null;
         gestureDetector = null;
         binding.repeatButton.setOnClickListener(null);
+        binding.repeatButton.setOnLongClickListener(null);
         binding.shuffleButton.setOnClickListener(null);
 
         binding.playPauseButton.setOnClickListener(null);
@@ -349,6 +356,8 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         binding.moreOptionsButton.setOnClickListener(null);
         binding.sponsorBlockContributeButton.setOnClickListener(null);
         binding.moreOptionsButton.setOnLongClickListener(null);
+        binding.copyPlaybackTime.setOnClickListener(null);
+        binding.shareShortcut.setOnClickListener(null);
         binding.share.setOnClickListener(null);
         binding.share.setOnLongClickListener(null);
         binding.fullScreenButton.setOnClickListener(null);
@@ -733,49 +742,43 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         showControlsThenHide();
     }
     //endregion
-    // Controls showing / hiding
     //region Controls showing / hiding
 
     public boolean isControlsVisible() {
         return binding != null && binding.playbackControlRoot.getVisibility() == View.VISIBLE;
     }
 
-    public void showControlsThenHide() {
+    private void prepareControls() {
         tvDirectionalSeek = false;
         updateFullscreenOverlayInsets();
         applyPlayerSeekBarColor();
-        if (DEBUG) {
-            Log.d(TAG, "showControlsThenHide() called");
-        }
-
         showOrHideButtons();
         showSystemUIPartially();
-
-        final boolean touch = binding.playbackControlRoot.isInTouchMode();
         controlsVisibilityHandler.removeCallbacksAndMessages(null);
-        showHideShadow(true, DEFAULT_CONTROLS_DURATION);
-        animate(binding.playbackControlRoot, true, DEFAULT_CONTROLS_DURATION,
+    }
+
+    public void showControlsThenHide() {
+        prepareControls();
+        final boolean touch = binding.playbackControlRoot.isInTouchMode();
+        final long fade = ControlFade.duration(player.getPrefs(), true,
+                DEFAULT_CONTROLS_DURATION);
+        showHideShadow(true, fade);
+        animate(binding.playbackControlRoot, true, fade,
                 AnimationType.ALPHA, 0, () -> scheduleControlsAutoHide(touch));
     }
 
     public void showControls(final long duration) {
-        tvDirectionalSeek = false;
         chapterOverlay.update();
-        updateFullscreenOverlayInsets();
-        applyPlayerSeekBarColor();
-        if (DEBUG) {
-            Log.d(TAG, "showControls() called");
-        }
-        showOrHideButtons();
-        showSystemUIPartially();
-        controlsVisibilityHandler.removeCallbacksAndMessages(null);
-        showHideShadow(true, duration);
-        animate(binding.playbackControlRoot, true, duration);
+        prepareControls();
+        final long fade = ControlFade.duration(player.getPrefs(), true, duration);
+        showHideShadow(true, fade);
+        animate(binding.playbackControlRoot, true, fade);
     }
 
     private void scheduleControlsAutoHide(final boolean touch) {
-        final long delay = PlayerControlsTimeout.delayMillis(context, player.getPrefs(), touch);
-        if (delay >= 0) {
+        final long delay = PlayerControlsTimeout.delayMillis(context, player.getPrefs(), touch,
+                binding.secondaryControls.getVisibility() == View.VISIBLE);
+        if (delay >= 0 && !binding.getRoot().isInteracting() && !isSomePopupMenuVisible) {
             hideControls(DEFAULT_CONTROLS_DURATION, delay);
         } else {
             controlsVisibilityHandler.removeCallbacksAndMessages(null);
@@ -783,18 +786,17 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     }
 
     public void hideControls(final long duration, final long delay) {
-        if (DEBUG) {
-            Log.d(TAG, "hideControls() called with: duration = [" + duration
-                    + "], delay = [" + delay + "]");
-        }
-
         showOrHideButtons();
 
         controlsVisibilityHandler.removeCallbacksAndMessages(null);
         controlsVisibilityHandler.postDelayed(() -> {
+            if (delay > 0 && (binding.getRoot().isInteracting() || isSomePopupMenuVisible)) {
+                return;
+            }
             tvDirectionalSeek = false;
-            showHideShadow(false, duration);
-            animate(binding.playbackControlRoot, false, duration, AnimationType.ALPHA,
+            final long fade = ControlFade.duration(player.getPrefs(), false, duration);
+            showHideShadow(false, fade);
+            animate(binding.playbackControlRoot, false, fade, AnimationType.ALPHA,
                     0, this::hideSystemUIIfNeeded);
         }, delay);
     }
@@ -805,10 +807,13 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         animate(binding.playerBottomShadow, show, duration, AnimationType.ALPHA, 0, null);
     }
 
+    protected void refreshChapterActions() {
+        chapterOverlay.update();
+    }
+
     protected void showOrHideButtons() {
-        if (this instanceof MainPlayerUi) {
-            PortraitPlayerActions.apply(binding.secondaryControls);
-        }
+        PlaybackLinkAction.update(player, binding.copyPlaybackTime);
+        PortraitPlayerActions.apply(binding.secondaryControls);
         PlayerNavigationButtons.updateVisibility(player, binding);
     }
 
@@ -1724,8 +1729,10 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                 return;
             }
             controlsVisibilityHandler.removeCallbacksAndMessages(null);
-            showHideShadow(true, DEFAULT_CONTROLS_DURATION);
-            animate(binding.playbackControlRoot, true, DEFAULT_CONTROLS_DURATION,
+            final long fade = ControlFade.duration(player.getPrefs(), true,
+                    DEFAULT_CONTROLS_DURATION);
+            showHideShadow(true, fade);
+            animate(binding.playbackControlRoot, true, fade,
                     AnimationType.ALPHA, 0, () -> {
                         if (player.getCurrentState() == STATE_PLAYING && !isSomePopupMenuVisible) {
                             if (v == binding.playPauseButton
@@ -1848,14 +1855,14 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         if (item == null) {
             return;
         }
-        final java.util.function.Supplier<String> timestamped =
-                () -> CurrentPlaybackShare.timestampedUrlForItem(player, item);
+        final java.util.function.Supplier<String> timestamped = () ->
+                CurrentPlaybackShare.timestampedUrlForItem(player, item);
         final Runnable share = () -> {
             final String url = timestamped.get();
             ShareUtils.shareText(context, item.getTitle(), url == null ? item.getUrl() : url,
                     ExtractorImageCompat.thumbnailImages(item));
         };
-        if (timestamped.get() == null) {
+        if (PlaybackShareMenu.direct(context) || timestamped.get() == null) {
             share.run();
         } else {
             showPopupMenu(PlaybackShareMenu.create(binding.share, share, timestamped),

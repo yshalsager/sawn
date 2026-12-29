@@ -499,6 +499,8 @@ public class DownloadManagerService extends Service {
                 streamInfo.getUrl(), kind, ps);
         mission.title = Objects.toString(streamInfo.getName(), "");
         mission.uploader = Objects.toString(streamInfo.getUploaderName(), "");
+        mission.channelUrl = streamInfo.getUploaderUrl();
+        mission.channelServiceId = streamInfo.getServiceId();
         mission.description = streamInfo.getDescription() == null
                 ? "" : Objects.toString(streamInfo.getDescription().getContent(), "");
         mission.uploadDate = streamInfo.getUploadDate() == null

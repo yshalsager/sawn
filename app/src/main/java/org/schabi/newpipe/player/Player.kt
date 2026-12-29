@@ -190,7 +190,7 @@ class Player(
     private var activeTrackSelector: DefaultTrackSelector? = null
     private var activeLoadController: LoadController? = null
     private val bandwidthMeter = DefaultBandwidthMeter.Builder(appContext).build()
-    private val dataSource = PlayerDataSource(appContext, bandwidthMeter)
+    private val dataSource = PlayerDataSource(appContext, bandwidthMeter) { historyController.isPrivate() }
     private val playerVisualizerAudioProcessor = VisualizerAudioProcessor()
     private val renderFactory: CustomRenderersFactory = CustomRenderersFactory(
         appContext,
@@ -278,10 +278,13 @@ class Player(
     private fun qualityResolver() = object : VideoPlaybackResolver.QualityResolver {
         override fun getDefaultResolutionIndex(
             sortedVideos: MutableList<VideoStream>
-        ): Int = if (videoPlayerSelected()) {
-            ListHelper.getDefaultResolutionIndex(appContext, sortedVideos)
-        } else {
-            ListHelper.getPopupDefaultResolutionIndex(appContext, sortedVideos)
+        ): Int {
+            val selected = if (videoPlayerSelected()) {
+                ListHelper.getDefaultResolutionIndex(appContext, sortedVideos)
+            } else {
+                ListHelper.getPopupDefaultResolutionIndex(appContext, sortedVideos)
+            }
+            return org.schabi.newpipe.player.resolver.CodecOrder.select(appContext, sortedVideos, selected)
         }
 
         override fun getOverrideResolutionIndex(
@@ -296,7 +299,8 @@ class Player(
         override fun getAutoFallbackResolutionIndex(
             sortedVideos: MutableList<VideoStream>
         ): Int {
-            return ListHelper.getAutoResolutionFallbackIndex(appContext, sortedVideos)
+            val selected = ListHelper.getAutoResolutionFallbackIndex(appContext, sortedVideos)
+            return org.schabi.newpipe.player.resolver.CodecOrder.select(appContext, sortedVideos, selected)
         }
 
         override fun isDefaultAutoQuality(): Boolean {
@@ -355,6 +359,7 @@ class Player(
     }
 
     fun initPlayback(queue: PlayQueue, playOnReady: Boolean) {
+        cancelFiniteRepeats()
         queueRecovery.checkpoint(true)
         lifecycleController.initPlayback(queue, playOnReady)
     }
@@ -394,6 +399,7 @@ class Player(
         if (org.schabi.newpipe.BuildConfig.DEBUG) {
             org.schabi.newpipe.player.diagnostics.ProcessPerformanceDiagnostics.engineDetached(media3Player)
         }
+        finiteRepeats.clear()
         media3Player = null
     }
 
@@ -544,9 +550,26 @@ class Player(
     val repeatMode: Int
         get() = queueModeController.getRepeatMode()
 
-    fun cycleNextRepeatMode() = queueModeController.cycleNextRepeatMode()
+    internal val finiteRepeats = FiniteRepeats()
 
-    override fun onRepeatModeChanged(repeatMode: Int) = queueModeController.onRepeatModeChanged(repeatMode)
+    internal val hasFiniteRepeat: Boolean
+        get() = finiteRepeats.remaining > 0
+
+    fun cycleNextRepeatMode() {
+        if (finiteRepeats.remaining > 0) cancelFiniteRepeats() else queueModeController.cycleNextRepeatMode()
+    }
+
+    private fun cancelFiniteRepeats() {
+        if (finiteRepeats.remaining > 0) {
+            finiteRepeats.clear()
+            media3Player?.repeatMode = Media3Player.REPEAT_MODE_OFF
+        }
+    }
+
+    override fun onRepeatModeChanged(repeatMode: Int) {
+        if (repeatMode != Media3Player.REPEAT_MODE_ONE) finiteRepeats.clear()
+        queueModeController.onRepeatModeChanged(repeatMode)
+    }
 
     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = queueModeController.onShuffleModeEnabledChanged(shuffleModeEnabled)
 
@@ -556,6 +579,9 @@ class Player(
 
     val isMuted: Boolean
         get() = audioController.isMuted
+
+    internal val outputMuted: Boolean
+        get() = audioController.outputMuted
 
     val hasChannelMuteIdentity: Boolean
         get() = audioController.hasChannelMuteIdentity
@@ -625,7 +651,7 @@ class Player(
         val exoPlayer = media3Player ?: return
         val equalizerHeadroom = audioController.equalizerHeadroomMultiplier
         exoPlayer.volume = audioController.volume.effectiveVolume(
-            audioController.isMuted,
+            outputMuted,
             sleepTimerController.volumeMultiplier,
             equalizerHeadroom
         )
@@ -657,6 +683,13 @@ class Player(
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         pauseForMissingVpn()
+        if (finiteRepeats.remaining > 0) {
+            if (reason != Media3Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || mediaItem == null) {
+                cancelFiniteRepeats()
+            } else if (finiteRepeats.consume()) {
+                media3Player?.repeatMode = Media3Player.REPEAT_MODE_OFF
+            }
+        }
         audioController.onMediaItemTransition(mediaItem)
         radioNowPlayingController.synchronize()
     }
@@ -690,6 +723,7 @@ class Player(
     override fun onCues(cueGroup: CueGroup) = media3ListenerController.onCues(cueGroup)
 
     override fun onPlayerError(error: PlaybackException) {
+        cancelFiniteRepeats()
         protection.onError()
         learningQueueStart.cancelIdlePreparation()
         radioNowPlayingController.clearTrack()
@@ -789,6 +823,7 @@ class Player(
         get() = metadataController.thumbnail()
 
     fun selectQueueItem(item: PlayQueueItem) {
+        cancelFiniteRepeats()
         val queue = activePlayQueue ?: return
         val exoPlayer = media3Player ?: return
         val index = queue.indexOf(item)
@@ -808,6 +843,7 @@ class Player(
     }
 
     override fun onPlayQueueEdited() {
+        cancelFiniteRepeats()
         sleepTimerController.onQueueEdited()
         notifyPlaybackUpdateToListeners()
         notifySleepTimerUpdateToListeners()

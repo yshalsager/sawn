@@ -13,11 +13,13 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import org.schabi.newpipe.R
+import org.schabi.newpipe.network.ActiveProxyDiagnostics
 import org.schabi.newpipe.network.AppProxySelector
 import org.schabi.newpipe.network.SavedProxyActivation
 import org.schabi.newpipe.network.SavedProxyEndpoint
 import org.schabi.newpipe.network.SavedProxyEndpointStore
 import org.schabi.newpipe.network.SavedProxyLatency
+import org.schabi.newpipe.network.SocksConnectionProbe
 
 internal object SavedProxyManagement {
     @JvmStatic
@@ -33,6 +35,41 @@ internal object SavedProxyManagement {
             }
         }
         fragment.preferenceScreen.addPreference(entry)
+        val diagnostic = Preference(fragment.requireContext()).apply {
+            key = "test_active_proxy"
+            setTitle(R.string.active_proxy_test_title)
+            setSummary(R.string.active_proxy_test_summary)
+            isPersistent = false
+            setOnPreferenceClickListener {
+                testActive(fragment)
+                true
+            }
+        }
+        fragment.preferenceScreen.addPreference(diagnostic)
+    }
+
+    private fun testActive(fragment: PreferenceFragmentCompat) {
+        val context = fragment.requireContext()
+        val app = context.applicationContext
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.active_proxy_test_title)
+            .setMessage(R.string.active_proxy_test_summary)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                var result: ActiveProxyDiagnostics.Result = ActiveProxyDiagnostics.Result.NotConfigured
+                work(fragment, { result = ActiveProxyDiagnostics.measure(app) }) {
+                    val message = when (val measured = result) {
+                        ActiveProxyDiagnostics.Result.NotConfigured -> context.getString(R.string.active_proxy_not_configured)
+                        ActiveProxyDiagnostics.Result.SocksIncompatibleWithRequiredVpn -> context.getString(R.string.active_proxy_socks_require_vpn)
+                        is ActiveProxyDiagnostics.Result.Measured -> latencyLabel(context, measured.latency)
+                    }
+                    MaterialAlertDialogBuilder(context)
+                        .setTitle(R.string.active_proxy_test_title)
+                        .setMessage(message)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }
+            }.show()
     }
 
     private fun work(fragment: PreferenceFragmentCompat, action: () -> Unit, done: () -> Unit) {
@@ -147,6 +184,14 @@ internal object SavedProxyManagement {
 
     private fun latencyLabel(context: android.content.Context, result: SavedProxyLatency.Result): String = when (result) {
         is SavedProxyLatency.Result.Connected -> context.getString(R.string.saved_proxy_latency_ms, result.millis)
+
+        is SavedProxyLatency.Result.Socks -> when (result.outcome) {
+            SocksConnectionProbe.Outcome.CONNECTED -> context.getString(R.string.active_socks_connected, result.millis)
+            SocksConnectionProbe.Outcome.AUTH_REQUIRED -> context.getString(R.string.active_socks_auth)
+            SocksConnectionProbe.Outcome.REJECTED -> context.getString(R.string.active_socks_rejected)
+            SocksConnectionProbe.Outcome.INVALID_REPLY -> context.getString(R.string.active_socks_invalid)
+        }
+
         SavedProxyLatency.Result.Unavailable -> context.getString(R.string.saved_proxy_latency_unavailable)
     }
 

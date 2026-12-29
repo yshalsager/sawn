@@ -367,7 +367,7 @@ public abstract class PlayQueue implements Serializable {
     public void enqueueNext(@NonNull final PlayQueueItem item, final boolean skipIfSame) {
         final int currentIndex = getIndex();
         // if the next item is the same item as the one we want to enqueue, skip if flag is true
-        if (skipIfSame && item.isSameItem(getItem(currentIndex + 1))) {
+        if (skipIfSame && LazyQueueItems.matchesStreamAt(streams, currentIndex + 1, item)) {
             return;
         }
         append(List.of(item));
@@ -425,14 +425,16 @@ public abstract class PlayQueue implements Serializable {
             queueIndex.set(0);
         }
 
-        if (backup != null) {
-            backup.remove(getItem(removeIndex));
-        }
+        if (!LazyQueueItems.removeDormantQueueItem(streams, backup, removeIndex)) {
+            if (backup != null) {
+                backup.remove(getItem(removeIndex));
+            }
 
-        final PlayQueueItem removed = streams.remove(removeIndex);
-        if (!streams.contains(removed)) {
-            // A removed item may have been visited more than once.
-            history.removeAll(Collections.singleton(removed));
+            final PlayQueueItem removed = streams.remove(removeIndex);
+            if (!streams.contains(removed)) {
+                // A removed item may have been visited more than once.
+                history.removeAll(Collections.singleton(removed));
+            }
         }
         final PlayQueueItem selected = getItem();
         if (selected != null && (history.isEmpty()
@@ -472,9 +474,7 @@ public abstract class PlayQueue implements Serializable {
             queueIndex.incrementAndGet();
         }
 
-        final PlayQueueItem playQueueItem = streams.remove(source);
-        playQueueItem.setAutoQueued(false);
-        streams.add(target, playQueueItem);
+        LazyQueueItems.moveQueueItem(streams, source, target);
         broadcast(new MoveEvent(source, target));
     }
 
@@ -672,6 +672,10 @@ public abstract class PlayQueue implements Serializable {
         if (other == null) {
             return false;
         }
+        if ((this instanceof HistoryPlayQueue || other instanceof HistoryPlayQueue)
+                && !HistoryPlayQueue.sameSelection(this, other)) {
+            return false;
+        }
         if (!Objects.equals(learningPlaylistContext, other.learningPlaylistContext)) {
             return false;
         }
@@ -705,6 +709,28 @@ public abstract class PlayQueue implements Serializable {
 
     public boolean isDisposed() {
         return disposed;
+    }
+
+    // Keep the existing serialized PlayQueue fields and method signatures unchanged.
+    static final class HistoryPages {
+        private HistoryPages() { }
+
+        static void prepend(final PlayQueue queue, final List<PlayQueueItem> page) {
+            synchronized (queue) {
+                final int oldIndex = queue.getIndex();
+                if (queue.backup != null) {
+                    queue.backup.addAll(0, page);
+                    final List<PlayQueueItem> shuffled = new ArrayList<>(page);
+                    Collections.shuffle(shuffled);
+                    queue.streams.addAll(shuffled);
+                    queue.broadcast(new AppendEvent(page.size()));
+                } else {
+                    queue.streams.addAll(0, page);
+                    queue.queueIndex.addAndGet(page.size());
+                    queue.broadcast(new ReorderEvent(oldIndex, queue.getIndex()));
+                }
+            }
+        }
     }
     /*//////////////////////////////////////////////////////////////////////////
     // Rx Broadcast

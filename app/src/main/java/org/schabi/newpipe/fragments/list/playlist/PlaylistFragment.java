@@ -306,6 +306,16 @@ public class PlaylistFragment extends BaseListInfoFragment<StreamInfoItem, Playl
     @Override
     public void onPrepareOptionsMenu(@NonNull final Menu menu) {
         super.onPrepareOptionsMenu(menu);
+        final MenuItem shuffle = menu.findItem(R.id.menu_item_shuffle_playlist);
+        if (shuffle != null) {
+            shuffle.setEnabled(currentInfo != null && infoListAdapter != null
+                    && infoListAdapter.getItemsList().stream()
+                    .filter(StreamInfoItem.class::isInstance).limit(2).count() > 1);
+        }
+        final MenuItem cloneItem = menu.findItem(R.id.menu_item_clone_playlist);
+        if (cloneItem != null) {
+            cloneItem.setEnabled(currentInfo != null && playlistSaveController != null);
+        }
         menu.findItem(R.id.menu_item_learning_review).setVisible(
                 LearningDifficulty.isEnabled(requireContext())
                         && learningContentManager.isRemotePlaylistMarked(serviceId, url));
@@ -398,6 +408,16 @@ public class PlaylistFragment extends BaseListInfoFragment<StreamInfoItem, Playl
 
     @Override
     public boolean onOptionsItemSelected(final MenuItem item) {
+        if (item.getItemId() == R.id.menu_item_shuffle_playlist) {
+            if (currentInfo != null) {
+                final PlayQueue queue = getPlayQueue();
+                if (queue.size() > 1) {
+                    queue.shuffleFromStart();
+                    NavigationHelper.playOnMainPlayer(requireContext(), queue, false);
+                }
+            }
+            return true;
+        }
         if (item.getItemId() == R.id.menu_item_learning_review) {
             LearningReviewDialog.show(getParentFragmentManager(),
                     LearningContentManager.remotePlaylistSourceId(serviceId, url),
@@ -420,6 +440,10 @@ public class PlaylistFragment extends BaseListInfoFragment<StreamInfoItem, Playl
                     ? List.of() : ExtractorImageCompat.thumbnailImages(currentInfo));
         } else if (itemId == R.id.menu_item_bookmark) {
             onBookmarkClicked();
+        } else if (itemId == R.id.menu_item_clone_playlist) {
+            if (currentInfo != null && playlistSaveController != null) {
+                playlistSaveController.clonePlaylist(currentInfo, unfilteredItems);
+            }
         } else if (itemId == R.id.menu_item_append_playlist) {
             if (currentInfo != null && playlistSaveController != null) {
                 playlistSaveController.start(currentInfo, unfilteredItems);
@@ -707,7 +731,8 @@ public class PlaylistFragment extends BaseListInfoFragment<StreamInfoItem, Playl
     }
 
     private String effectiveStreamFilters() {
-        return ListControlsHeader.effectiveSelection(selectedStreamFilters, quickFiltersEnabled);
+        return ListControlsHeader.effectiveSelection(selectedStreamFilters,
+                quickFiltersEnabled && ListControlsHeader.globallyEnabled(getContext()));
     }
 
     private boolean filterNeedsStreamStates() {
@@ -987,13 +1012,15 @@ public class PlaylistFragment extends BaseListInfoFragment<StreamInfoItem, Playl
         }
 
         final int drawable = playlistEntity == null
-                ? R.drawable.ic_playlist_add : R.drawable.ic_playlist_add_check;
+                ? R.drawable.ic_bookmark_outline : R.drawable.ic_bookmark;
 
         final int titleRes = playlistEntity == null
                 ? R.string.bookmark_playlist : R.string.unbookmark_playlist;
 
         playlistBookmarkButton.setIcon(drawable);
         playlistBookmarkButton.setTitle(titleRes);
+        androidx.core.view.MenuItemCompat.setContentDescription(playlistBookmarkButton,
+                getString(titleRes));
         playlistBookmarkButton.setEnabled(BookmarkButtonState.isEnabled(
                 isBookmarkButtonReady != null && isBookmarkButtonReady.get(),
                 playlistEntity != null,

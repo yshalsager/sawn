@@ -420,7 +420,7 @@
 
                     </LinearLayout>
 
-                    <org.schabi.newpipe.player.ui.SecondaryControlsScrollView
+                    <org.schabi.newpipe.player.ui.ExpandedControlsScrollView
                         android:id="@+id/secondaryControls"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -441,6 +441,20 @@
                             android:layout_height="wrap_content"
                             android:gravity="top"
                             android:orientation="horizontal">
+
+                            <androidx.appcompat.widget.AppCompatImageButton
+                                android:id="@+id/popupBackgroundButton"
+                                android:layout_width="48dp"
+                                android:layout_height="48dp"
+                                android:layout_marginEnd="8dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="@string/switch_to_background"
+                                android:focusable="true"
+                                android:padding="@dimen/player_main_icon_buttons_padding"
+                                android:scaleType="fitCenter"
+                                android:src="@drawable/ic_headset"
+                                android:visibility="gone"
+                                app:tint="@color/white" />
 
                             <org.schabi.newpipe.player.ui.PlayerActionTextView
                                 android:id="@+id/resizeTextView"
@@ -596,6 +610,30 @@
                                 android:src="@drawable/ic_share"
                                 app:tint="@color/white"
                                 tools:ignore="RtlHardcoded" />
+
+                            <org.schabi.newpipe.player.ui.PlayerActionImageButton
+                                android:id="@+id/copy_playback_time"
+                                android:layout_width="48dp"
+                                android:layout_height="48dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="@string/copy_timestamped_link"
+                                android:focusable="true"
+                                android:padding="@dimen/player_main_icon_buttons_padding"
+                                android:src="@drawable/ic_link"
+                                android:visibility="gone"
+                                app:tint="@color/white" />
+
+                            <org.schabi.newpipe.util.external_communication.ShareShortcutButton
+                                android:id="@+id/share_shortcut"
+                                android:layout_width="48dp"
+                                android:layout_height="48dp"
+                                android:layout_gravity="center_vertical"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="@string/share"
+                                android:focusable="true"
+                                android:padding="10dp"
+                                android:scaleType="fitCenter"
+                                android:visibility="gone" />
 
                             <org.schabi.newpipe.player.ui.PlayerActionImageButton
                                 android:id="@+id/videoScreenshotButton"
@@ -837,7 +875,7 @@
                                 tools:visibility="visible" />
 
                         </LinearLayout>
-                    </org.schabi.newpipe.player.ui.SecondaryControlsScrollView>
+                    </org.schabi.newpipe.player.ui.ExpandedControlsScrollView>
 
                     <org.schabi.newpipe.views.NewPipeTextView
                         android:id="@+id/sleepTimerCountdown"
@@ -1277,11 +1315,26 @@
 
             </RelativeLayout>
 
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/autoplayPreview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_below="@id/itemsListControl"
+                android:minHeight="48dp"
+                android:paddingHorizontal="12dp"
+                android:gravity="center_vertical"
+                android:maxLines="2"
+                android:ellipsize="end"
+                android:focusable="true"
+                android:background="?attr/selectableItemBackground"
+                android:textAppearance="@style/TextAppearance.Material3.BodyMedium"
+                android:visibility="gone" />
+
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/itemsList"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:layout_below="@id/itemsListControl"
+                android:layout_below="@id/autoplayPreview"
                 android:clipToPadding="false"
                 android:paddingBottom="8dp"
                 android:scrollbars="vertical"

@@ -33,7 +33,6 @@ import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.ActionBar;
 import androidx.core.graphics.Insets;
-import androidx.core.view.MenuItemCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
@@ -63,6 +62,7 @@ import org.schabi.newpipe.local.search.ContextualSearchable;
 import org.schabi.newpipe.local.subscription.SubscriptionActionsHost;
 import org.schabi.newpipe.local.subscription.SubscriptionNavigationActions;
 import org.schabi.newpipe.player.gesture.CustomBottomSheetBehavior;
+import org.schabi.newpipe.settings.tabs.HomeNavigationMenu;
 import org.schabi.newpipe.settings.tabs.HomeNavigationMode;
 import org.schabi.newpipe.settings.tabs.HomeNavigationModeResolver;
 import org.schabi.newpipe.settings.tabs.HomeStartupTab;
@@ -79,6 +79,7 @@ import org.schabi.newpipe.profiles.ProfileManager;
 import org.schabi.newpipe.util.DeviceUtils;
 import org.schabi.newpipe.util.KeyboardUtil;
 import org.schabi.newpipe.util.NavigationHelper;
+import org.schabi.newpipe.util.OpenServiceLinkDialog;
 import org.schabi.newpipe.util.ServiceHelper;
 import org.schabi.newpipe.util.ServiceSearchSupport;
 import org.schabi.newpipe.util.VimeoSearchSetupDialog;
@@ -239,6 +240,9 @@ public class MainFragment extends BaseFragment
     @Override
     public void onResume() {
         super.onResume();
+        if (binding != null) {
+            LiquidMotion.bindPageTransitions(binding.pager);
+        }
 
         final boolean navigationChanged = selectMainNavigation();
 
@@ -329,6 +333,7 @@ public class MainFragment extends BaseFragment
         stopObservingHomeGroupIcons();
         contextualSearchHandler.removeCallbacksAndMessages(null);
         if (binding != null) {
+            LiquidMotion.clearPageTransitions(binding.pager);
             ViewCompat.setOnApplyWindowInsetsListener(binding.getRoot(), null);
         }
         contextualSearchImeBottomInset = 0;
@@ -417,6 +422,11 @@ public class MainFragment extends BaseFragment
                     && !hasFloatingSubscriptionSearch());
         }
 
+        if (prefersGlobalSearch() && getCurrentContextualSearchable() instanceof FeedFragment
+                && ownsMainNavigation() && !contextualSearchOpen) {
+            menu.add(Menu.NONE, R.id.action_search_feed, Menu.NONE, R.string.search_this_feed)
+                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+        }
         updateContextualSearchToolbar(false);
 
         final ActionBar supportActionBar = activity.getSupportActionBar();
@@ -427,6 +437,11 @@ public class MainFragment extends BaseFragment
 
     @Override
     public boolean onOptionsItemSelected(final MenuItem item) {
+        if (item.getItemId() == R.id.action_search_feed && ownsMainNavigation()
+                && getCurrentContextualSearchable() instanceof FeedFragment feed) {
+            openContextualSearch(feed);
+            return true;
+        }
         if (item.getItemId() == R.id.action_search) {
             performConfiguredSearchAction();
             return true;
@@ -596,6 +611,12 @@ public class MainFragment extends BaseFragment
                 requireContext(), () -> tabsList, () -> {
                     if (binding != null && isAdded()) {
                         updateTabsIconAndDescription();
+                        updateBottomNavigationItems();
+                        final int current = binding.pager.getCurrentItem();
+                        if (ownsMainNavigation() && current >= 0 && current < tabsList.size()
+                                && tabsList.get(current) instanceof Tab.FeedGroupTab) {
+                            updateTitleForTab(current);
+                        }
                     }
                 });
     }
@@ -639,8 +660,7 @@ public class MainFragment extends BaseFragment
         }
         if (activity instanceof MainActivity mainActivity
                 && mainActivity.claimHomeNavigation(mainNavigationOwner)) {
-            // Both views are shared with the previous Home and Search. A new owner must
-            // populate its own menu and listeners even when the same bar is selected.
+            // Always replace listeners. Only an unchanged Home menu may survive ownership.
             clearMainNavigation(bottomNavigationView);
             clearMainNavigation(navigationRailView);
             bottomNavigation = null;
@@ -710,7 +730,7 @@ public class MainFragment extends BaseFragment
         LiquidMotion.clearNavigation(navigation);
         navigation.setOnItemSelectedListener(null);
         navigation.setOnItemReselectedListener(null);
-        navigation.getMenu().clear();
+        HomeNavigationMenu.clearForeignItems(navigation);
         navigation.setTag(Boolean.FALSE);
         navigation.setAlpha(1.0f);
         navigation.setTranslationX(0.0f);
@@ -914,13 +934,13 @@ public class MainFragment extends BaseFragment
         final String query = ContextualSearchHelper.normalizeQuery(
                 contextualSearchEditText == null ? "" : contextualSearchEditText.getText());
         try {
-            if (VimeoSearchSetupDialog.showIfRequired(getFM(),
-                    ServiceHelper.getSelectedServiceId(activity), query)) {
+            final int serviceId = ServiceHelper.getSelectedServiceId(activity);
+            if (OpenServiceLinkDialog.openVimeoLinkIfPresent(activity, serviceId, query)
+                    || VimeoSearchSetupDialog.showIfRequired(getFM(), serviceId, query)) {
                 return;
             }
             closeContextualSearch();
-            NavigationHelper.openSearchFragment(getFM(),
-                    ServiceHelper.getSelectedServiceId(activity), query);
+            NavigationHelper.openSearchFragment(getFM(), serviceId, query);
         } catch (final Exception e) {
             ErrorUtil.showUiErrorSnackbar(this, "Opening search fragment", e);
         }
@@ -986,29 +1006,25 @@ public class MainFragment extends BaseFragment
             return;
         }
 
-        final Menu menu = bottomNavigation.getMenu();
-        menu.clear();
         if (homeTabPresentation == null || tabsList.size() > getNavigationItemLimit()) {
+            bottomNavigation.getMenu().clear();
             return;
         }
-        HomeTabAccentBinder.prepareNavigation(bottomNavigation, homeTabPresentation.getColors());
+        final List<HomeNavigationMenu.Entry> entries = new ArrayList<>();
 
         for (int i = 0; i < tabsList.size(); i++) {
             final Tab tab = tabsList.get(i);
             final String tabName = tab.getTabName(requireContext());
             final String customLabel = homeTabPresentation.getLabels().get(i);
-            final MenuItem item = menu.add(Menu.NONE, getBottomNavigationItemId(i), i,
-                    customLabel == null
-                            ? getBottomNavigationDisplayLabel(tab, tabName) : customLabel);
-            if (getNavigationPresentationMode() != HomeTabPresentation.DisplayMode.TEXT_ONLY) {
-                item.setIcon(getSafeTabIconRes(tab));
-            }
-            HomeTabAccentBinder.bindNavigationItem(bottomNavigation, item,
-                    homeTabPresentation.getColors().get(i));
-            item.setCheckable(true);
-            MenuItemCompat.setContentDescription(item,
-                    customLabel == null ? tabName : customLabel);
+            final int iconRes = getNavigationPresentationMode()
+                    == HomeTabPresentation.DisplayMode.TEXT_ONLY ? 0 : getSafeTabIconRes(tab);
+            entries.add(new HomeNavigationMenu.Entry(getBottomNavigationItemId(i),
+                    customLabel == null ? getBottomNavigationDisplayLabel(tab, tabName)
+                            : customLabel,
+                    customLabel == null ? tabName : customLabel, iconRes,
+                    homeTabPresentation.getColors().get(i)));
         }
+        HomeNavigationMenu.render(bottomNavigation, entries);
 
         updateBottomNavigationSelection(binding.pager.getCurrentItem());
         scheduleBottomNavigationRemeasure();

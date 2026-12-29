@@ -90,6 +90,9 @@ import io.reactivex.rxjava3.schedulers.Schedulers;
 import us.shandian.giga.get.DownloadMission;
 import us.shandian.giga.get.FinishedMission;
 import org.schabi.newpipe.download.DownloadCaptionGrouping;
+import org.schabi.newpipe.download.imports.ImportedDownload;
+import org.schabi.newpipe.download.imports.ImportedDownloads;
+import org.schabi.newpipe.profiles.ProfileManager;
 import us.shandian.giga.get.MetadataOnlyFinishedMission;
 import us.shandian.giga.get.Mission;
 import us.shandian.giga.get.MissionRecoveryInfo;
@@ -173,6 +176,7 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
         if (view instanceof ViewHolderHeader) return;
         ViewHolderItem h = (ViewHolderItem) view;
 
+        h.channel.clear();
         org.schabi.newpipe.util.image.VideoFrameThumbnails.clear(h.icon);
 
         if (h.item.mission instanceof DownloadMission) {
@@ -211,6 +215,7 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
 
         ViewHolderItem h = (ViewHolderItem) view;
         h.item = item;
+        h.channel.bind(item.mission, compositeDisposable);
 
         Utility.FileType type = Utility.getFileType(item.mission.kind, item.mission.storage.getName());
         String title = null;
@@ -272,7 +277,7 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
             String length = Utility.formatBytes(mission.getLength());
             if (mission.running && !mission.isPsRunning()) length += " --.- kB/s";
 
-            h.size.setText(formatMetadataSummary(mission, length));
+            h.size.setText(length);
             h.pause.setTitle(mission.unknownLength ? R.string.stop : R.string.pause);
             updateProgress(h);
             mPendingDownloadsItems.add(h);
@@ -282,17 +287,18 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
             h.progress.setMarquee(false);
             h.status.setText(R.string.download_remote_status);
             h.progress.setProgress(0.0f);
-            h.size.setText(formatMetadataSummary(item.mission, Utility.formatBytes(item.mission.length)));
+            h.size.setText(Utility.formatBytes(item.mission.length));
 
             h.date.setText(formatMissionDate(item.mission.timestamp));
         } else {
             h.progress.setMarquee(false);
-            h.status.setText("100%");
+            if (item.mission instanceof ImportedDownload) {
+                h.status.setText(R.string.download_import_status);
+            } else {
+                h.status.setText("100%");
+            }
             h.progress.setProgress(1.0f);
-            h.size.setText(formatMetadataSummary(
-                    item.mission,
-                    Utility.formatBytes(item.mission.length)
-            ));
+            h.size.setText(item.mission.length < 0 ? "" : Utility.formatBytes(item.mission.length));
 
             h.date.setText(formatMissionDate(item.mission.timestamp));
         }
@@ -303,17 +309,6 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
                 DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault())
                         .format(new Date(timestamp)));
     }
-
-    private String formatMetadataSummary(@NonNull Mission mission, @NonNull String size) {
-        String uploader = null;
-        if (mission instanceof DownloadMission) {
-            uploader = ((DownloadMission) mission).uploader;
-        } else if (mission instanceof FinishedMission) {
-            uploader = ((FinishedMission) mission).uploader;
-        }
-        return uploader == null || uploader.isEmpty() ? size : uploader + " • " + size;
-    }
-
     @Override
     public int getItemCount() {
         return mIterator.getOldListSize();
@@ -513,7 +508,8 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
     private boolean checkInvalidFile(@NonNull Mission mission) {
         if (mission.storage.existsAsFile()) return false;
 
-        Toast.makeText(mContext, R.string.missing_file, Toast.LENGTH_SHORT).show();
+        Toast.makeText(mContext, mission instanceof ImportedDownload
+                ? R.string.download_import_missing : R.string.missing_file, Toast.LENGTH_LONG).show();
         return true;
     }
 
@@ -682,6 +678,7 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
                 FinishedMission mission = mIterator.getItem(i).mission instanceof FinishedMission
                         && !(mIterator.getItem(i).mission
                         instanceof MetadataOnlyFinishedMission)
+                        && !(mIterator.getItem(i).mission instanceof ImportedDownload)
                         ? (FinishedMission) mIterator.getItem(i).mission : null;
                 if (mission != null) {
                     mIterator.hide(mission);
@@ -729,6 +726,13 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
         if (h.item == null) return true;
 
         int id = option.getItemId();
+        if (h.item.mission instanceof ImportedDownload imported) {
+            if (id == R.id.delete || id == R.id.delete_entry) {
+                confirmRemoval(imported);
+                return true;
+            }
+            if (id == R.id.source || id == R.id.download_on_device) return true;
+        }
         DownloadMission mission = h.item.mission instanceof DownloadMission ? (DownloadMission) h.item.mission : null;
         MetadataOnlyFinishedMission metadataMission =
                 h.item.mission instanceof MetadataOnlyFinishedMission
@@ -956,7 +960,48 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
         refreshCaptionCounts();
         mDeleter.resume();
         refreshSyncedDownloadMetadata();
+        refreshImportedDownloads();
         HandlerCompat.postDelayed(mHandler, this::updater, UPDATER, 0);
+    }
+
+    private long importGeneration;
+    private String importOwner;
+
+    public void refreshImportedDownloads() {
+        final long generation = ++importGeneration;
+        final String owner = ProfileManager.getActiveProfileId(mContext);
+        if (importOwner != null && !importOwner.equals(owner)) {
+            mIterator.setImportedDownloads(java.util.Collections.emptyList());
+            applyChanges();
+        }
+        importOwner = owner;
+        compositeDisposable.add(Single.fromCallable(() -> ImportedDownloads.load(
+                        mContext, owner, mDownloadManager.importSnapshot()))
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(items -> {
+                    if (generation == importGeneration
+                            && owner.equals(ProfileManager.getActiveProfileId(mContext))) {
+                        mIterator.setImportedDownloads(items);
+                        applyChanges();
+                    }
+                }, error -> Log.w(TAG, "Could not load imported files", error)));
+    }
+
+    private void confirmRemoval(final ImportedDownload item) {
+        new MaterialAlertDialogBuilder(mContext)
+                .setMessage(mContext.getString(R.string.download_import_remove_confirm,
+                        item.displayName))
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.download_import_remove, (dialog, which) ->
+                        compositeDisposable.add(io.reactivex.rxjava3.core.Completable
+                                .fromAction(() -> ImportedDownloads.remove(mContext, item))
+                                .subscribeOn(Schedulers.io())
+                                .observeOn(AndroidSchedulers.mainThread())
+                                .subscribe(this::refreshImportedDownloads, error ->
+                                        Toast.makeText(mContext, R.string.download_import_error,
+                                                Toast.LENGTH_LONG).show())))
+                .show();
     }
 
     private void refreshSyncedDownloadMetadata() {
@@ -1026,6 +1071,7 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
         ImageView.ScaleType iconScaleType;
         TextView name;
         TextView size;
+        final DownloadChannelLink channel;
         TextView date;
         TextView captionBadge;
         TextView chatBadge;
@@ -1065,6 +1111,7 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
             iconTint = ImageViewCompat.getImageTintList(icon);
             iconPadding = icon.getPaddingLeft();
             iconScaleType = icon.getScaleType();
+            channel = new DownloadChannelLink(itemView.findViewById(R.id.download_channel_link));
             size = itemView.findViewById(R.id.item_size);
             date = itemView.findViewById(R.id.item_date);
             captionBadge = itemView.findViewById(R.id.item_caption_badge);
@@ -1121,6 +1168,8 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
             showError.setVisible(false);
             delete.setVisible(false);
             deleteEntry.setVisible(false);
+            deleteEntry.setTitle(item.mission instanceof ImportedDownload
+                    ? R.string.download_import_remove : R.string.delete_entry);
             downloadOnDevice.setVisible(false);
             source.setVisible(false);
             checksum.setVisible(false);
@@ -1169,9 +1218,9 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
                 openPopup.setVisible(item.mission instanceof FinishedMission
                         && org.schabi.newpipe.download.DownloadPlayback.canPlay(
                                 (FinishedMission) item.mission));
-                delete.setVisible(true);
+                delete.setVisible(!(item.mission instanceof ImportedDownload));
                 deleteEntry.setVisible(true);
-                checksum.setVisible(true);
+                checksum.setVisible(!(item.mission instanceof ImportedDownload));
             }
 
             if (item.mission.source != null && !item.mission.source.isEmpty()) {

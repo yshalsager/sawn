@@ -20,6 +20,20 @@ import org.schabi.newpipe.database.subscription.SubscriptionEntity
 
 @Dao
 abstract class FeedDAO {
+    // A missing row means the subscription has never been checked. Only explicit
+    // failures belong here, including partial updates marked for another refresh.
+    @Query(
+        """
+        SELECT lu.* FROM feed_last_updated lu
+        INNER JOIN subscriptions s ON s.uid = lu.subscription_id
+        WHERE s.profile_id = :profileId AND s.feed_muted = 0 AND lu.last_updated IS NULL
+          AND (s.service_id <> ${SubscriptionEntity.YOUTUBE_SERVICE_ID}
+               OR (s.youtube_mode_mask & lu.youtube_mode_mask) <> 0)
+        ORDER BY lu.subscription_id, lu.youtube_mode_mask
+        """
+    )
+    abstract fun failedUpdates(profileId: String): Flowable<List<FeedLastUpdatedEntity>>
+
     @Query("DELETE FROM feed")
     abstract fun deleteAll(): Int
 
@@ -383,6 +397,20 @@ abstract class FeedDAO {
         """
     )
     abstract fun unlinkOldLivestreams(subscriptionId: Long, youtubeModeMask: Int)
+
+    @Query(
+        """
+        SELECT EXISTS(
+            SELECT 1 FROM feed f
+            JOIN subscriptions sub ON sub.uid = f.subscription_id
+            JOIN streams s ON s.uid = f.stream_id
+            WHERE sub.profile_id = :profileId AND f.subscription_id = :subscriptionId
+            AND (f.youtube_mode_mask & :modeMask) <> 0
+            AND s.stream_type IN ('LIVE_STREAM', 'AUDIO_LIVE_STREAM')
+        )
+        """
+    )
+    abstract fun hasLiveMembership(profileId: String, subscriptionId: Long, modeMask: Int): Boolean
 
     @Query("SELECT * FROM feed WHERE subscription_id = :subscriptionId")
     abstract fun getMemberships(subscriptionId: Long): List<FeedEntity>

@@ -40,7 +40,11 @@ opening a show loads its normal RSS metadata before subscribing.
 
 ## Import and export OPML
 
-From the **Subscriptions** menu, choose **Import from → Podcasts** and select an OPML file.
+In **Subscriptions**, tap the pencil beside the channel list, open the overflow menu,
+choose **Import from → Podcasts (OPML)** and select an OPML file.
+In **Backup & Restore**, choose the subscription import or export action, then select
+**Podcasts (OPML)** for another podcast app or **WizeStream subscriptions (JSON)** for
+all services. The import shortcut in the groups row offers the same two formats.
 Import preserves existing subscriptions and ignores duplicate feed URLs. It reads the selected
 file locally; refresh **What's New** afterward to download episode metadata.
 
@@ -105,7 +109,9 @@ implementation.
 
 Feed requests have bounded streaming reads and timeouts. Relative URLs resolve against the
 redirected response URL and XML base declarations. DTDs and external XML entities are rejected.
-Documents are limited to 5 MiB, bounded XML complexity, and 5,000 unique playable episodes.
+RSS items and Atom entries are parsed individually. The feed limit is 20 MiB after decompression.
+XML complexity remains bounded and a feed may contain up to 5,000 unique playable episodes.
+During subscription refresh, podcasts load one at a time on heaps below 384 MiB and up to two at a time on larger heaps.
 Repeated IDs and entries without playable enclosures do not consume the episode limit.
 The channel and Podcasts tab browse 250 episodes per page in publisher order; if a saved
 continuation anchor disappears, refresh the list. Subscription extraction still sees the complete

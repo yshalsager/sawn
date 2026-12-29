@@ -52,6 +52,7 @@ import org.schabi.newpipe.local.feed.notifications.NotificationHelper;
 import org.schabi.newpipe.local.search.ContextualSearchHelper;
 import org.schabi.newpipe.local.search.ChannelSearchResults;
 import org.schabi.newpipe.local.search.ContextualSearchable;
+import org.schabi.newpipe.local.subscription.StreamSubscriptionActions;
 import org.schabi.newpipe.local.subscription.SubscriptionManager;
 import org.schabi.newpipe.local.subscription.ChannelGroupCreation;
 import org.schabi.newpipe.profiles.ProfileManager;
@@ -180,18 +181,23 @@ public class ChannelFragment extends BaseStateFragment<ChannelInfo>
                                 .channel(serviceId, url, name));
 
                 final MenuItem searchItem = menu.findItem(R.id.menu_item_search_content);
+                final ChannelSearchRestore restore = new ChannelSearchRestore(
+                        channelSearchExpanded, channelSearchQuery);
                 ExpandableSearchViewHelper.configure(
                         searchItem,
                         getString(R.string.contextual_search_hint, name),
                         channelSearchQuery,
-                        channelSearchExpanded,
+                        false,
                         query -> {
+                            if (restore.isRestoring()) {
+                                return;
+                            }
                             channelSearchQuery = ContextualSearchHelper.normalizeQuery(query);
                             applySearchToCurrentTab();
                         },
-                        query -> ChannelSearchResults.open(
-                                ChannelFragment.this, currentInfo, query),
+                        ChannelFragment.this::submitChannelSearch,
                         expanded -> channelSearchExpanded = expanded);
+                restore.applyTo(searchItem);
 
                 if (DEBUG) {
                     Log.d(TAG, "onCreateOptionsMenu() called with: "
@@ -408,6 +414,7 @@ public class ChannelFragment extends BaseStateFragment<ChannelInfo>
         };
         binding.subChannelAvatarView.setOnClickListener(openSubChannel);
         binding.subChannelTitleView.setOnClickListener(openSubChannel);
+        binding.channelNotificationButton.setOnClickListener(v -> showNotificationConfigDialog());
         binding.channelGroupButton.setOnClickListener(v -> showChannelGroupsDialog());
         binding.viewPager.addOnPageChangeListener(new ViewPager.SimpleOnPageChangeListener() {
             @Override
@@ -500,13 +507,6 @@ public class ChannelFragment extends BaseStateFragment<ChannelInfo>
         };
     }
 
-    private Function<Object, Object> mapOnUnsubscribe(final SubscriptionEntity subscription) {
-        return (@NonNull final Object o) -> {
-            subscriptionManager.deleteSubscription(subscription);
-            return o;
-        };
-    }
-
     private void updateSubscription(final ChannelInfo info) {
         if (DEBUG) {
             Log.d(TAG, "updateSubscription() called with: info = [" + info + "]");
@@ -527,8 +527,7 @@ public class ChannelFragment extends BaseStateFragment<ChannelInfo>
                 .subscribe(onComplete, onError));
     }
 
-    private Disposable monitorSubscribeButton(final Function<Object, Object> action,
-                                              final boolean saving) {
+    private Disposable monitorSubscribeButton(final Function<Object, Object> action) {
         final Consumer<Object> onNext = (@NonNull final Object o) -> {
             if (DEBUG) {
                 Log.d(TAG, "Changed subscription status to this channel!");
@@ -541,7 +540,7 @@ public class ChannelFragment extends BaseStateFragment<ChannelInfo>
 
         /* Emit clicks from main thread unto io thread */
         return RxView.clicks(binding.channelSubscribeButton)
-                .filter(ignored -> !saving || org.schabi.newpipe.local.history.IncognitoSavingPolicy
+                .filter(ignored -> org.schabi.newpipe.local.history.IncognitoSavingPolicy
                         .allowUserSave(requireContext()))
                 .subscribeOn(AndroidSchedulers.mainThread())
                 .observeOn(Schedulers.io())
@@ -584,15 +583,17 @@ public class ChannelFragment extends BaseStateFragment<ChannelInfo>
                 channelSubscription = null;
                 updateNotifyButton(null);
                 viewWork.replaceSubscribeButton(
-                        monitorSubscribeButton(mapOnSubscribe(channel), true));
+                        monitorSubscribeButton(mapOnSubscribe(channel)));
             } else {
                 if (DEBUG) {
                     Log.d(TAG, "Found subscription to this channel!");
                 }
                 channelSubscription = subscriptionEntities.get(0);
                 updateNotifyButton(channelSubscription);
-                viewWork.replaceSubscribeButton(
-                        monitorSubscribeButton(mapOnUnsubscribe(channelSubscription), false));
+                viewWork.replaceSubscribeButton(RxView.clicks(binding.channelSubscribeButton)
+                        .throttleFirst(BUTTON_DEBOUNCE_INTERVAL, TimeUnit.MILLISECONDS)
+                        .subscribe(ignored -> StreamSubscriptionActions.unsubscribe(
+                                this, info.getServiceId(), info.getUrl())));
             }
         };
     }
@@ -886,6 +887,9 @@ public class ChannelFragment extends BaseStateFragment<ChannelInfo>
     }
 
     private void updateNotifyButton(@Nullable final SubscriptionEntity subscription) {
+        if (binding != null) {
+            ChannelNotificationBell.bind(binding.channelNotificationButton, subscription);
+        }
         if (menuNotifyButton == null || menuNotificationKeywordsButton == null) {
             return;
         }
@@ -1010,10 +1014,47 @@ public class ChannelFragment extends BaseStateFragment<ChannelInfo>
         applySearchToCurrentTab();
     }
 
+    private boolean hasSelectedSort(@Nullable final String tab) {
+        return ChannelTabs.VIDEOS.equals(tab) && selectedChannelVideoSort != null
+                || ChannelTabs.LIVESTREAMS.equals(tab) && selectedChannelLiveSort != null;
+    }
+
+    private void submitChannelSearch(@NonNull final String query) {
+        if (binding == null || currentInfo == null || query.trim().isEmpty()) {
+            return;
+        }
+        final int index = binding.viewPager.getCurrentItem();
+        if (index >= 0 && index < tabAdapter.getCount()
+                && tabAdapter.getItem(index) instanceof ChannelTabFragment tab
+                && hasSelectedSort(ChannelTabHelper.getTabName(tab.tabHandler))
+                && ChannelSearchResults.handlerFor(serviceId, currentInfo.getId(), query) != null
+                && KidsMode.isSearchAllowed(requireContext(), serviceId)) {
+            // The query callback already filtered the loaded page in its selected order.
+            Snackbar.make(binding.getRoot(), R.string.channel_sorted_matches,
+                    Snackbar.LENGTH_LONG).setAction(R.string.channel_search_broader, ignored -> {
+                        if (isResumed() && !getParentFragmentManager().isStateSaved()) {
+                            ChannelSearchResults.open(this, currentInfo, query);
+                        }
+                    }).show();
+            return;
+        }
+        ChannelSearchResults.open(this, currentInfo, query);
+    }
+
     private void applySearchToCurrentTab() {
         if (binding != null) {
             applySearchToTab(binding.viewPager.getCurrentItem());
         }
+    }
+
+    public boolean hasScopedSearchTab() {
+        if (binding == null || tabAdapter == null) {
+            return false;
+        }
+        final int index = binding.viewPager.getCurrentItem();
+        return index >= 0 && index < tabAdapter.getCount()
+                && tabAdapter.getItem(index) instanceof ChannelTabFragment tab
+                && tab.hasScopedSearchContent();
     }
 
     private void applySearchToTab(final int position) {

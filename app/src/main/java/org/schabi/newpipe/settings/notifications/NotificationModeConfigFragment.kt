@@ -1,6 +1,5 @@
 package org.schabi.newpipe.settings.notifications
 
-import android.content.Context
 import android.os.Bundle
 import android.util.Log
 import android.view.LayoutInflater
@@ -9,7 +8,13 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
+import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.disposables.Disposable
@@ -20,7 +25,11 @@ import org.schabi.newpipe.databinding.FragmentChannelsNotificationsBinding
 import org.schabi.newpipe.error.ErrorInfo
 import org.schabi.newpipe.error.ErrorUtil
 import org.schabi.newpipe.error.UserAction
+import org.schabi.newpipe.local.feed.notifications.NotificationHelper
+import org.schabi.newpipe.local.feed.notifications.NotificationWorker
+import org.schabi.newpipe.local.feed.notifications.StickyNotificationSettings
 import org.schabi.newpipe.local.subscription.SubscriptionManager
+import org.schabi.newpipe.profiles.ProfileManager
 
 /**
  * [NotificationModeConfigFragment] is a settings fragment
@@ -33,14 +42,11 @@ class NotificationModeConfigFragment : Fragment() {
 
     private val disposables = CompositeDisposable()
     private var loader: Disposable? = null
+    private var owner: String? = null
+    private var confirmation: AlertDialog? = null
     private var bulkUpdating = false
     private lateinit var adapter: NotificationModeConfigAdapter
     private lateinit var subscriptionManager: SubscriptionManager
-
-    override fun onAttach(context: Context) {
-        super.onAttach(context)
-        subscriptionManager = SubscriptionManager(context)
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,19 +62,57 @@ class NotificationModeConfigFragment : Fragment() {
         return binding.root
     }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        adapter = NotificationModeConfigAdapter(::showNotificationConfigDialog)
-        binding.recyclerView.adapter = adapter
+    override fun onStart() {
+        super.onStart()
+        val profile = ProfileManager.getActiveProfileId(requireContext())
+        if (owner != profile) {
+            owner = profile
+            subscriptionManager = SubscriptionManager(requireContext(), profile)
+            binding.recyclerView.layoutManager = LinearLayoutManager(requireContext())
+            adapter = NotificationModeConfigAdapter(::showNotificationConfigDialog)
+            binding.recyclerView.adapter = adapter
+            binding.recyclerView.isVisible = false
+        }
+        loadChannels()
+    }
+
+    private fun loadChannels() {
         loader?.dispose()
+        binding.loading.isVisible = true
+        binding.status.isVisible = false
         loader = subscriptionManager.subscriptions()
+            .observeOn(Schedulers.computation())
+            .map(::notificationRows)
             .observeOn(AndroidSchedulers.mainThread())
-            .subscribe(adapter::update)
+            .subscribe({ rows ->
+                adapter.submitList(rows)
+                binding.loading.isVisible = false
+                binding.recyclerView.isVisible = rows.isNotEmpty()
+                binding.status.setText(R.string.no_channel_subscribed_yet)
+                binding.status.setOnClickListener(null)
+                binding.status.isClickable = false
+                binding.status.isVisible = rows.isEmpty()
+            }, { error ->
+                Log.e("NotificationModeConfig", "Unable to load channel notifications", error)
+                binding.loading.isVisible = false
+                binding.recyclerView.isVisible = false
+                binding.status.setText(R.string.channel_notification_load_error)
+                binding.status.setOnClickListener { loadChannels() }
+                binding.status.isVisible = true
+            })
+    }
+
+    override fun onStop() {
+        confirmation?.dismiss()
+        confirmation = null
+        loader?.dispose()
+        loader = null
+        super.onStop()
     }
 
     override fun onDestroyView() {
-        loader?.dispose()
-        loader = null
+        owner = null
+        binding.recyclerView.adapter = null
         _binding = null
         super.onDestroyView()
     }
@@ -83,8 +127,33 @@ class NotificationModeConfigFragment : Fragment() {
         inflater.inflate(R.menu.menu_notifications_channels, menu)
     }
 
+    private fun masterEnabled() = PreferenceManager.getDefaultSharedPreferences(requireContext())
+        .getBoolean(getString(R.string.enable_streams_notifications), false)
+
+    override fun onPrepareOptionsMenu(menu: Menu) {
+        super.onPrepareOptionsMenu(menu)
+        menu.findItem(R.id.action_pause_channel_notifications)?.setTitle(
+            if (masterEnabled()) R.string.pause_channel_notifications else R.string.resume_channel_notifications
+        )
+    }
+
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
+            R.id.action_pause_channel_notifications -> {
+                val context = requireContext()
+                val resume = !masterEnabled()
+                if (resume && !NotificationHelper.areNotificationsEnabledOnDevice(context)) {
+                    NotificationHelper.openSystemNotificationSettings(context)
+                    return true
+                }
+                StickyNotificationSettings.setMasterEnabled(context, resume)
+                if (resume) NotificationWorker.schedule(context) else NotificationWorker.cancel(context)
+                val message = if (resume) R.string.channel_notifications_resumed else R.string.channel_notifications_paused
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                requireActivity().invalidateOptionsMenu()
+                true
+            }
+
             R.id.action_toggle_all -> {
                 toggleAll()
                 true
@@ -95,13 +164,25 @@ class NotificationModeConfigFragment : Fragment() {
     }
 
     private fun toggleAll() {
-        if (bulkUpdating) return
-        val newMode = NotificationModeBulkPolicy.nextMode(
-            adapter.currentList.map { it.notificationMode }
-        ) ?: return
+        if (bulkUpdating || !::adapter.isInitialized || !binding.recyclerView.isVisible) return
+        if (confirmation?.isShowing == true) return
+        val profile = owner ?: return
+        val rows = adapter.currentList
+        val newMode = NotificationModeBulkPolicy.nextMode(rows.map { it.notificationMode }) ?: return
+        val ids = rows.filter { it.notificationMode != newMode }.map { it.id }.toSet()
+        confirmation = confirmChannelModes(requireContext(), newMode, ids.size) {
+            if (isResumed && !bulkUpdating && owner == profile && ProfileManager.getActiveProfileId(requireContext()) == profile &&
+                rows == adapter.currentList
+            ) {
+                applyBulkChange(ids, newMode)
+            }
+        }
+    }
+
+    private fun applyBulkChange(ids: Set<Long>, @NotificationMode newMode: Int) {
         bulkUpdating = true
         disposables.add(
-            subscriptionManager.updateAllNotificationModes(newMode)
+            subscriptionManager.updateSelectedNotificationModes(ids, newMode)
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .doFinally { bulkUpdating = false }
@@ -117,22 +198,15 @@ class NotificationModeConfigFragment : Fragment() {
         )
     }
 
-    private fun updateNotificationMode(item: SubscriptionItem, @NotificationMode mode: Int) {
-        disposables.add(
-            subscriptionManager.updateNotificationMode(item.serviceId, item.url, mode)
-                .subscribeOn(Schedulers.io())
-                .subscribe()
-        )
-    }
-
     private fun showNotificationConfigDialog(item: SubscriptionItem) {
+        val dialogOwner = owner
         NotificationConfigDialog.show(
             this,
             item.title,
             item.notificationMode,
             item.notificationKeywords
         ) { mode, keywords ->
-            updateNotificationSettings(item, mode, keywords)
+            if (owner == dialogOwner && view != null) updateNotificationSettings(item, mode, keywords)
         }
     }
     private fun updateNotificationSettings(
@@ -151,4 +225,22 @@ class NotificationModeConfigFragment : Fragment() {
                 .subscribe()
         )
     }
+}
+
+internal fun confirmChannelModes(
+    context: android.content.Context,
+    @NotificationMode mode: Int,
+    count: Int,
+    applyChange: () -> Unit
+): AlertDialog {
+    val enable = mode == NotificationMode.ENABLED
+    val target = context.getString(if (enable) R.string.notification_mode_all_uploads else R.string.notification_mode_disabled)
+    return MaterialAlertDialogBuilder(context)
+        .setTitle(R.string.channel_notification_bulk_title)
+        .setMessage(context.resources.getQuantityString(R.plurals.channel_notification_bulk_message, count, count, target))
+        .setNegativeButton(android.R.string.cancel, null)
+        .setPositiveButton(if (enable) R.string.channel_notification_bulk_enable else R.string.channel_notification_bulk_disable) { _, _ ->
+            applyChange()
+        }
+        .show()
 }

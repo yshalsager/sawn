@@ -42,7 +42,11 @@ object LocalRecommendations {
     )
 
     data class TasteSummary(val interests: List<String>, val channels: List<String>)
-    data class FeedSnapshot(val items: List<StreamInfoItem>, val interests: List<String>)
+    data class FeedSnapshot(
+        val items: List<StreamInfoItem>,
+        val interests: List<String>,
+        val tagMatches: Map<String, Set<String>> = emptyMap()
+    )
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     private fun profile(context: Context) = ProfileManager.getActiveProfileId(context)
@@ -92,6 +96,7 @@ object LocalRecommendations {
     @JvmStatic
     @Synchronized
     fun reset(context: Context) {
+        TastePlaybackTime.clear(context, profile(context))
         val preferences = prefs(context)
         preferences.edit().remove(key(context, "model")).remove(key(context, "excluded"))
             .remove(key(context, "topics")).remove(key(context, "ignored_interests"))
@@ -113,7 +118,7 @@ object LocalRecommendations {
         if (interests.isEmpty() || profileId != profile(context)) return
         val preferenceKey = "$profileId:ignored_interests"
         val saved = prefs(context).getStringSet(preferenceKey, emptySet()).orEmpty()
-        prefs(context).edit().putStringSet(preferenceKey, saved + interests).apply()
+        prefs(context).edit().putStringSet(preferenceKey, saved + interests.map { it.lowercase(Locale.ROOT) }).apply()
         // Persist the pruned weights so removing an interest discards its accumulated score.
         write(context, read(context, profileId), profileId)
     }
@@ -128,6 +133,22 @@ object LocalRecommendations {
         val model = read(context)
         model.candidates.remove(id(item))
         write(context, model)
+    }
+
+    /** Explicit feedback from an owned playback session; no learning or persistence in incognito. */
+    @Synchronized
+    internal fun excludeAutoplay(context: Context, profileId: String, ticket: Long, serviceId: Int, url: String) {
+        if (profileId != profile(context) || !enabled(context) ||
+            !IncognitoMode.isPublicSessionCurrent(context, ticket)
+        ) {
+            return
+        }
+        val key = "$profileId:excluded"
+        val entries = prefs(context).getStringSet(key, emptySet()).orEmpty().toMutableSet()
+        entries.add("$serviceId:$url")
+        if (profileId == profile(context) && IncognitoMode.isPublicSessionCurrent(context, ticket)) {
+            prefs(context).edit().putStringSet(key, entries).apply()
+        }
     }
 
     @JvmStatic
@@ -179,9 +200,10 @@ object LocalRecommendations {
         model.watched.remove(streamId)
         model.watched.add(streamId)
         model.candidates.remove(streamId)
+        val multiplier = passiveLearningMultiplier(context, info, profileId)
+        YoutubeTagTaste.learn(context, info, seconds, multiplier, model.tagSignals)
         val engagement = if (seconds == 0L) 1.0 else seconds.coerceIn(0, 60) / 30.0
-        val amount = engagement * (1.0 + qualityBoost(info.likeCount, info.viewCount)) *
-            passiveLearningMultiplier(context, info, profileId)
+        val amount = engagement * (1.0 + qualityBoost(info.likeCount, info.viewCount)) * multiplier
         addTerms(model, info.serviceId, "${info.name} ${info.uploaderName}", amount)
         addChannel(model, info.serviceId, info.uploaderUrl, info.uploaderName, amount * 0.75)
         write(context, model, profileId)
@@ -197,24 +219,56 @@ object LocalRecommendations {
         ) {
             return
         }
+        if (watched) {
+            markManual(context, profileId, listOf(item), "")
+            return
+        }
         val model = read(context, profileId)
         val streamId = id(item)
-        if (watched) {
-            if (!eligibility(context, profileId)(item)) return
-            val newWatch = model.watched.add(streamId)
-            model.candidates.remove(streamId)
-            if (newWatch && learns(context, profileId)) {
-                // A deliberate watched action is a modest interest signal; never count it twice.
-                addTerms(model, item.serviceId, "${item.name} ${item.uploaderName}", 1.0)
-                addChannel(model, item.serviceId, item.uploaderUrl, item.uploaderName, 0.75)
-            }
-        } else {
+        val manual = model.manual.remove(streamId)
+        if (manual == null) {
+            // A historical watch has no attributable manual contribution. Preserve the
+            // existing unwatch behavior without guessing at old aggregate weights.
             model.watched.remove(streamId)
+            if (item.serviceId == 0) model.tagSignals.remove(item.url)
             if (learns(context, profileId) && eligibility(context, profileId)(item)) {
-                model.candidates[streamId] = Candidate.from(item)
+                model.candidates.putIfAbsent(streamId, Candidate.from(item))
             }
         }
         write(context, model, profileId)
+    }
+
+    /** Keep manual contributions separate from irreversible decay, pruning and score caps. */
+    @Synchronized
+    internal fun markManual(context: Context, profileId: String, items: List<StreamInfoItem>, batch: String) {
+        if (profileId != profile(context) || !enabled(context) ||
+            !PreferenceManager.getDefaultSharedPreferences(context).getBoolean(context.getString(R.string.enable_watch_history_key), true)
+        ) {
+            return
+        }
+        val model = read(context, profileId)
+        val learn = learns(context, profileId)
+        val eligible = eligibility(context, profileId)
+        for (item in items) {
+            val key = id(item)
+            if (key in model.watched || key in model.manual || !eligible(item)) continue
+            // A bulk operation must never evict an earlier action that its undo cannot restore.
+            if (batch.isNotEmpty() && model.manual.size >= MAX_CANDIDATES) break
+            model.manual[key] = ManualWatch(
+                batch,
+                if (learn) tokens("${item.name} ${item.uploaderName}") - model.ignoredInterests else emptySet(),
+                if (learn) channelId(item.serviceId, item.uploaderUrl, item.uploaderName) else null,
+                if (learn) item.uploaderName.orEmpty().take(200) else ""
+            )
+        }
+        write(context, model, profileId)
+    }
+
+    @Synchronized
+    internal fun undoManualBatch(context: Context, profileId: String, batch: String) {
+        if (batch.isEmpty() || profileId != profile(context) || IncognitoMode.isEnabled(context)) return
+        val model = read(context, profileId)
+        if (model.manual.entries.removeAll { it.value.batch == batch }) write(context, model, profileId)
     }
 
     @JvmStatic
@@ -241,21 +295,41 @@ object LocalRecommendations {
     @JvmStatic
     fun rank(context: Context, items: List<StreamInfoItem>): List<StreamInfoItem> {
         if (!enabled(context)) return items.toList()
-        return rankFromModel(context, read(context), items)
+        return rankFromModel(context, rankingModel(context), items)
     }
+
+    private data class RankedCandidate(val item: StreamInfoItem, val tier: Int, val score: Double)
 
     private fun rankFromModel(
         context: Context,
         model: Model,
-        items: List<StreamInfoItem>
+        items: List<StreamInfoItem>,
+        avoidWatched: Boolean = true,
+        tags: YoutubeTagTaste.Matches = YoutubeTagTaste.Matches()
     ): List<StreamInfoItem> {
         val isEligible = eligibility(context)
         val options = rankingOptions(context, model)
-        return items.filter { isEligible(it) && id(it) !in model.watched }
+        return items.filter { isEligible(it) && (!avoidWatched || id(it) !in model.watched) }
             .distinctBy(::id)
-            .map { it to recommendationScore(model, it, options) }
-            .sortedByDescending { it.second }
-            .map { it.first }
+            .map { item ->
+                val boost = tags.boosts[item.url] ?: 0.0
+                // Preserve the original ordering when no candidate shares a learned tag.
+                val tier = if (tags.boosts.isEmpty()) {
+                    0
+                } else {
+                    val channel = channelId(item.serviceId, item.uploaderUrl, item.uploaderName)
+                    val familiar = channel in model.channels || channel in model.likeChannels
+                    (if (familiar) 2 else 0) + (if (boost > 0) 1 else 0)
+                }
+                RankedCandidate(item, tier, recommendationScore(model, item, options) + boost)
+            }
+            .sortedWith(compareByDescending<RankedCandidate> { it.tier }.thenByDescending { it.score })
+            .map { it.item }
+    }
+
+    internal fun autoplayRank(context: Context, items: List<StreamInfoItem>, avoidWatched: Boolean): List<StreamInfoItem> {
+        if (!enabled(context)) return emptyList()
+        return rankFromModel(context, rankingModel(context), items, avoidWatched)
     }
 
     /**
@@ -265,7 +339,7 @@ object LocalRecommendations {
     @JvmStatic
     fun relevanceOrder(context: Context, items: List<StreamInfoItem>): Map<String, Int> {
         if (!enabled(context)) return emptyMap()
-        val model = read(context)
+        val model = rankingModel(context)
         val options = rankingOptions(context, model)
         return items
             .map { id(it) to recommendationScore(model, it, options) }
@@ -278,11 +352,18 @@ object LocalRecommendations {
     @JvmStatic
     fun feedSnapshot(context: Context, serviceId: Int): FeedSnapshot {
         if (!enabled(context)) return FeedSnapshot(emptyList(), emptyList())
-        val model = read(context)
+        val profileId = profile(context)
+        val model = rankingModel(context, profileId)
         val candidates = model.candidates.values
             .filter { it.service == serviceId }
             .map { it.item() }
-        return FeedSnapshot(rankFromModel(context, model, candidates), summarize(model).interests)
+        val tags = if (serviceId == 0) tagTaste(context, profileId, model, candidates) else YoutubeTagTaste.Matches()
+        if (profile(context) != profileId || !enabled(context)) return FeedSnapshot(emptyList(), emptyList())
+        return FeedSnapshot(
+            rankFromModel(context, model, candidates, tags = tags),
+            summarize(model, tags.interests).interests,
+            tags.byUrl
+        )
     }
 
     @JvmStatic
@@ -312,7 +393,7 @@ object LocalRecommendations {
         if (disclosurePenalty(item, setting(context, "reduce_disclosed_ai")) > 0) {
             return context.getString(R.string.local_recommendations_reason_provider_disclosure)
         }
-        val model = read(context)
+        val model = rankingModel(context)
         val channelKey = channelId(item.serviceId, item.uploaderUrl, item.uploaderName)
         val channelWeight = channelKey?.let {
             (model.channels[it] ?: 0.0) + (model.likeChannels[it] ?: 0.0)
@@ -338,24 +419,37 @@ object LocalRecommendations {
     }
 
     @JvmStatic
-    @Synchronized
-    fun tasteSummary(context: Context): TasteSummary = summarize(read(context))
+    fun tasteSummary(context: Context): TasteSummary {
+        val profileId = profile(context)
+        val model = rankingModel(context, profileId)
+        val tags = tagTaste(context, profileId, model, emptyList())
+        return summarize(model, tags.interests)
+    }
 
-    private fun summarize(model: Model): TasteSummary {
+    private fun tagTaste(context: Context, profileId: String, model: Model, items: List<StreamInfoItem>) = YoutubeTagTaste.load(
+        context,
+        profileId,
+        model.tagSignals,
+        model.liked,
+        model.ignoredInterests,
+        items
+    )
+
+    private fun summarize(model: Model, tags: List<String>): TasteSummary {
+        val parts = tags.flatMap { tokens(it) }.toSet()
         val interests = (model.weights.keys + model.likeWeights.keys).asSequence()
             .distinct()
             .sortedByDescending { (model.weights[it] ?: 0.0) + (model.likeWeights[it] ?: 0.0) }
-            .map { it.substringAfter(':') }.distinct().take(12).toList()
+            .map { it.substringAfter(':') }.filterNot { it in parts }.distinct().take(12).toList()
         val channels = (model.channels.keys + model.likeChannels.keys).asSequence()
             .distinct()
             .sortedByDescending { (model.channels[it] ?: 0.0) + (model.likeChannels[it] ?: 0.0) }
             .mapNotNull { model.channelLabels[it] }.distinct().take(8).toList()
-        return TasteSummary(interests, channels)
+        return TasteSummary((tags + interests).distinctBy { it.lowercase(Locale.ROOT) }.take(12), channels)
     }
 
     @JvmStatic
-    fun matchesInterest(item: StreamInfoItem, interest: String): Boolean = interest
-        .lowercase(Locale.ROOT) in tokens("${item.name} ${item.uploaderName}")
+    fun matchesInterest(item: StreamInfoItem, interest: String): Boolean = YoutubeTagTaste.matchesText(item, interest)
 
     private fun eligibility(context: Context, profileId: String = profile(context)): (StreamInfoItem) -> Boolean {
         val excluded = prefs(context).getStringSet("$profileId:excluded", emptySet()).orEmpty()
@@ -499,7 +593,9 @@ object LocalRecommendations {
         val likeChannels: MutableMap<String, Double> = linkedMapOf(),
         val channelLabels: MutableMap<String, String> = linkedMapOf(),
         val liked: MutableSet<String> = linkedSetOf(),
+        val manual: LinkedHashMap<String, ManualWatch> = linkedMapOf(),
         val watched: MutableSet<String> = linkedSetOf(),
+        val tagSignals: MutableMap<String, YoutubeTagTaste.Signal> = linkedMapOf(),
         val ignoredInterests: Set<String> = emptySet()
     )
 
@@ -591,9 +687,36 @@ object LocalRecommendations {
             )
         }
     }
+
+    /** This derived view is never serialized. Playback, likes and searches keep their own history. */
+    private fun rankingModel(context: Context, profileId: String = profile(context)): Model {
+        val model = read(context, profileId)
+        for ((key, signal) in model.manual) {
+            model.watched.add(key)
+            model.candidates.remove(key)
+            val service = key.substringBefore(':')
+            for (term in signal.terms) {
+                val topic = "$service:$term"
+                model.weights[topic] = ((model.weights[topic] ?: 0.0) + 1.0).coerceAtMost(100.0)
+            }
+            signal.channel?.let { channel ->
+                model.channels[channel] = ((model.channels[channel] ?: 0.0) + 0.75).coerceAtMost(100.0)
+                if (signal.label.isNotBlank()) model.channelLabels.putIfAbsent(channel, signal.label)
+            }
+        }
+        return model
+    }
+
     private fun read(context: Context, profileId: String = profile(context)): Model = try {
         val json = JSONObject(prefs(context).getString("$profileId:model", "{}").orEmpty())
         val model = Model(ignoredInterests = ignoredInterests(context, profileId))
+        json.optJSONArray("manualWatches")?.let { array ->
+            for (i in 0 until minOf(array.length(), MAX_CANDIDATES)) {
+                val entry = array.optJSONObject(i) ?: continue
+                val key = entry.optString("id")
+                if (key.isNotBlank()) model.manual[key] = ManualWatch.parse(entry, model.ignoredInterests)
+            }
+        }
         json.optJSONArray("candidates")?.let { array ->
             for (i in 0 until minOf(array.length(), MAX_CANDIDATES)) {
                 val candidate = Candidate.parse(array.getJSONObject(i))
@@ -618,6 +741,7 @@ object LocalRecommendations {
         json.optJSONArray("watched")?.let { array ->
             for (i in 0 until minOf(array.length(), MAX_CANDIDATES)) model.watched.add(array.getString(i))
         }
+        model.tagSignals.putAll(YoutubeTagTaste.read(json, model.watched))
         json.optJSONArray("liked")?.let { array ->
             for (i in 0 until minOf(array.length(), MAX_CANDIDATES)) model.liked.add(array.getString(i))
         }
@@ -634,6 +758,7 @@ object LocalRecommendations {
         profileId: String = profile(context),
         extra: (SharedPreferences.Editor) -> Unit = {}
     ) {
+        val watched = model.watched.toList().takeLast(MAX_CANDIDATES)
         val candidates = JSONArray(model.candidates.values.toList().takeLast(MAX_CANDIDATES).map { it.json() })
         val weights = model.weights.entries.sortedByDescending { it.value }.take(MAX_TERMS).associate { it.key to it.value }
         val channels = model.channels.entries.sortedByDescending { it.value }.take(MAX_CHANNELS).associate { it.key to it.value }
@@ -648,7 +773,14 @@ object LocalRecommendations {
                 .put("likeWeights", JSONObject(likeWeights)).put("likeChannels", JSONObject(likeChannels))
                 .put("channelLabels", JSONObject(labels))
                 .put("liked", JSONArray(model.liked.toList().takeLast(MAX_CANDIDATES)))
-                .put("watched", JSONArray(model.watched.toList().takeLast(MAX_CANDIDATES))).toString()
+                .apply {
+                    if (model.manual.isNotEmpty()) {
+                        val entries = model.manual.entries.toList().takeLast(MAX_CANDIDATES)
+                        put("manualWatches", JSONArray(entries.map { it.value.json(it.key) }))
+                    }
+                    if (model.tagSignals.isNotEmpty()) put("tagEngagement", YoutubeTagTaste.save(model.tagSignals, watched.toSet()))
+                }
+                .put("watched", JSONArray(watched)).toString()
         ).also(extra).apply()
     }
 }

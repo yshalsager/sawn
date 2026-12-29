@@ -1,5 +1,6 @@
 package org.schabi.newpipe.fragments.list;
 
+import org.schabi.newpipe.local.history.ScreenStateSession;
 import org.schabi.newpipe.recommendations.LocalRecommendations;
 
 import static org.schabi.newpipe.ktx.ViewUtils.animate;
@@ -46,11 +47,12 @@ import org.schabi.newpipe.player.playqueue.SinglePlayQueue;
 import org.schabi.newpipe.player.playqueue.PlayQueue;
 import org.schabi.newpipe.util.ContentBlockingHelper;
 import org.schabi.newpipe.util.GridLayoutManagerHelper;
+import org.schabi.newpipe.util.ScopedListLayout;
+import org.schabi.newpipe.util.ThemeHelper;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.OnClickGesture;
 import org.schabi.newpipe.util.ServiceHelper;
 import org.schabi.newpipe.util.StateSaver;
-import org.schabi.newpipe.util.ThemeHelper;
 import org.schabi.newpipe.views.SuperScrollLayoutManager;
 
 import java.util.ArrayList;
@@ -65,6 +67,7 @@ public abstract class BaseListFragment<I, N> extends BaseStateFragment<I>
         implements ListViewContract<I, N>, StateSaver.WriteRead,
         SharedPreferences.OnSharedPreferenceChangeListener {
     private static final int LIST_MODE_UPDATE_FLAG = 0x32;
+    private ScreenStateSession screenStateSession;
     protected org.schabi.newpipe.util.SavedState savedState;
 
     private boolean useDefaultStateSaving = true;
@@ -98,6 +101,7 @@ public abstract class BaseListFragment<I, N> extends BaseStateFragment<I>
 
     @Override
     public void onCreate(final Bundle savedInstanceState) {
+        screenStateSession = new ScreenStateSession(requireContext());
         super.onCreate(savedInstanceState);
         setHasOptionsMenu(true);
         PreferenceManager.getDefaultSharedPreferences(activity)
@@ -220,8 +224,8 @@ public abstract class BaseListFragment<I, N> extends BaseStateFragment<I>
     public void onSaveInstanceState(@NonNull final Bundle bundle) {
         super.onSaveInstanceState(bundle);
         if (useDefaultStateSaving && shouldPersistScreenContent()) {
-            savedState = StateSaver
-                    .tryToSave(activity.isChangingConfigurations(), savedState, bundle, this);
+            savedState = screenStateSession
+                    .save(activity.isChangingConfigurations(), savedState, bundle, this);
         }
     }
 
@@ -229,7 +233,7 @@ public abstract class BaseListFragment<I, N> extends BaseStateFragment<I>
     protected void onRestoreInstanceState(@NonNull final Bundle bundle) {
         super.onRestoreInstanceState(bundle);
         if (useDefaultStateSaving) {
-            savedState = StateSaver.tryToRestore(bundle, this);
+            savedState = screenStateSession.restore(bundle, this);
         }
     }
 
@@ -289,6 +293,7 @@ public abstract class BaseListFragment<I, N> extends BaseStateFragment<I>
         infoListAdapter.setHeaderSupplier(listHeaderSupplier);
 
         itemsList.setAdapter(infoListAdapter);
+        org.schabi.newpipe.views.JumpToTop.attach(itemsList);
     }
 
     protected void onItemSelected(final InfoItem selectedItem) {
@@ -761,9 +766,11 @@ public abstract class BaseListFragment<I, N> extends BaseStateFragment<I>
         if (context == null) {
             return;
         }
-        if (org.schabi.newpipe.util.ThemeHelper.isListLayoutPreference(context, key)) {
+        if (ScopedListLayout.affects(this, key)
+                || ThemeHelper.isListLayoutPreference(context, key)) {
             updateFlags |= LIST_MODE_UPDATE_FLAG;
-        } else if (context.getString(R.string.comment_text_size_key).equals(key)) {
+        } else if (context.getString(R.string.comment_text_size_key).equals(key)
+                || context.getString(R.string.comment_auto_expand_key).equals(key)) {
             commentTextSizeUpdatePending = true;
             if (isResumed()) {
                 applyPendingCommentTextSizeUpdate();
@@ -784,6 +791,6 @@ public abstract class BaseListFragment<I, N> extends BaseStateFragment<I>
      * @return ItemViewMode
      */
     protected ItemViewMode getItemViewMode() {
-        return ThemeHelper.getItemViewMode(requireContext());
+        return ScopedListLayout.mode(this);
     }
 }

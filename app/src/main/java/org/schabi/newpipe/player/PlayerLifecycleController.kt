@@ -18,7 +18,7 @@ import io.reactivex.rxjava3.disposables.CompositeDisposable
 import org.schabi.newpipe.R
 import org.schabi.newpipe.extractor.stream.StreamType
 import org.schabi.newpipe.player.helper.AudioReactor
-import org.schabi.newpipe.player.helper.LoadController
+import org.schabi.newpipe.player.helper.PlaybackBufferSettings
 import org.schabi.newpipe.player.helper.PlayerHelper
 import org.schabi.newpipe.player.musicless.MusiclessPrefs
 import org.schabi.newpipe.player.playback.MediaSourceManager
@@ -123,7 +123,7 @@ internal class PlayerLifecycleController(
         val previous = player.getExoPlayer() ?: return
         val playOnReady = player.playWhenReady
         val parameters = previous.playbackParameters
-        val repeatMode = previous.repeatMode
+        val repeatMode = player.restorableRepeatMode
         val shuffle = previous.shuffleModeEnabled
         val trackSelectionParameters = player.getTrackSelectorForLifecycle()?.parameters
         PlaybackCheckpointPosition.read(player, queue, previous)?.let { queue.setRecovery(queue.index, it) }
@@ -196,7 +196,7 @@ internal class PlayerLifecycleController(
     fun reloadPlayQueueManager() {
         disposePlayQueueManager()
         playQueueManager = player.playQueue?.let {
-            MediaSourceManager(player, it) { org.schabi.newpipe.player.helper.PlaybackBufferSettings.preparationWindow(context) }
+            MediaSourceManager(player, it) { PlaybackBufferSettings.preparationWindow(context) }
         }
     }
 
@@ -224,7 +224,7 @@ internal class PlayerLifecycleController(
                 setParameters(trackSelectionParameters)
             }
         }
-        val loadController = LoadController(org.schabi.newpipe.player.helper.PlaybackBufferSettings.createLoadControl(context))
+        val loadController = PlaybackBufferSettings.controller(context)
         val exoPlayer = ExoPlayer.Builder(context, renderFactory)
             .apply {
                 if (MusiclessPrefs.isOn(context)) setStuckPlayingDetectionTimeoutMs(MusiclessPrefs.STUCK_PLAYING_TIMEOUT_MS)
@@ -257,6 +257,7 @@ internal class PlayerLifecycleController(
                 }
             )
         }
+        player.applyPlayerVolume()
         player.requestPlayWhenReady(playOnReady)
         exoPlayer.setSeekParameters(PlayerHelper.getSeekParameters(context))
         exoPlayer.setWakeMode(C.WAKE_MODE_NETWORK)

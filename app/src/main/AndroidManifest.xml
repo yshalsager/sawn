@@ -32,12 +32,17 @@
 
     <!-- We need to be able to open links in the browser on API 30+ -->
     <queries>
+        <package android:name="dev.davidv.translator" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="http" />
         </intent>
         <!-- TubeBeam: "Send to TV" in the stream long-press menu -->
         <package android:name="dev.tubebeam" />
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="text/plain" />
+        </intent>
     </queries>
 
     <uses-feature
@@ -68,10 +73,6 @@
 
         <!-- ORT is opt-in and unsupported on API 23; never initialize it at process startup. -->
         <provider android:name="ai.onnxruntime.TelemetryInitializer" tools:node="remove" />
-
-        <meta-data
-            android:name="com.google.android.gms.car.application"
-            android:resource="@xml/automotive_app_desc" />
         <activity
             android:name=".MainActivity"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
@@ -143,6 +144,21 @@
             </intent-filter>
         </activity-alias>
 
+        <activity-alias
+            android:name="org.schabi.newpipe.launcher.monochrome"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:icon="@drawable/launcher_monochrome"
+            android:banner="@drawable/launcher_banner_monochrome">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- MediaButtonReceiver must remain undeclared until PlayerService supports cold-start
              playback resumption. Media3 starts the service in the foreground for a hardware play
              event, and Android terminates it if playback cannot immediately promote the service. -->
@@ -161,6 +177,10 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice"
             android:stopWithTask="false" />
+
+        <receiver
+            android:name=".util.external_communication.ShareChoiceReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".sync.DeviceSyncListenerBootReceiver"

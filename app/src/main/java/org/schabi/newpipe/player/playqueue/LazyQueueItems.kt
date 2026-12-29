@@ -30,6 +30,9 @@ class LazyQueueItems private constructor(private val slots: ArrayList<Slot>) : A
             return value
         }
 
+        @Synchronized
+        fun bind(): RowBinding = RowBinding(item ?: checkNotNull(seed).materialize(), ::get)
+
         /** Preserve graph identity without permanently hydrating a dormant slot. */
         @Synchronized
         fun snapshot(snapshots: IdentityHashMap<Slot, PlayQueueItem>): PlayQueueItem {
@@ -41,6 +44,16 @@ class LazyQueueItems private constructor(private val slots: ArrayList<Slot>) : A
         @Synchronized
         fun identity(): QueueStreamIdentity = item?.let { QueueStreamIdentity.from(it) }
             ?: checkNotNull(seed).identity()
+
+        @Synchronized
+        fun remoteUrlForService(serviceId: Int): String? {
+            val current = item
+            return if (current != null) {
+                remoteItemUrl(current, serviceId)
+            } else {
+                checkNotNull(seed).remoteUrlForService(serviceId)
+            }
+        }
 
         @Synchronized
         fun holds(value: PlayQueueItem): Boolean = item === value
@@ -57,23 +70,72 @@ class LazyQueueItems private constructor(private val slots: ArrayList<Slot>) : A
         // Database seeds construct ordinary, never automatically queued items.
         @Synchronized
         fun isAutoQueued(): Boolean = item?.isAutoQueued ?: false
+
+        @Synchronized
+        fun markManual() {
+            // Dormant database seeds are already manual; do not hydrate them.
+            item?.setAutoQueued(false)
+        }
+    }
+
+    /** Scrolling only needs a preview. Resolve the original slot on interaction, even after a move. */
+    class RowBinding internal constructor(val preview: PlayQueueItem, private val resolve: () -> PlayQueueItem) {
+        fun selectedItem(): PlayQueueItem = resolve()
+    }
+
+    // Remote durations are immutable; local metadata can change on shared slots.
+    // Keep this derived index process-local and rebuild only after ordering changes.
+    @Transient
+    private var durationPrefix: LongArray? = null
+
+    @Transient
+    private var hasMutableDurations = false
+
+    private fun invalidateDurationPrefix() {
+        durationPrefix = null
+        hasMutableDurations = false
+    }
+
+    private fun cachedDurationTotals(index: Int): QueueDurationTotals? {
+        if (hasMutableDurations) return null
+        val prefix = durationPrefix ?: run {
+            if (slots.any { it.isLocalMedia() }) {
+                hasMutableDurations = true
+                return null
+            }
+            LongArray(size + 1).also { sums ->
+                for (position in slots.indices) {
+                    sums[position + 1] = sums[position] + slots[position].durationSeconds()
+                }
+                durationPrefix = sums
+            }
+        }
+        return QueueDurationTotals(prefix[index], prefix[size])
     }
 
     override val size: Int get() = slots.size
 
     override fun get(index: Int): PlayQueueItem = slots[index].get()
 
-    override fun set(index: Int, element: PlayQueueItem): PlayQueueItem = slots.set(index, Slot(null, element)).get()
+    override fun set(index: Int, element: PlayQueueItem): PlayQueueItem {
+        val previous = slots.set(index, Slot(null, element))
+        invalidateDurationPrefix()
+        return previous.get()
+    }
 
     override fun add(index: Int, element: PlayQueueItem) {
         slots.add(index, Slot(null, element))
+        invalidateDurationPrefix()
         modCount++
     }
 
-    override fun removeAt(index: Int): PlayQueueItem {
+    override fun removeAt(index: Int): PlayQueueItem = removeSlotAt(index).get()
+
+    private fun removeSlotAt(index: Int): Slot {
         val removed = slots.removeAt(index)
+        invalidateDurationPrefix()
         modCount++
-        return removed.get()
+        return removed
     }
 
     // PlayQueueItem equality is identity. Looking for an existing object must not
@@ -94,10 +156,12 @@ class LazyQueueItems private constructor(private val slots: ArrayList<Slot>) : A
     /** Compare ordered stream identities without instantiating dormant queue items. */
     fun sameStreams(other: List<PlayQueueItem>): Boolean {
         if (size != other.size) return false
+        val otherLazy = lazyItems(other)
+        if (otherLazy === this) return true
         for (index in slots.indices) {
             val slot = slots[index]
-            if (other is LazyQueueItems) {
-                val candidate = other.slots[index]
+            if (otherLazy != null) {
+                val candidate = otherLazy.slots[index]
                 if (slot !== candidate && slot.identity() != candidate.identity()) return false
             } else if (slot.identity() != QueueStreamIdentity.from(other[index])) {
                 return false
@@ -123,11 +187,23 @@ class LazyQueueItems private constructor(private val slots: ArrayList<Slot>) : A
     fun copyForQueue(): LazyQueueItems = LazyQueueItems(ArrayList(slots))
 
     private fun appendSlots(other: LazyQueueItems) {
-        if (slots.addAll(other.slots)) modCount++
+        if (slots.addAll(other.slots)) {
+            invalidateDurationPrefix()
+            modCount++
+        }
+    }
+
+    private fun moveSlot(source: Int, target: Int) {
+        val slot = slots.removeAt(source)
+        slot.markManual()
+        slots.add(target, slot)
+        invalidateDurationPrefix()
+        modCount++
     }
 
     fun shuffleSlots() {
         Collections.shuffle(slots)
+        invalidateDurationPrefix()
     }
 
     internal fun materializedCount(): Int = slots.count { it.isMaterialized() }
@@ -144,10 +220,15 @@ class LazyQueueItems private constructor(private val slots: ArrayList<Slot>) : A
     /** Accumulates bounded pages directly into the final slots, without a second full seed list. */
     internal class SeedBuilder(expectedSize: Int) {
         private var slots: ArrayList<Slot>? = ArrayList(expectedSize)
+        private val window = if (expectedSize >= 1_000) HistoryMetadataWindow() else null
 
         fun addPage(seeds: List<QueueItemSeed>) {
             val target = checkNotNull(slots)
-            seeds.forEach { target.add(Slot(it, null)) }
+            if (window == null) {
+                seeds.forEach { target.add(Slot(it, null)) }
+            } else {
+                window.pack(seeds) { target.add(Slot(it, null)) }
+            }
         }
 
         fun build(): LazyQueueItems {
@@ -185,31 +266,55 @@ class LazyQueueItems private constructor(private val slots: ArrayList<Slot>) : A
             else -> null
         }
 
-        /** Inspect compact identities without materializing dormant history queue items. */
+        private fun remoteItemUrl(item: PlayQueueItem, serviceId: Int): String? = if (
+            item.sourceType == PlayQueueItem.SourceType.REMOTE &&
+            (serviceId < 0 || item.serviceId == serviceId)
+        ) {
+            item.url
+        } else {
+            null
+        }
+
+        @JvmStatic
+        fun bindRow(items: List<PlayQueueItem>, index: Int): RowBinding {
+            lazyItems(items)?.let { return it.slots[index].bind() }
+            val item = items[index]
+            return RowBinding(item) { item }
+        }
+
+        /** Inspect remote URLs without hydrating slots or allocating stream identities. */
         @JvmStatic
         fun matchingRemoteUrls(items: List<PlayQueueItem>, serviceId: Int, urls: Set<String>): Set<String> {
             if (urls.isEmpty()) return emptySet()
             val result = HashSet<String>()
-            fun include(identity: QueueStreamIdentity) {
-                if (identity.source == PlayQueueItem.SourceType.REMOTE &&
-                    (serviceId < 0 || identity.serviceId == serviceId) && identity.url in urls
-                ) {
-                    result.add(identity.url)
-                }
+            fun include(url: String?) {
+                if (url != null && url in urls) result.add(url)
             }
             val lazy = lazyItems(items)
             if (lazy != null) {
                 for (slot in lazy.slots) {
-                    include(slot.identity())
+                    include(slot.remoteUrlForService(serviceId))
                     if (result.size == urls.size) break
                 }
             } else {
                 for (item in items) {
-                    include(QueueStreamIdentity.from(item))
+                    include(remoteItemUrl(item, serviceId))
                     if (result.size == urls.size) break
                 }
             }
             return result
+        }
+
+        /** Compare the next stream without materializing a dormant History slot. */
+        @JvmStatic
+        fun matchesStreamAt(items: List<PlayQueueItem>, index: Int, candidate: PlayQueueItem): Boolean {
+            if (index !in items.indices) return false
+            val lazy = lazyItems(items)
+            return if (lazy != null) {
+                lazy.slots[index].identity() == QueueStreamIdentity.from(candidate)
+            } else {
+                candidate.isSameItem(items[index])
+            }
         }
 
         @JvmStatic
@@ -229,6 +334,43 @@ class LazyQueueItems private constructor(private val slots: ArrayList<Slot>) : A
                 destination.appendSlots(lazySource)
             } else {
                 destination.addAll(source)
+            }
+        }
+
+        /**
+         * Remove a never-visited slot from both orders without creating a playback item.
+         * Materialized entries retain the caller's existing object-identity/history handling.
+         */
+        @JvmStatic
+        fun removeDormantQueueItem(
+            items: MutableList<PlayQueueItem>,
+            backup: MutableList<PlayQueueItem>?,
+            index: Int
+        ): Boolean {
+            if (items !is LazyQueueItems || (backup != null && backup !is LazyQueueItems)) {
+                return false
+            }
+            val slot = items.slots[index]
+            synchronized(slot) {
+                if (slot.isMaterialized()) return false
+                if (backup is LazyQueueItems) {
+                    val backupIndex = backup.slots.indexOf(slot)
+                    if (backupIndex >= 0) backup.removeSlotAt(backupIndex)
+                }
+                items.removeSlotAt(index)
+                return true
+            }
+        }
+
+        /** A manual move preserves dormant slots and clears auto-queue status on live items. */
+        @JvmStatic
+        fun moveQueueItem(items: MutableList<PlayQueueItem>, source: Int, target: Int) {
+            if (items is LazyQueueItems) {
+                items.moveSlot(source, target)
+            } else {
+                val item = items.removeAt(source)
+                item.setAutoQueued(false)
+                items.add(target, item)
             }
         }
 
@@ -252,7 +394,9 @@ class LazyQueueItems private constructor(private val slots: ArrayList<Slot>) : A
         @JvmStatic
         fun durationTotals(items: List<PlayQueueItem>, currentIndex: Int): QueueDurationTotals? {
             if (currentIndex !in items.indices) return null
-            val slots = lazyItems(items)?.slots
+            val lazy = lazyItems(items)
+            lazy?.cachedDurationTotals(currentIndex)?.let { return it }
+            val slots = lazy?.slots
             var before = 0L
             var total = 0L
             for (index in items.indices) {
@@ -288,6 +432,13 @@ class LazyQueueItems private constructor(private val slots: ArrayList<Slot>) : A
             } finally {
                 if (previous == null) compactCacheCopy.remove() else compactCacheCopy.set(previous)
             }
+        }
+
+        /** Pack every fetched History page into a shared decompression window. */
+        internal fun fromPackedSeeds(seeds: List<QueueItemSeed>, window: HistoryMetadataWindow): LazyQueueItems {
+            val slots = ArrayList<Slot>(seeds.size)
+            window.pack(seeds) { slots.add(Slot(it, null)) }
+            return LazyQueueItems(slots)
         }
 
         internal fun fromSeeds(seeds: List<QueueItemSeed>): LazyQueueItems = LazyQueueItems(

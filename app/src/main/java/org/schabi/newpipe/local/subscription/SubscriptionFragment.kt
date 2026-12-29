@@ -32,9 +32,11 @@ import org.schabi.newpipe.R
 import org.schabi.newpipe.database.feed.model.FeedGroupEntity.Companion.GROUP_ALL_ID
 import org.schabi.newpipe.database.feed.model.FeedGroupEntity.Companion.GROUP_UNGROUPED_ID
 import org.schabi.newpipe.database.feed.model.FeedGroupEntity.Companion.isVirtualGroup
+import org.schabi.newpipe.database.subscription.NotificationMode
 import org.schabi.newpipe.databinding.FeedItemCarouselBinding
 import org.schabi.newpipe.databinding.FragmentSubscriptionBinding
 import org.schabi.newpipe.error.ErrorInfo
+import org.schabi.newpipe.error.ErrorUtil
 import org.schabi.newpipe.error.UserAction
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.channel.ChannelInfoItem
@@ -73,6 +75,8 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
 
     private lateinit var viewModel: SubscriptionViewModel
     private lateinit var activeProfileId: String
+    private lateinit var attentionActions: SubscriptionAttentionActions
+    private var attentionTargets = emptyMap<Long, SubscriptionViewModel.AttentionTarget>()
     private lateinit var channelActions: SubscriptionChannelActions
     private lateinit var bulkActions: SubscriptionBulkActions
     private lateinit var feedMuteActions: SubscriptionFeedMuteActions
@@ -102,6 +106,9 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
     private var bulkUnsubscribeMenuItem: MenuItem? = null
     private var addToGroupsMenuItem: MenuItem? = null
     private var removeFromGroupsMenuItem: MenuItem? = null
+    private var notificationMenuItem: MenuItem? = null
+    private var notificationDialog: AlertDialog? = null
+    private var updatingNotifications = false
     private var muteFeedsMenuItem: MenuItem? = null
     private var unmuteFeedsMenuItem: MenuItem? = null
     private var pendingBrowseAnchor: SubscriptionScrollAnchor? = null
@@ -146,6 +153,10 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
     @State
     @JvmField
     var feedGroupsCarouselState: Parcelable? = null
+
+    @State
+    @JvmField
+    var attentionOnly = false
 
     @State
     @JvmField
@@ -202,9 +213,14 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
         actionsStyleKey = null
         floatingActions?.dispose()
         floatingActions = null
+        if (::attentionActions.isInitialized) attentionActions.close()
+        attentionTargets = emptyMap()
         channelActions.close()
         bulkActions.close()
         feedMuteActions.close()
+        notificationDialog?.dismiss()
+        notificationDialog = null
+        notificationMenuItem = null
         groupActions.close()
         groupMembershipActions.close()
         serviceFilterDialog?.dismiss()
@@ -248,14 +264,21 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
         activity.supportActionBar?.setDisplayShowTitleEnabled(true)
         activity.supportActionBar?.setTitle(R.string.tab_subscriptions)
 
-        // Browsing overflow keeps only presentation settings. Editing owns management actions.
+        setClickListenerToMenuItem(menu.add(R.string.saved_search_feeds)) {
+            showSavedSearchFeedsDialog()
+        }.setIcon(R.drawable.ic_search)
+        // Saved searches are readable without entering subscription management.
         if (!sortingEnabled) {
             bulkUnsubscribeMenuItem = null
             addToGroupsMenuItem = null
             removeFromGroupsMenuItem = null
+            notificationMenuItem = null
             muteFeedsMenuItem = null
             unmuteFeedsMenuItem = null
             buildGridColumnsMenu(menu)
+            setClickListenerToMenuItem(menu.add(R.string.subscriptions_activity_title)) {
+                bulkActions.showActivity(contextualSearchQuery, selectedServiceId, attentionOnly)
+            }
             return
         }
 
@@ -267,6 +290,9 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
         }
         removeFromGroupsMenuItem = setClickListenerToMenuItem(menu.add(R.string.subscription_groups_remove)) {
             groupMembershipActions.showBulk(sortController?.selectedChannels().orEmpty(), add = false)
+        }
+        notificationMenuItem = setClickListenerToMenuItem(menu.add(R.string.selected_channel_notifications)) {
+            showNotificationActions()
         }
         muteFeedsMenuItem = setClickListenerToMenuItem(menu.add(R.string.feed_mute_selected)) {
             feedMuteActions.set(sortController?.selectedChannels().orEmpty(), muted = true)
@@ -281,9 +307,6 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
                 PodcastUrlDialog.showDialog(parentFragmentManager, activeProfileId)
             }.setIcon(R.drawable.ic_podcasts)
         }
-        setClickListenerToMenuItem(menu.add(R.string.saved_search_feeds)) {
-            showSavedSearchFeedsDialog()
-        }.setIcon(R.drawable.ic_search)
         setClickListenerToMenuItem(menu.add(R.string.feed_exclusions_title)) {
             FeedExclusionsDialog.newInstance(activeProfileId).show(parentFragmentManager, "feed_exclusions")
         }
@@ -381,11 +404,15 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
         // -- Import --
         val importSubMenu = menu.addSubMenu(R.string.import_from)
 
-        addMenuItemToSubmenu(importSubMenu, R.string.previous_export) { importExportHelper.onImportPreviousSelected() }
+        addMenuItemToSubmenu(importSubMenu, R.string.subscriptions_json) { importExportHelper.onImportPreviousSelected() }
             .setIcon(R.drawable.ic_backup)
 
-        // YouTube subscriptions are shared by its regular and Music browsing modes.
+        addMenuItemToSubmenu(importSubMenu, R.string.podcast_opml) { importExportHelper.onImportPodcastsSelected() }
+            .setIcon(R.drawable.ic_rss_feed)
+
+        // File transfers are available even when the Podcasts provider is hidden.
         for (service in ServiceHelper.getVisibleServices(requireContext())) {
+            if (service.serviceId == ServiceList.Podcasts.serviceId) continue
             val subscriptionExtractor = service.subscriptionExtractor ?: continue
 
             val supportedSources = subscriptionExtractor.supportedSources
@@ -400,7 +427,7 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
         // -- Export --
         val exportSubMenu = menu.addSubMenu(R.string.export_to)
 
-        addMenuItemToSubmenu(exportSubMenu, R.string.file) { importExportHelper.onExportSelected() }
+        addMenuItemToSubmenu(exportSubMenu, R.string.subscriptions_json) { importExportHelper.onExportSelected() }
             .setIcon(R.drawable.ic_save)
         addMenuItemToSubmenu(exportSubMenu, R.string.podcast_opml) { importExportHelper.onExportPodcastsSelected() }
             .setIcon(R.drawable.ic_rss_feed)
@@ -450,7 +477,8 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
         super.initViews(rootView, savedInstanceState)
         _binding = FragmentSubscriptionBinding.bind(rootView)
         if (serviceFilterProfileId != activeProfileId) {
-            selectedServiceId = SubscriptionServiceFilter.FOLLOW_SELECTED
+            attentionOnly = arguments?.getString(ATTENTION_PROFILE) == activeProfileId
+            selectedServiceId = if (attentionOnly) SubscriptionServiceFilter.ALL_SERVICES else SubscriptionServiceFilter.FOLLOW_SELECTED
             serviceFilterProfileId = activeProfileId
         }
         floatingActions = SubscriptionFloatingActions(
@@ -464,6 +492,7 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
 
         applySubscriptionLayout()
         binding.itemsList.adapter = groupAdapter
+        org.schabi.newpipe.views.JumpToTop.attach(binding.itemsList)
         // Keep the drag surface below the collapsible group header so its
         // right-hand expand button remains tappable even for long subscription lists.
         fastScroller = ListFastScroller.attach(
@@ -474,7 +503,12 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
         binding.itemsList.itemAnimator = null
 
         viewModel = ViewModelProvider(this)[SubscriptionViewModel::class.java]
+        attentionActions = SubscriptionAttentionActions(this, activeProfileId, subscriptionManager) { running ->
+            subscriptionsHeader.retrying = running
+            subscriptionsHeader.notifyChanged()
+        }
         viewModel.setProfile(activeProfileId)
+        viewModel.showAttention(attentionOnly)
         viewModel.setFilterQuery(contextualSearchQuery)
         viewModel.setServiceFilter(selectedServiceId)
         viewModel.stateLiveData.observe(viewLifecycleOwner) { it?.let(this::handleResult) }
@@ -502,10 +536,44 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
         if (sortingEnabled) updateSortingVisibility()
     }
 
+    private fun showNotificationActions() {
+        if (!sortingEnabled || updatingNotifications || view == null) return
+        val ids = sortController?.selectedChannels().orEmpty()
+            .filter { it.profileId == activeProfileId }.map { it.uid }.toSet()
+        if (ids.isEmpty()) return
+        val context = requireContext().applicationContext
+        val choices = arrayOf(getString(R.string.notification_mode_all_uploads), getString(R.string.notification_mode_disabled))
+        notificationDialog?.dismiss()
+        notificationDialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(getString(R.string.selected_channel_notification_count, ids.size))
+            .setItems(choices) { _, index ->
+                if (view == null || updatingNotifications || ProfileManager.getActiveProfileId(context) != activeProfileId) return@setItems
+                val mode = if (index == 0) NotificationMode.ENABLED else NotificationMode.DISABLED
+                updatingNotifications = true
+                disposables.add(
+                    subscriptionManager.updateSelectedNotificationModes(ids, mode)
+                        .subscribeOn(Schedulers.io())
+                        .observeOn(AndroidSchedulers.mainThread())
+                        .doFinally { updatingNotifications = false }
+                        .subscribe({
+                            if (view != null && ProfileManager.getActiveProfileId(context) == activeProfileId) {
+                                Toast.makeText(context, choices[index], Toast.LENGTH_SHORT).show()
+                            }
+                        }, { error ->
+                            if (view != null) {
+                                ErrorUtil.showSnackbar(this, ErrorInfo(error, UserAction.SUBSCRIPTION_CHANGE, "Selected channel notifications"))
+                            }
+                        })
+                )
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun updateUnsubscribeAction() {
         val hasSelection = sortController?.selectedChannels()?.isNotEmpty() == true
         bulkUnsubscribeMenuItem?.isEnabled = !sortingEnabled || hasSelection
-        listOf(addToGroupsMenuItem, removeFromGroupsMenuItem, muteFeedsMenuItem, unmuteFeedsMenuItem).forEach { item ->
+        listOf(addToGroupsMenuItem, removeFromGroupsMenuItem, muteFeedsMenuItem, unmuteFeedsMenuItem, notificationMenuItem).forEach { item ->
             item?.isVisible = sortingEnabled
             item?.isEnabled = sortingEnabled && hasSelection
         }
@@ -609,7 +677,7 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
                     is FeedGroupAddNewItem, is FeedGroupAddNewGridItem -> showCreateGroupDialog()
 
                     is FeedGroupImportItem, is FeedGroupImportGridItem ->
-                        importExportHelper.onImportPreviousSelected()
+                        importExportHelper.showImportFormats()
                 }
             }
             carouselAdapter.setOnItemLongClickListener { item, _ ->
@@ -662,7 +730,19 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
             onSearchClicked = ::showChannelSearch,
             onToggleCollapsedClicked = { subscriptionsContainer.toggleCollapsed() },
             onFilterClicked = ::showServiceFilter
-        )
+        ).also { header ->
+            header.attentionOnly = attentionOnly
+            header.onAttention = {
+                attentionOnly = !attentionOnly
+                header.attentionOnly = attentionOnly
+                attentionTargets = emptyMap()
+                subscriptionsContainer.revealChannels()
+                updateChannelPlaceholder()
+                header.notifyChanged()
+                viewModel.showAttention(attentionOnly)
+            }
+            header.onRetryAll = { attentionActions.retry(attentionTargets.values) }
+        }
         subscriptionsContainer = SubscriptionChannelsSection(
             requireContext(),
             activeProfileId,
@@ -670,7 +750,7 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
             subscriptionsSection
         )
         subscriptionsContainer.revealSearchResults(contextualSearchQuery)
-        if (selectedServiceId !in setOf(SubscriptionServiceFilter.ALL_SERVICES, SubscriptionServiceFilter.FOLLOW_SELECTED)) {
+        if (attentionOnly || selectedServiceId !in setOf(SubscriptionServiceFilter.ALL_SERVICES, SubscriptionServiceFilter.FOLLOW_SELECTED)) {
             subscriptionsContainer.revealChannels()
         }
         islamicContent.attach()
@@ -701,7 +781,9 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
             selectedServiceId !in setOf(SubscriptionServiceFilter.ALL_SERVICES, SubscriptionServiceFilter.FOLLOW_SELECTED)
         islamicContent.setBrowsing(!filtered)
         subscriptionsSection.setPlaceholder(
-            if (filtered) {
+            if (attentionOnly && !ContextualSearchHelper.isActive(contextualSearchQuery)) {
+                SearchNoResultsPlaceholderItem(attention = true)
+            } else if (filtered) {
                 SearchNoResultsPlaceholderItem()
             } else {
                 ImportSubscriptionsHintPlaceholderItem()
@@ -862,6 +944,7 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
 
         when (result) {
             is SubscriptionState.LoadedState -> {
+                attentionTargets = result.targets.orEmpty()
                 result.serviceIds?.let { serviceIds ->
                     availableServiceIds = serviceIds
                 }
@@ -878,7 +961,15 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
                         it.onEdit = { sortController?.editSeparator(entry) }
                     }
                     if (it is ChannelItem) {
-                        it.gesturesListener = listenerChannelItem
+                        val target = attentionTargets[it.id]
+                        it.gesturesListener = if (target == null) {
+                            listenerChannelItem
+                        } else {
+                            object : OnClickGesture<ChannelInfoItem> {
+                                override fun selected(selectedItem: ChannelInfoItem) = attentionActions.show(target)
+                                override fun held(selectedItem: ChannelInfoItem) = channelActions.show(selectedItem)
+                            }
+                        }
                         it.itemVersion = itemVersion
                     }
                 }
@@ -984,6 +1075,13 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
     }
 
     companion object {
+        private const val ATTENTION_PROFILE = "attention_profile"
+
+        @JvmStatic
+        fun forAttention(profileId: String) = SubscriptionFragment().apply {
+            arguments = Bundle().apply { putString(ATTENTION_PROFILE, profileId) }
+        }
+
         val JSON_MIME_TYPE = MimeTypeMap.getSingleton()
             .getMimeTypeFromExtension("json") ?: "application/octet-stream"
     }

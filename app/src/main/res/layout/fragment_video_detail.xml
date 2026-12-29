@@ -34,7 +34,7 @@
                     android:background="@android:color/black"
                     android:clickable="true"
                     android:focusable="true"
-                    android:foreground="?attr/selectableItemBackground"
+                    android:foreground="@drawable/player_surface_feedback"
                     app:layout_collapseMode="parallax"
                     app:layout_collapseParallaxMultiplier="0">
 
@@ -573,6 +573,37 @@
                             android:gravity="center"
                             android:paddingVertical="@dimen/detail_control_padding"
                             android:text="@string/share"
+                            android:textSize="@dimen/detail_control_text_size" />
+
+                        <org.schabi.newpipe.util.external_communication.ShareShortcutButton
+                            android:id="@+id/share_shortcut"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:layout_gravity="center_vertical"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@string/share"
+                            android:focusable="true"
+                            android:padding="10dp"
+                            android:scaleType="fitCenter"
+                            android:visibility="gone" />
+
+                        <org.schabi.newpipe.player.ui.PlayerActionTextView
+                            android:id="@+id/detail_controls_sponsor"
+                            android:foreground="@drawable/tv_focus_ring"
+                            style="@style/VideoDetailActionText"
+                            android:layout_width="@dimen/detail_control_width"
+                            android:layout_height="@dimen/detail_control_height"
+                            android:layout_gravity="center_vertical"
+                            android:layout_weight="1"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:clickable="true"
+                            android:visibility="gone"
+                            android:contentDescription="@string/sb_contribute_title"
+                            android:drawableTop="@drawable/ic_campaign"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:paddingVertical="@dimen/detail_control_padding"
+                            android:text="@string/sb_contribute_title"
                             android:textSize="@dimen/detail_control_text_size" />
 
                         <org.schabi.newpipe.player.ui.PlayerActionTextView

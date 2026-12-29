@@ -85,6 +85,14 @@ class PreviousPlaybackViewModelTest {
     }
 
     @Test
+    fun finiteRepeatDoesNotBecomeInfiniteAfterRestore() {
+        begin(queue(1, 2), 85_432, playing = true, repeat = androidx.media3.common.Player.REPEAT_MODE_ONE)
+        `when`(player.hasFiniteRepeat).thenReturn(true)
+        model.beforeSelection(player, PlayQueueItem.LOCAL_SERVICE_ID, "content://media/9")
+        assertEquals(androidx.media3.common.Player.REPEAT_MODE_OFF, model.takePrevious()!!.repeatMode)
+    }
+
+    @Test
     fun capturePrecedesServiceStopAndExactQueueRestoresAcrossViewRecreation() {
         val original = queue(1, 2, 3).apply { index = 1 }
         begin(original, 85_432, playing = false, repeat = REPEAT_MODE_ALL)
@@ -175,6 +183,37 @@ class PreviousPlaybackViewModelTest {
         assertEquals(11_111L, first.queue.item!!.recoveryPosition)
         begin(deliver(first), 11_111)
         assertNull(model.takePrevious())
+    }
+
+    @Test
+    fun removedTimelineRestoresLastVerifiedProgressThroughThePlayerIntent() {
+        begin(queue(1), 78_654)
+        model.rememberProgress(player)
+        `when`(engine.currentTimeline).thenReturn(Timeline.EMPTY)
+        `when`(engine.contentPosition).thenReturn(0L)
+        model.rememberProgress(player)
+        model.beforeSelection(player, PlayQueueItem.LOCAL_SERVICE_ID, "content://media/2")
+        assertEquals(78_654L, deliver(model.takePrevious()!!).item!!.recoveryPosition)
+    }
+
+    @Test
+    fun duplicateUrlAtAnotherIndexCannotInheritTheOldPosition() {
+        val active = queue(1, 1)
+        begin(active, 65_432)
+        model.rememberProgress(player)
+        active.index = 1
+        `when`(engine.currentTimeline).thenReturn(Timeline.EMPTY)
+        model.beforeSelection(player, PlayQueueItem.LOCAL_SERVICE_ID, "content://media/2")
+        assertEquals(0L, model.takePrevious()!!.queue.item!!.recoveryPosition)
+    }
+
+    @Test
+    fun explicitSeekToZeroWinsOverEarlierProgress() {
+        begin(queue(1), 78_654)
+        model.rememberProgress(player)
+        `when`(engine.contentPosition).thenReturn(0L)
+        model.beforeSelection(player, PlayQueueItem.LOCAL_SERVICE_ID, "content://media/2")
+        assertEquals(0L, model.takePrevious()!!.queue.item!!.recoveryPosition)
     }
 
     @Test

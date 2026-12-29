@@ -27,6 +27,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.preference.PreferenceManager
 import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.shape.ShapeAppearanceModel
 import java.util.Optional
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -38,6 +39,7 @@ import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.Mockito.CALLS_REAL_METHODS
 import org.mockito.Mockito.RETURNS_DEFAULTS
+import org.mockito.Mockito.RETURNS_SELF
 import org.mockito.Mockito.clearInvocations
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doNothing
@@ -78,6 +80,7 @@ import org.schabi.newpipe.player.ui.FullscreenOrientationPolicy.VideoContentOrie
 import org.schabi.newpipe.player.ui.MainPlayerUi
 import org.schabi.newpipe.player.ui.PlayerUi
 import org.schabi.newpipe.player.ui.PlayerUiList
+import org.schabi.newpipe.player.ui.StartFullscreenRequest
 import org.schabi.newpipe.player.ui.VideoPlayerUi
 import org.schabi.newpipe.util.DeviceUtils
 import org.schabi.newpipe.views.PlaybackDimmingLayout
@@ -196,6 +199,7 @@ class FullscreenCallbackIntegrationTest {
         val sheet = mock(BottomSheetBehavior::class.java) as BottomSheetBehavior<FrameLayout>
         bottomSheet = sheet
         `when`(bottomSheet.state).thenReturn(BottomSheetBehavior.STATE_EXPANDED)
+        setField(VideoDetailFragment::class.java, fragment, "startFullscreenRequest", startup)
         setField(BaseFragment::class.java, fragment, "activity", activity)
         setField(VideoDetailFragment::class.java, fragment, "binding", binding)
         setField(VideoDetailFragment::class.java, fragment, "player", player)
@@ -218,10 +222,13 @@ class FullscreenCallbackIntegrationTest {
             "loadingPanel", "currentDisplaySeek", "playPauseButton", "touchLockButton", "touchLockOverlay",
             "commentsButton", "playbackControlRoot", "metadataView", "playerCloseButton", "qualityTextView",
             "titleTextView", "channelTextView", "channelAvatarView", "playWithKodi",
-            "openInBrowser", "learningNoteButton"
+            "openInBrowser", "learningNoteButton", "shareShortcut"
         ).forEach { mockField(PlayerBinding::class.java, playerBinding, it) }
         // Title binding now reads the optional title-restoration preference from the view context.
         `when`(playerBinding.titleTextView.context).thenReturn(activity)
+        // The shared avatar binder reads the view's preferences and original Material shape.
+        `when`(playerBinding.channelAvatarView.context).thenReturn(activity)
+        `when`(playerBinding.channelAvatarView.shapeAppearanceModel).thenReturn(mock(ShapeAppearanceModel::class.java, RETURNS_SELF))
         setField(PlayerUi::class.java, ui, "player", player)
         setField(PlayerUi::class.java, ui, "context", activity)
         setField(VideoPlayerUi::class.java, ui, "binding", playerBinding)
@@ -265,8 +272,50 @@ class FullscreenCallbackIntegrationTest {
         staticMocks.asReversed().forEach { it.close() }
     }
 
-    @Suppress("DEPRECATION")
+    private val startup = StartFullscreenRequest()
+
     @Test
+    fun startupUsesLandscapeSizeReceivedBeforeAttachment() {
+        cacheSizeBeforeMainUiAttachment(VideoSize(1920, 1080))
+        // The initial UI list exposes the UI before initPlayer restores its dimensions.
+        `when`(player.UIs()).thenReturn(PlayerUiList(ui))
+        assertEquals(UNKNOWN, ui.videoContentOrientation)
+        startup.request(player.currentItem)
+        startup.apply(ui) { fragment.onScreenRotationButtonClicked(true) }
+        assertTrue(ui.isFullscreen)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, requestedOrientation)
+        rotate(Configuration.ORIENTATION_LANDSCAPE)
+        ui.toggleFullscreenWithOrientation()
+        playbackUpdate()
+        assertFalse(ui.isFullscreen)
+    }
+
+    @Test
+    fun exitBeforePostedStartupPreventsPortraitReentry() {
+        player.onVideoSizeChanged(VideoSize(720, 1280))
+        ui.toggleFullscreenWithOrientation()
+        assertTrue(ui.isFullscreen)
+        startup.request(player.currentItem)
+        assertTrue(fragment.onBackPressed())
+        startup.apply(ui) { fragment.onScreenRotationButtonClicked(true) }
+        assertFalse(ui.isFullscreen)
+    }
+
+    @Test
+    fun lateLandscapeRotationCannotUndoExitDuringStartup() {
+        player.onVideoSizeChanged(VideoSize(1920, 1080))
+        startup.request(player.currentItem)
+        startup.apply(ui) { fragment.onScreenRotationButtonClicked(true) }
+        assertTrue(ui.isFullscreen)
+        ui.toggleFullscreenWithOrientation()
+        playbackUpdate()
+        rotate(Configuration.ORIENTATION_LANDSCAPE)
+        ui.onPlaying()
+        assertFalse(ui.isFullscreen)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
     fun reverseLandscapeRequestPassesThroughHolderAndKeepsFullscreen() {
         val windowManager = mock(WindowManager::class.java)
         val display = mock(Display::class.java)
@@ -308,6 +357,15 @@ class FullscreenCallbackIntegrationTest {
         assertTrue(ui.isFullscreen)
         assertNoPendingTransition()
         verify(fragment).onVideoContentOrientationChanged()
+    }
+
+    @Test
+    fun streamMetadataEnablesSharingAfterMainUiAttachment() {
+        val (info, uis) = cacheSizeBeforeMainUiAttachment(VideoSize(1280, 720))
+        uis.addAndPrepare(ui)
+        uis.call { it.onMetadataChanged(info) }
+        val binding = getField(VideoPlayerUi::class.java, ui, "binding") as PlayerBinding
+        verify(binding.shareShortcut).available = true
     }
 
     @Test

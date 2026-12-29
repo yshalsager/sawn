@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" translatable="false">
+    <string name="prefer_av1_key">prefer_av1</string>
     <string name="allow_av1_key">allow_av1</string>
     <!-- App versioning -->
     <string name="last_used_preferences_version">last_used_preferences_version</string>
@@ -19,6 +20,7 @@
     <string name="use_external_video_player_key">use_external_video_player</string>
     <string name="use_external_audio_player_key">use_external_audio_player</string>
 
+    <string name="play_alongside_other_apps_key">play_alongside_other_apps</string>
     <string name="resume_on_audio_focus_gain_key">resume_on_audio_focus_gain</string>
     <string name="per_channel_playback_profiles_key">per_channel_playback_profiles</string>
     <string name="popup_remember_size_pos_key">popup_remember_size_pos_key</string>
@@ -1672,6 +1674,7 @@
     </string-array>
     <string name="show_full_grid_titles_key">show_full_grid_titles</string>
     <string name="compact_large_screen_navigation_key">compact_large_screen_navigation</string>
+    <string name="comment_auto_expand_key">comment_auto_expand</string>
     <string name="comment_text_size_key">comment_text_size</string>
     <string name="comment_text_size_small_key">12</string>
     <string name="comment_text_size_medium_key">14</string>

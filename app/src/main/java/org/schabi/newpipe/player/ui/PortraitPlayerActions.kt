@@ -25,6 +25,7 @@ object PortraitPlayerActions {
         Action("cast", R.id.castToPairedDevice, R.string.device_cast_title),
         Action("browser", R.id.openInBrowser, R.string.open_in_browser),
         Action("share", R.id.share, R.string.share),
+        Action("copy_time", R.id.copy_playback_time, R.string.copy_timestamped_link),
         Action("screenshot", R.id.videoScreenshotButton, R.string.video_screenshot_title),
         Action("info", R.id.playbackInformationButton, R.string.playback_information),
         Action("seek_back", R.id.seekHistoryBack, R.string.seek_history_back),
@@ -60,7 +61,7 @@ object PortraitPlayerActions {
 
     fun label(context: Context, key: String): String = actions.firstOrNull {
         it.key == key
-    }?.let { context.getString(it.titleId) } ?: key
+    }?.let { context.getString(it.titleId) } ?: PlayerLayoutOptions.label(context, key)
 
     fun save(context: Context, order: List<String>) {
         PreferenceManager.getDefaultSharedPreferences(context).edit().putString(
@@ -87,8 +88,21 @@ object PortraitPlayerActions {
         }.toMap()
         if (byKey.isEmpty()) return
 
-        val wanted = keys(controls.context)
-        val sorted = wanted.mapNotNull(byKey::get) + original.filterNot(byKey.values::contains)
+        val wanted = PlayerLayoutEditor.session(controls)?.expanded ?: keys(controls.context)
+        val extras = original.filterNot(byKey.values::contains)
+        // The shared layout also contains the popup button when the main player owns the row.
+        val (pinned, trailing) = extras.partition {
+            it.id == R.id.customize_player_button || (it.id == R.id.popupBackgroundButton && it.visibility == View.VISIBLE)
+        }
+        val sorted = pinned.toMutableList()
+        sorted.addAll(wanted.mapNotNull(byKey::get))
+        sorted.addAll(trailing)
+        val share = byKey["share"]
+        val shortcut = extras.firstOrNull { it.id == R.id.share_shortcut }
+        if (share != null && shortcut != null && share in sorted) {
+            sorted.remove(shortcut)
+            sorted.add(sorted.indexOf(share) + 1, shortcut)
+        }
         if (sorted == original) return
 
         val parameters = sorted.map { view -> view to view.layoutParams }

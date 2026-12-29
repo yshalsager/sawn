@@ -8,7 +8,10 @@ and press **Import selected categories**. Nothing is written during preview.
 Supported categories:
 
 - Subscriptions and channel groups, including group membership. Existing channel
-  names, notification settings and memberships are preserved; new memberships are added.
+  names and memberships are preserved. New memberships are added. When the backup contains a valid
+  ignored-channel list, you can restore alerts for new subscriptions and optionally update existing
+  channels in the destination profile. Both choices are off by default. Existing keyword-only rules
+  and channels mentioned only in groups are left alone.
   A group containing a channel absent from the subscriptions list imports that channel
   using its channel ID as the temporary name.
 - Watch history. LibreTube does not export watch-event timestamps or repeat counts.
@@ -37,10 +40,20 @@ This importer reads version 1 JSON exports with LibreTube's documented backup fi
 (`format` may be `Piped` or `LibreTube`). Limits: 16 MiB, 50,000 category/nested-list entries,
 and 32 levels of JSON nesting. ZIP files and raw SQLite databases are not supported.
 No network requests are needed for importing; only validated YouTube identifiers are stored.
-Settings, credentials, accounts, custom instances, downloads and search history are ignored.
-Export back to LibreTube is not included.
+Apart from the optional notification list, settings, credentials, accounts, custom instances, downloads and search history are ignored.
 
 Format references:
 - https://github.com/libre-tube/LibreTube/blob/master/app/src/main/java/com/github/libretube/obj/BackupFile.kt
 - https://github.com/libre-tube/LibreTube/blob/master/app/src/main/java/com/github/libretube/db/obj/WatchHistoryItem.kt
 - https://github.com/libre-tube/LibreTube/blob/master/app/src/main/java/com/github/libretube/db/obj/WatchPosition.kt
+
+## Exporting from WizeStream
+
+In Settings → Backup and restore → Export to LibreTube, confirm the active profile. Select watch history and playback positions separately if desired, then choose the destination. Keep the export screen open until it confirms completion.
+
+The unencrypted JSON contains supported YouTube channel subscriptions and groups, local playlists with ordered videos, and remote playlist bookmarks. Other services and unresolved channel handles are omitted. A playlist with no supported videos may be empty. History uses one entry per video in viewing order, without individual watch timestamps or repeat counts. Positions are milliseconds. WizeStream settings, cookies and credentials are excluded.
+
+Back up LibreTube first. Use its advanced restore option. Repeated imports can duplicate local playlists. By default the exporter writes a null preferences field to leave LibreTube settings alone.
+Only include channel notifications for a fresh installation. Restoring a preferences array can reset
+other LibreTube settings. Disabled and keyword-only channels are exported as muted because LibreTube
+cannot represent WizeStream keyword filters.

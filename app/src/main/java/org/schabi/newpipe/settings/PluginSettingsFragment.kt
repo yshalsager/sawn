@@ -3,6 +3,7 @@
  */
 package org.schabi.newpipe.settings
 
+import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -11,6 +12,7 @@ import android.view.View
 import android.widget.Toast
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
+import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
@@ -193,6 +195,10 @@ class PluginSettingsFragment : BasePreferenceFragment() {
             screen.addPreference(info(getString(R.string.plugins_parent_access)))
             return
         }
+        populatePluginPreferences(screen, context)
+    }
+
+    private fun populatePluginPreferences(screen: PreferenceScreen, context: Context) {
         val installed = PluginManager.getInstalled(context)
         PluginManager.getStateError()?.let { error ->
             screen.addPreference(info(getString(R.string.plugin_state_failed, error)))
@@ -546,7 +552,7 @@ class PluginSettingsFragment : BasePreferenceFragment() {
         }
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(entry.name)
-            .setMessage(getString(R.string.plugin_install_from, entry.name, repoUrl))
+            .setMessage(getString(R.string.plugins_direct_install_warning, entry.name, repoUrl))
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.install) { _, _ -> install(repoUrl, entry) }
             .show()
@@ -639,8 +645,11 @@ class PluginSettingsFragment : BasePreferenceFragment() {
         actions += getString(R.string.plugin_updates_sources) to { sourceActions.showUpdateSources(plugin) }
         val serviceId = PluginManager.getInstalled(requireContext())
             .firstOrNull { it.pluginId == plugin.pluginId }
-            ?.let { installedPluginServiceId(plugin.pluginId) }
-        if (serviceId != null && PluginManager.getLoadedManifest(serviceId)?.let { it.settings.isNotEmpty() || it.login != null } == true) {
+            ?.let { installedPluginServiceId(plugin.pluginId) ?: PluginManager.isolatedServiceId(plugin.pluginId) }
+        if (serviceId != null && PluginManager.settingsManifest(serviceId)?.let {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R || it.settings.isNotEmpty() || it.login != null
+            } == true
+        ) {
             actions += getString(R.string.settings) to {
                 parentFragmentManager.beginTransaction()
                     .replace(R.id.settings_fragment_holder, PluginServiceSettingsFragment.newInstance(serviceId))

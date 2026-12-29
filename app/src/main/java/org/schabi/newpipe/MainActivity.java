@@ -126,6 +126,7 @@ import org.schabi.newpipe.util.EdgeToEdgeHelper;
 import org.schabi.newpipe.util.KioskTranslator;
 import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.NavigationHelper;
+import org.schabi.newpipe.util.NavigationInsetViews;
 import org.schabi.newpipe.util.PeertubeHelper;
 import org.schabi.newpipe.util.PermissionHelper;
 import org.schabi.newpipe.util.ReleaseVersionUtil;
@@ -163,6 +164,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean servicesShown = false;
     private boolean contextualSearchToolbarActive;
     private boolean quickProfileToolbarEnabled;
+    private boolean listQuickFilters;
     private boolean activityStarted;
 
     private BroadcastReceiver broadcastReceiver;
@@ -178,6 +180,7 @@ public class MainActivity extends AppCompatActivity {
     private static final int ITEM_ID_LOCAL_MEDIA = -7;
     private static final int ITEM_ID_LIVE_RADIO = -8;
     private static final int ITEM_ID_LIVE_TV = -9;
+    private static final int ITEM_ID_TAGS = -10;
     private static final int ITEM_ID_SETTINGS = 0;
     private static final int ITEM_ID_CHANGELOG = 1;
     private static final int ITEM_ID_ABOUT = 2;
@@ -234,8 +237,18 @@ public class MainActivity extends AppCompatActivity {
         super.onWindowFocusChanged(hasFocus);
     }
 
+    private final org.schabi.newpipe.local.history.ActivityStatePrivacy activityPrivacy =
+            new org.schabi.newpipe.local.history.ActivityStatePrivacy();
+
+    @SuppressWarnings("deprecation")
     @Override
-    protected void onCreate(final Bundle savedInstanceState) {
+    public Object onRetainCustomNonConfigurationInstance() {
+        return activityPrivacy.retain();
+    }
+
+    @Override
+    protected void onCreate(final Bundle incomingState) {
+        final Bundle savedInstanceState = activityPrivacy.restore(this, incomingState);
         if (savedInstanceState != null) {
             savedInstanceState.setClassLoader(
                     org.schabi.newpipe.plugin.PluginManager.getHostAndPluginsClassLoader());
@@ -292,6 +305,7 @@ public class MainActivity extends AppCompatActivity {
         sharedPrefEditor = sharedPreferences.edit();
         activeKidsMode = KidsMode.isEnabled(this);
         showHijriDate = HijriDates.isEnabled(this);
+        listQuickFilters = org.schabi.newpipe.util.ListControlsHeader.globallyEnabled(this);
 
         drawerLayoutBinding = mainBinding.drawerLayout;
         drawerHeaderBinding = DrawerHeaderBinding.bind(drawerLayoutBinding.navigation
@@ -310,9 +324,9 @@ public class MainActivity extends AppCompatActivity {
                 mainBinding.getRoot(),
                 mainBinding.mainSafeContent,
                 mainBinding.toolbarLayout.getRoot(),
-                mainBinding.mainBottomNavigation,
-                mainBinding.mainNavigationRail,
-                mainBinding.mainBottomSystemBarScrim,
+                new NavigationInsetViews(
+                        mainBinding.mainBottomNavigation, mainBinding.mainNavigationRail,
+                        mainBinding.mainBottomSystemBarScrim),
                 mainBinding.fragmentPlayerHolder,
                 drawerLayoutBinding.navigation,
                 drawerHeaderBinding.getRoot());
@@ -334,6 +348,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         setSupportActionBar(toolbarLayoutBinding.toolbar);
+        org.schabi.newpipe.player.ui.AppMuteToolbar.install(this);
         try {
             setupDrawer();
         } catch (final Exception e) {
@@ -380,6 +395,7 @@ public class MainActivity extends AppCompatActivity {
         MainProfileActivityState.recordOwner(outState, activeProfileId);
         MainProfileActivityState.recordBookmarks(outState, getSupportFragmentManager()
                 .findFragmentById(R.id.fragment_holder) instanceof BookmarkFragment);
+        activityPrivacy.seal(this, outState);
     }
 
     @Override
@@ -607,6 +623,12 @@ public class MainActivity extends AppCompatActivity {
                     KioskTranslator.getTranslatedKioskName(kioskId, this))
                     .setIcon(KioskTranslator.getKioskIcon(kioskId));
         }
+        // Tags follows the selected provider, even when it is also pinned on Home.
+        if (!KidsMode.isEnabled(this)) {
+            menu.add(R.id.menu_kiosks_group, ITEM_ID_TAGS, ORDER, R.string.tags_home_title)
+                    .setIcon(R.drawable.ic_tag_discovery);
+            drawerVisibilityKeys.put(ITEM_ID_TAGS, "TAGS");
+        }
     }
 
     private void addDrawerTabIfUnconfigured(final Set<HomeDestinationKey> homeDestinations,
@@ -700,6 +722,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void kioskSelected(final MenuItem item) throws ExtractionException {
+        if (item.getItemId() == ITEM_ID_TAGS) {
+            if (!KidsMode.isEnabled(this)) {
+                NavigationHelper.openTagsFragment(getSupportFragmentManager());
+            }
+            return;
+        }
         final HomeDrawerPolicy.KioskTarget target = drawerKioskTargets.get(item.getItemId());
         if (target != null) {
             NavigationHelper.openKioskFragment(getSupportFragmentManager(),
@@ -888,9 +916,13 @@ public class MainActivity extends AppCompatActivity {
     private void enhancePeertubeMenu(final MenuItem menuItem) {
         final PeertubeInstance currentInstance = PeertubeHelper.getCurrentInstance();
         menuItem.setTitle(currentInstance.getName());
+        final List<PeertubeInstance> instances = PeertubeHelper.getInstanceList(this);
+        if (instances.size() < 2) {
+            // The service row itself remains selectable without a redundant dropdown.
+            return;
+        }
         final Spinner spinner = InstanceSpinnerLayoutBinding.inflate(LayoutInflater.from(this))
                 .getRoot();
-        final List<PeertubeInstance> instances = PeertubeHelper.getInstanceList(this);
         final List<String> items = new ArrayList<>();
         int defaultSelect = 0;
         for (final PeertubeInstance instance : instances) {
@@ -968,6 +1000,11 @@ public class MainActivity extends AppCompatActivity {
             invalidateOptionsMenu();
         }
         LearningReminders.initialize(this);
+
+        if (listQuickFilters != org.schabi.newpipe.util.ListControlsHeader.globallyEnabled(this)) {
+            ActivityCompat.recreate(this);
+            return;
+        }
 
         if (activeKidsMode != KidsMode.isEnabled(this)) {
             if (DEBUG) {

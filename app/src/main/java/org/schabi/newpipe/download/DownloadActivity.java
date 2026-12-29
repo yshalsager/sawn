@@ -25,8 +25,24 @@ public class DownloadActivity extends AppCompatActivity {
     public static final String EXTRA_DOWNLOAD_SEARCH = "download_search";
     private static final String MISSIONS_FRAGMENT_TAG = "fragment_tag";
 
+    private final org.schabi.newpipe.local.history.ActivityStatePrivacy activityPrivacy =
+            new org.schabi.newpipe.local.history.ActivityStatePrivacy();
+
+    @SuppressWarnings("deprecation")
     @Override
-    protected void onCreate(final Bundle savedInstanceState) {
+    public Object onRetainCustomNonConfigurationInstance() {
+        return activityPrivacy.retain();
+    }
+
+    @Override
+    protected void onSaveInstanceState(@androidx.annotation.NonNull final Bundle outState) {
+        super.onSaveInstanceState(outState);
+        activityPrivacy.seal(this, outState);
+    }
+
+    @Override
+    protected void onCreate(final Bundle incomingState) {
+        final Bundle savedInstanceState = activityPrivacy.restore(this, incomingState);
         // Service
         final Intent i = new Intent();
         i.setClass(this, DownloadManagerService.class);
@@ -43,6 +59,7 @@ public class DownloadActivity extends AppCompatActivity {
         EdgeToEdgeHelper.applySystemBarPadding(downloaderBinding.getRoot());
 
         setSupportActionBar(downloaderBinding.toolbarLayout.toolbar);
+        org.schabi.newpipe.player.ui.AppMuteToolbar.install(this);
 
         final ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {

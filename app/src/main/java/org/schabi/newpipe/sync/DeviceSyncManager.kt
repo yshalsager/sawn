@@ -13,6 +13,7 @@ import androidx.preference.PreferenceManager
 import java.util.UUID
 import org.schabi.newpipe.BuildConfig
 import org.schabi.newpipe.R
+import org.schabi.newpipe.local.history.IncognitoMode
 
 class DeviceSyncManager private constructor(context: Context) {
     private val applicationContext = context.applicationContext
@@ -79,6 +80,7 @@ class DeviceSyncManager private constructor(context: Context) {
             onListenPortSelected = stateRepository::saveListenPort,
             playlistSyncEngine = playlistSyncEngine,
             historySyncEngine = historySyncEngine,
+            captureHistorySession = ::captureHistorySession,
             structuredPreferenceSyncEngine = structuredPreferenceSyncEngine,
             onTrustedPeerSaved = {
                 DeviceSyncBackgroundScheduler.initialize(
@@ -136,13 +138,16 @@ class DeviceSyncManager private constructor(context: Context) {
     @Synchronized
     internal fun remotePlayback(
         peer: TrustedPeer,
-        request: RemotePlaybackRequest
+        request: RemotePlaybackRequest,
+        ticket: Long
     ): RemotePlaybackResponse = operationGate.run {
+        fun current() = org.schabi.newpipe.local.history.IncognitoMode.isPublicSessionCurrent(defaultPreferences, ticket)
+        check(current())
         startNode()
         val selectedPeer = trustedPeers.firstOrNull { it.peerId == peer.peerId }
             ?: throw RemotePlaybackException("The receiver is not paired")
         val refreshed = node.refreshPeerAddresses(selectedPeer) ?: selectedPeer
-        node.sendRemotePlayback(refreshed, request)
+        node.sendRemotePlayback(refreshed, request, ::current)
     }
 
     @Synchronized
@@ -655,7 +660,13 @@ class DeviceSyncManager private constructor(context: Context) {
         syncLogRepository.clear()
     }
 
+    private fun captureHistorySession(): () -> Boolean {
+        val ticket = IncognitoMode.capturePublicSession(defaultPreferences)
+        return { IncognitoMode.isPublicSessionCurrent(defaultPreferences, ticket) }
+    }
+
     private fun isHistoryCategoryEnabled(category: HistorySyncCategory): Boolean {
+        if (IncognitoMode.isEnabled(defaultPreferences)) return false
         return when (category) {
             HistorySyncCategory.WATCH -> defaultPreferences.getBoolean(
                 applicationContext.getString(R.string.enable_watch_history_key),

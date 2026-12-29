@@ -3,6 +3,14 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:title="@string/content">
 
+    <SwitchPreferenceCompat
+        android:key="@string/external_translator_key"
+        android:persistent="false"
+        android:title="@string/external_translator_title"
+        android:summary="@string/external_translator_summary"
+        app:singleLineTitle="false"
+        app:iconSpaceReserved="false" />
+
     <Preference
         android:fragment="org.schabi.newpipe.settings.ManageServicesFragment"
         android:key="@string/manage_services_key"
@@ -61,6 +69,17 @@
         android:key="@string/main_page_content_key"
         android:summary="@string/main_page_content_summary"
         android:title="@string/main_page_content"
+        app:singleLineTitle="false"
+        app:iconSpaceReserved="false" />
+
+    <androidx.preference.SeekBarPreference
+        android:key="@string/collected_tags_page_size_key"
+        android:title="@string/collected_tags_page_size_title"
+        android:summary="@string/collected_tags_page_size_summary"
+        android:defaultValue="@integer/collected_tags_default_page_size"
+        android:max="@integer/collected_tags_max_page_size"
+        app:min="@integer/collected_tags_min_page_size"
+        app:showSeekBarValue="true"
         app:singleLineTitle="false"
         app:iconSpaceReserved="false" />
 

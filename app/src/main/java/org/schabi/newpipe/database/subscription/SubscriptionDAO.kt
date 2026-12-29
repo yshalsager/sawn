@@ -73,6 +73,9 @@ abstract class SubscriptionDAO : BasicDAO<SubscriptionEntity> {
     )
     abstract fun setNotificationModeForProfile(profileId: String, @NotificationMode mode: Int): Int
 
+    @Query("UPDATE subscriptions SET notification_mode = :mode WHERE profile_id = :profileId AND uid IN (:ids)")
+    abstract fun setSelectedNotificationMode(profileId: String, ids: List<Long>, @NotificationMode mode: Int): Int
+
     @Query(
         """
         UPDATE subscriptions SET feed_muted = :muted
@@ -192,6 +195,15 @@ abstract class SubscriptionDAO : BasicDAO<SubscriptionEntity> {
         subscriberCount: Long,
         handle: String? = null
     ): Completable
+
+    @Query(
+        """
+        SELECT url FROM subscriptions
+        WHERE profile_id = :profileId AND service_id = :serviceId
+        AND url IN (:urls)
+        """
+    )
+    abstract fun matchingSubscribedUrls(profileId: String, serviceId: Int, urls: List<String>): List<String>
 
     @Query("SELECT * FROM subscriptions WHERE url = :url AND service_id = :serviceId")
     abstract fun getSubscriptionDirect(serviceId: Int, url: String): SubscriptionEntity?

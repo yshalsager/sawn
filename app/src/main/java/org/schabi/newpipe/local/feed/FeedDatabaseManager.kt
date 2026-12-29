@@ -289,6 +289,7 @@ class FeedDatabaseManager @JvmOverloads constructor(
     fun clear() {
         feedTable.deleteAllForProfile(activeProfileId)
         feedTable.deleteAllLastUpdatedForProfile(activeProfileId)
+        FeedAttention(appContext, activeProfileId).clear()
         database.remotePlaylistFeedDAO().clearItems(activeProfileId)
         database.remotePlaylistFeedDAO().clearUpdates(activeProfileId)
         val deletedOrphans = streamTable.deleteOrphans()
@@ -435,7 +436,7 @@ class FeedDatabaseManager @JvmOverloads constructor(
             channels,
             database.remotePlaylistFeedDAO().oldestUpdate(activeProfileId, groupId, scope.serviceId)
         ) { channelDates, playlistDates ->
-            listOf((channelDates + playlistDates).filterNotNull().minOrNull())
+            combineGroupRefreshDates(channelDates, playlistDates)
         }
     }
 
@@ -446,4 +447,14 @@ class FeedDatabaseManager @JvmOverloads constructor(
         ).filter { modeMask -> mask and modeMask != 0 }
             .ifEmpty { listOf(SubscriptionEntity.YOUTUBE_MODE_REGULAR) }
     }
+}
+
+/** No playlist rows means no applicable memberships; a null row means one has never refreshed. */
+internal fun combineGroupRefreshDates(
+    channelDates: List<OffsetDateTime?>,
+    playlistDates: List<OffsetDateTime?>
+): List<OffsetDateTime?> = if (playlistDates.any { it == null }) {
+    listOf(null)
+} else {
+    listOf((channelDates + playlistDates).filterNotNull().minOrNull())
 }

@@ -3,6 +3,12 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:title="@string/settings_category_appearance_title">
 
+    <Preference
+        android:key="subtitle_appearance"
+        android:title="@string/subtitle_appearance_title"
+        android:summary="@string/subtitle_appearance_summary"
+        app:iconSpaceReserved="false" />
+
     <ListPreference
         android:key="launcher_icon"
         android:title="@string/launcher_icon_title"
@@ -17,6 +23,13 @@
         android:title="@string/theme_packs_title"
         android:summary="@string/theme_packs_summary"
         android:fragment="org.schabi.newpipe.settings.ThemePackSettingsFragment"
+        app:iconSpaceReserved="false" />
+
+    <SwitchPreferenceCompat
+        android:defaultValue="false"
+        android:key="square_channel_avatars"
+        android:title="@string/square_channel_avatars_title"
+        app:singleLineTitle="false"
         app:iconSpaceReserved="false" />
 
     <Preference
@@ -52,6 +65,13 @@
             app:iconSpaceReserved="false" />
 
         <SwitchPreferenceCompat
+        android:defaultValue="true"
+        android:key="show_list_quick_filters"
+        android:title="@string/feed_quick_filters"
+        android:summary="@string/list_quick_filters_summary"
+        app:iconSpaceReserved="false" />
+
+    <SwitchPreferenceCompat
             android:key="liquid_appearance_blur"
             android:title="@string/liquid_blur"
             android:summary="@string/liquid_blur_summary"
@@ -201,6 +221,26 @@
 
     <ListPreference
         android:defaultValue="@string/orientation_default_key"
+        android:entries="@array/orientation_list_view_mode_description"
+        android:entryValues="@array/orientation_list_view_mode_values"
+        android:key="playlist_list_layout"
+        android:title="@string/playlist_list_layout"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false"
+        app:useSimpleSummaryProvider="true" />
+
+    <ListPreference
+        android:defaultValue="@string/orientation_default_key"
+        android:entries="@array/orientation_list_view_mode_description"
+        android:entryValues="@array/orientation_list_view_mode_values"
+        android:key="for_you_list_layout"
+        android:title="@string/for_you_list_layout"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false"
+        app:useSimpleSummaryProvider="true" />
+
+    <ListPreference
+        android:defaultValue="@string/orientation_default_key"
         android:entries="@array/orientation_grid_columns_description"
         android:entryValues="@array/orientation_grid_columns_values"
         android:key="@string/grid_columns_portrait_key"
@@ -244,6 +284,13 @@
         app:singleLineTitle="false"
         app:iconSpaceReserved="false"
         app:useSimpleSummaryProvider="true" />
+
+    <SwitchPreferenceCompat
+        android:defaultValue="false"
+        android:key="@string/comment_auto_expand_key"
+        android:title="@string/comment_auto_expand_title"
+        android:summary="@string/comment_auto_expand_summary"
+        app:iconSpaceReserved="false" />
 
     <ListPreference
         android:defaultValue="100"
@@ -315,12 +362,29 @@
         app:singleLineTitle="false"
         app:iconSpaceReserved="false" />
 
+    <SwitchPreferenceCompat
+        android:defaultValue="false"
+        android:key="absolute_video_dates"
+        android:title="@string/absolute_video_dates_title"
+        app:singleLineTitle="false"
+        app:iconSpaceReserved="false" />
+
     <ListPreference
         android:defaultValue="100"
         android:entries="@array/media_text_size_description"
         android:entryValues="@array/media_text_size_values"
         android:key="@string/video_metadata_text_size_key"
         android:title="@string/video_metadata_text_size_title"
+        app:singleLineTitle="false"
+        app:iconSpaceReserved="false"
+        app:useSimpleSummaryProvider="true" />
+
+    <ListPreference
+        android:defaultValue="both"
+        android:entries="@array/scheduled_card_display_entries"
+        android:entryValues="@array/scheduled_card_display_values"
+        android:key="@string/scheduled_card_display_key"
+        android:title="@string/scheduled_card_display_title"
         app:singleLineTitle="false"
         app:iconSpaceReserved="false"
         app:useSimpleSummaryProvider="true" />
@@ -343,10 +407,38 @@
         app:iconSpaceReserved="false" />
 
     <SwitchPreferenceCompat
+        android:defaultValue="false"
+        android:key="direct_video_share"
+        android:title="@string/direct_video_share_title"
+        app:singleLineTitle="false"
+        app:iconSpaceReserved="false" />
+
+    <SwitchPreferenceCompat
         android:defaultValue="true"
         android:key="@string/show_local_like_controls_key"
         android:summary="@string/show_local_like_controls_summary"
         android:title="@string/show_local_like_controls_title"
+        app:singleLineTitle="false"
+        app:iconSpaceReserved="false" />
+
+    <SwitchPreferenceCompat
+        android:defaultValue="true"
+        android:key="full_detail_views"
+        android:title="@string/full_detail_views_title"
+        app:singleLineTitle="false"
+        app:iconSpaceReserved="false" />
+
+    <SwitchPreferenceCompat
+        android:defaultValue="false"
+        android:key="full_card_views"
+        android:title="@string/full_card_views_title"
+        app:singleLineTitle="false"
+        app:iconSpaceReserved="false" />
+
+    <SwitchPreferenceCompat
+        android:defaultValue="false"
+        android:key="full_reaction_counts"
+        android:title="@string/full_reaction_counts_title"
         app:singleLineTitle="false"
         app:iconSpaceReserved="false" />
 
@@ -442,6 +534,13 @@
         app:singleLineTitle="false"
         app:iconSpaceReserved="false"
         app:useSimpleSummaryProvider="true" />
+
+    <SwitchPreferenceCompat
+        android:defaultValue="false"
+        android:key="jump_to_top_enabled"
+        android:title="@string/jump_to_top_enabled_title"
+        app:singleLineTitle="false"
+        app:iconSpaceReserved="false" />
 
     <SwitchPreferenceCompat
         android:key="@string/bold_media_text_key"

@@ -27,7 +27,8 @@ trap collect_previews EXIT
 # Stream progress before a disconnected emulator can make its saved logs unavailable.
 # Include native fatal signals and debugger backtraces, not only Java test progress.
 adb logcat -b main -b system -b crash -v threadtime -s \
-    TestRunner AndroidRuntime HistoryLoadingBenchmark HistoryNavigationBenchmark RealtimeTranslationPerf:I \
+    TestRunner AndroidRuntime HistoryLoadingBenchmark HistoryNavigationBenchmark HistoryDiskStateStress:I \
+    RealtimeTranslationPerf:I \
     libc:F DEBUG:I crash_dump32:I crash_dump64:I tombstoned:I &
 LOGCAT_PID=$!
 # Leave time for logs and reports before the enclosing CI job expires.
@@ -38,3 +39,8 @@ timeout --signal=TERM --kill-after=30s "${CONNECTED_TEST_TIMEOUT:-20m}" \
     "$ROOT_DIR/scripts/build.sh" connected --max-workers=2 \
     '-Dorg.gradle.jvmargs=-Xmx4096M --add-opens jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED' \
     "$@"
+
+# Run once on a disposable full-suite emulator, after Gradle uninstalls its APKs.
+if [[ "${GITHUB_ACTIONS:-}" == true && " $* " == *" -Pandroid.testInstrumentationRunnerArguments.shardIndex=0 "* ]]; then
+    bash "$ROOT_DIR/scripts/check-incognito-restart.sh"
+fi

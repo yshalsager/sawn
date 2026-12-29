@@ -53,6 +53,7 @@ public class ContentSettingsFragment extends BasePreferenceFragment {
         addPreferencesFromResourceRegistry();
         org.schabi.newpipe.player.musicless.MusiclessContentSettings.addPreferences(this);
 
+        org.schabi.newpipe.util.OfflineTranslator.bind(this);
         setupAppLanguagePreferences();
         setupImageQualityPref();
         setupInvidiousPreferences();

@@ -19,6 +19,14 @@ nav ul { columns: 2 14rem; } code { white-space: pre-wrap; }
 <body>
 <header><h1>WizeStream changelog</h1><p>Release history, newest first.</p></header>
 <details><summary>Browse releases</summary><nav aria-label="Releases"><ul>
+<li><a href="#release-1071000">WizeStream 1.71.0</a></li>
+<li><a href="#release-1070000">WizeStream 1.70.0</a></li>
+<li><a href="#release-1069000">WizeStream 1.69.0 (2026-12-23)</a></li>
+<li><a href="#release-1068000">WizeStream 1.68.0 (2026-12-22)</a></li>
+<li><a href="#release-1067001">WizeStream 1.67.1 (2026-12-21)</a></li>
+<li><a href="#release-1067000">WizeStream 1.67.0 (2026-12-19)</a></li>
+<li><a href="#release-1066003">WizeStream 1.66.3 (2026-12-17)</a></li>
+<li><a href="#release-1066002">WizeStream 1.66.2 (2026-12-15)</a></li>
 <li><a href="#release-1066001">WizeStream 1.66.1 (2026-12-14)</a></li>
 <li><a href="#release-1066000">WizeStream 1.66.0 (2026-12-13)</a></li>
 <li><a href="#release-1065002">WizeStream 1.65.2 (2026-12-12)</a></li>
@@ -142,6 +150,223 @@ nav ul { columns: 2 14rem; } code { white-space: pre-wrap; }
 <li><a href="#release-101201">WizeStream 0.28.7-m1</a></li>
 </ul></nav></details>
 <main>
+<section id="release-1071000" data-version="1.71.0" data-version-code="1071000">
+<h2>WizeStream 1.71.0</h2>
+<div class="release-notes">
+<h3>Playback and video details</h3>
+<ul>
+<li>Turn on <strong>Play alongside other apps</strong> in <strong>Settings → Video and audio</strong> to keep listening when another app plays sound. This option is off by default. It stops WizeStream from requesting audio focus, so playback may continue during calls. Turn it off to restore normal audio focus and your saved resume setting.</li>
+<li>Prefer AV1 when your device supports it at the same quality and frame rate. Manual quality choices still take priority.</li>
+<li>Play queue controls use the available width more evenly and keep the play button centered.</li>
+<li>Filter loaded comments by the video creator in both the regular and fullscreen views. Edited comments show a label when the provider confirms an edit.</li>
+<li>Open recognized YouTube video, live and replay links from descriptions in WizeStream. The text selection button is easier to tap on small screens and with large fonts.</li>
+<li>Sharing shortcuts keep the selected app’s original icon colors.</li>
+<li>NicoNico reports live access denials separately from missing replay audio. When a replay lists an unusable audio entry, WizeStream looks for a valid one.</li>
+</ul>
+<h3>Subscriptions, channels and search</h3>
+<ul>
+<li>Pull down to refresh the selected subscription group, including Ungrouped, even after a recent refresh. Background refresh limits stay in place.</li>
+<li>Open saved search feeds from the subscription menu while browsing or editing subscriptions.</li>
+<li>When upcoming videos are hidden, a feed refresh checks channels with cached YouTube broadcasts so completed streams can appear as replays.</li>
+<li>Upcoming stream dates have room to wrap in channel and feed cards. Channel tabs adjust to the visible header so you can reach the last row.</li>
+<li>Subscription avatars fit narrow grid cells. Subscriber labels wrap on cards and in grids when you enlarge the text.</li>
+<li>On narrow phones, the search field has more space. Find mute, voice search and provider filters in the overflow menu while searching.</li>
+<li>Recent Actions uses the same five-minute undo window for group and individual watch actions.</li>
+</ul>
+<h3>Settings, profiles and services</h3>
+<ul>
+<li>Search for settings to pin to the main settings screen. Each profile keeps its own shortcuts.</li>
+<li>Preview profile icons in the picker and see the active profile’s icon on the quick switch button.</li>
+<li>Open the PeerTube directory and instance addresses in a browser. The instance selector appears only when there are at least two choices.</li>
+<li>About shows GitHub stars, community ratings and review counts, plus total downloads across GitHub, IzzyOnDroid and direct downloads when the figures are available.</li>
+</ul>
+<h3>Testing and diagnostics</h3>
+<ul>
+<li>Extended playback benchmarks can record frame timing and optional cache measurements during live and long sessions. The ARM MP3 benchmark can measure a full track and record individual trial results.</li>
+<li>Added regression tests for repeated live audio failures, DASH stream changes and Incognito transitions across app restarts.</li>
+</ul>
+</div>
+</section>
+<section id="release-1070000" data-version="1.70.0" data-version-code="1070000">
+<h2>WizeStream 1.70.0</h2>
+<div class="release-notes">
+<h3>Playback and the popup player</h3>
+<ul>
+<li>Mute WizeStream with the speaker button beside Search. Playback continues, your device volume stays the same and the app remembers the setting.</li>
+<li>Tap the headset in the popup to continue in the background with the same queue and position. Paused playback stays paused.</li>
+<li>The popup follows your saved player action order. Choose a custom hold speed for a long press and edit the steps for speed and pitch in Video &amp; Audio settings.</li>
+<li>The play queue has a larger play button and clearer repeat and shuffle controls in portrait and landscape.</li>
+<li>Use the expanded controls with a mouse in Samsung DeX or desktop windows. The mini-player ignores canceled fullscreen swipes and stays collapsed when you minimize the app.</li>
+<li>YouTube playback can resume a stalled transfer from the first unread byte and refresh a stream after repeated segment failures.</li>
+</ul>
+<h3>Subscriptions, groups and notifications</h3>
+<ul>
+<li>Open <strong>Subscription activity</strong> to sort by latest known post, filter by days without a post and review matching channels before unsubscribing. Missing dates and failed refreshes are listed separately.</li>
+<li>Search All subscriptions from its standalone screen. Use <strong>Needs attention</strong> to review failed feed refreshes and retry affected channels.</li>
+<li>Pinned group tabs show their names. Groups offer a first refresh for bookmarked playlists and explain when a platform filter hides them.</li>
+<li>More compact subscription buttons leave more room for channel details.</li>
+<li>When a channel belongs to both YouTube and YouTube Music, choose which subscription to remove or unsubscribe from both.</li>
+<li>Distinct bell icons show which channels send notifications. Invert the visible selection, confirm changes to multiple channels, or pause and resume notifications.</li>
+<li>What’s New recognizes more upcoming YouTube broadcasts and offers more filters for audio, past broadcasts, podcasts and courses. Filter loaded search results by type.</li>
+</ul>
+<h3>Podcasts, files and playlists</h3>
+<ul>
+<li>Open podcast feeds up to 20 MiB. BBC podcast playback, downloads and artwork use HTTPS.</li>
+<li>Choose Podcasts (OPML) or WizeStream subscriptions (JSON) in Backup &amp; Restore and the Subscriptions editor. The groups import shortcut also offers both formats.</li>
+<li>Import existing audio and video files into Downloads. Preview the selected folder and add files without moving them. Removing an imported entry leaves the file in place.</li>
+<li>Read previously saved comments offline when playing a verified download or opening its details.</li>
+<li>Add to playlist shows the available playlists and duplicate counts while service badges finish loading.</li>
+</ul>
+<h3>Discovery, recommendations and services</h3>
+<ul>
+<li>Tags follows your preferred video layout and collects local tags from more plugins. Find Tags after provider kiosks in the sidebar. Plugin kiosks remain available when pinned on Home.</li>
+<li>For You uses recent YouTube watch time and locally collected tags. Marking a video unwatched or undoing a group action reverses the corresponding manual recommendation signal.</li>
+<li>Open pasted Vimeo links without first configuring Vimeo search.</li>
+<li>Browse Bandcamp releases in pages and see track or album artwork without loading every track page.</li>
+<li>Optionally use the installed Offline Translator app for manual translations. Each profile chooses whether to share the requested text.</li>
+</ul>
+<h3>Testing and contributions</h3>
+<ul>
+<li>Added checks for popup titles and artwork and for returning to large History lists during playback. Contributor guides cover Device Sync and Google TV, and automated builds now verify public mirror updates.</li>
+</ul>
+</div>
+</section>
+<section id="release-1069000" data-version="1.69.0" data-version-code="1069000">
+<h2>WizeStream 1.69.0 (<time datetime="2026-12-23">2026-12-23</time>)</h2>
+<div class="release-notes">
+<h3>Layouts, imports and History</h3>
+<ul>
+<li>Choose separate layouts for playlists and For You under Settings → Appearance. Both follow your existing layout preferences until you change them.</li>
+<li>Restore bookmarked playlists and YouTube mixes from NewPipe backups. Reimport a backup to recover missing bookmarks without duplicating unchanged local playlists.</li>
+<li>Keep your place in History when feed updates leave the order and dates unchanged. Skip unnecessary redraws and row fades during scrolling.</li>
+<li>Separate notes with dividers that match your theme.</li>
+</ul>
+<h3>Premieres and playback</h3>
+<ul>
+<li>Include scheduled YouTube premieres when refreshing What’s New. Channel and feed cards show a countdown before the local start time and update every second.</li>
+<li>Resume playback near the end of a video when the remaining time is shorter than the usual buffering target.</li>
+<li>Retry an interrupted YouTube media request once from the first missing byte when the requested range and response length match.</li>
+<li>Keep usable YouTube streams when another response has incomplete tracks. Skip malformed formats, match download headers to playback and show a clearer message for SABR-only videos.</li>
+</ul>
+</div>
+</section>
+<section id="release-1068000" data-version="1.68.0" data-version-code="1068000">
+<h2>WizeStream 1.68.0 (<time datetime="2026-12-22">2026-12-22</time>)</h2>
+<div class="release-notes">
+<h3>Tags, subscriptions and sharing</h3>
+<ul>
+<li>Filter and sort collected tags across providers. Long-press a tag to remove it or pin it as a favorite. Scroll to load more tags and select one or more to see matching videos.</li>
+<li>Manage notifications from a channel header or change them for several selected subscriptions at once. When importing a LibreTube backup, you can also update existing channels while keeping keyword-only rules.</li>
+<li>Add a shortcut beside Share in the player and video details for the last app you used to share a link.</li>
+<li>See playback time by service and channel in Your Taste. Totals stay on your device, exclude incognito playback and can be reset without clearing watch history.</li>
+</ul>
+<h3>Player and live chat</h3>
+<ul>
+<li>Hide the recording and menu buttons in the landscape live chat overlay. Adjust the background from transparent to fully opaque without fading messages. Both choices are saved.</li>
+<li>Match fullscreen startup to video dimensions available before the player appears. Keep the player out of fullscreen when you exit with Back or the fullscreen button during startup or rotation.</li>
+<li>Open playback speed controls fully expanded in landscape. Reduce mouse hover highlights on player buttons and keep the video free of hover tint.</li>
+</ul>
+<h3>Playback and reliability</h3>
+<ul>
+<li>Recover matching YouTube media during temporary reload failures and avoid delayed retries for rejected video ranges.</li>
+<li>Apply the selected thumbnail frame to YouTube feed entries with no duration. Restore PeerTube thumbnails and previews.</li>
+<li>Prevent a navigation crash in the Monochrome theme. Clear imported notification cutoffs when deleting a profile and exclude them from device backups and transfers.</li>
+</ul>
+</div>
+</section>
+<section id="release-1067001" data-version="1.67.1" data-version-code="1067001">
+<h2>WizeStream 1.67.1 (<time datetime="2026-12-21">2026-12-21</time>)</h2>
+<div class="release-notes">
+<h3>Home and library</h3>
+<ul>
+<li>Pull down to refresh For You using your local recommendations. The spinner stops when the refresh finishes or you leave the screen.</li>
+<li>Keep unchanged Home navigation items in place when you return. Keep matching History pages visible and Quick filters available while subscriptions refresh.</li>
+<li>Find bookmarked playlists separately from playlists you created. Bookmark a remote playlist or copy it into your library.</li>
+<li>Transfer channel notification preferences with compatible LibreTube backups.</li>
+</ul>
+<h3>Playback and stability</h3>
+<ul>
+<li>Start a new selection from Android Auto even when the player is already open. Use the application context for player service checks so they do not retain a closed screen.</li>
+<li>Keep expanded controls visible during touch and minimize the video with a downward swipe when no other gesture handles it.</li>
+<li>Refresh rejected live audio segments earlier in Full mode and preserve query parameters in fallback YouTube URLs.</li>
+<li>Identify SoundCloud Go+ tracks before playback and recognize more scheduled YouTube broadcasts in Russian.</li>
+</ul>
+</div>
+</section>
+<section id="release-1067000" data-version="1.67.0" data-version-code="1067000">
+<h2>WizeStream 1.67.0 (<time datetime="2026-12-19">2026-12-19</time>)</h2>
+<div class="release-notes">
+<h3>Home, subscriptions and appearance</h3>
+<ul>
+<li>Set the startup tab directly from any row in the Home sections editor. The selection follows the tab when you reorder the list.</li>
+<li>Add a monochrome AMOLED theme and matching launcher icon. Keep compact feed sorting beside Quick filters, distinguish muted subscriptions from active RSS badges, and restore channel search without reopening the keyboard.</li>
+</ul>
+<h3>YouTube and playback</h3>
+<ul>
+<li>Preserve upcoming broadcasts when merging feed results and show the local scheduled time and countdown on stream cards when a start time is available. The original reporter’s channel and device case remains unverified.</li>
+<li>Improve YouTube channel-handle recovery after resolver errors and check whether fallback responses contain usable media URLs before selecting them.</li>
+<li>Customize the main player layout from the expanded controls, adjust playback speed from a simpler sheet, and access SponsorBlock segment creation from the player and video details.</li>
+</ul>
+<h3>Downloads and library transfer</h3>
+<ul>
+<li>Open an uploader’s channel from Downloads. Older downloads can resolve the channel when you tap the uploader.</li>
+<li>Export YouTube subscriptions, groups, local playlists and bookmarked playlists to LibreTube. Watch history and playback positions are separate opt-in options.</li>
+</ul>
+<h3>Testing</h3>
+<ul>
+<li>Add an opt-in Android instrumentation leak audit for list views and playback lifecycles.</li>
+</ul>
+</div>
+</section>
+<section id="release-1066003" data-version="1.66.3" data-version-code="1066003">
+<h2>WizeStream 1.66.3 (<time datetime="2026-12-17">2026-12-17</time>)</h2>
+<div class="release-notes">
+<h3>Browsing and appearance</h3>
+<ul>
+<li>Give the four Tags actions equal space. Search for exact tags directly on YouTube and other lookup-only providers. When a native catalog is unavailable, use a separate service keyword search.</li>
+<li>Apply the selected accent color to the last navigation tab and align list sort icons and labels together.</li>
+<li>Add an optional Appearance setting to expand loaded YouTube comments automatically. Restore the preferred language for related video titles independently of playback.</li>
+</ul>
+<h3>Playback, History and privacy</h3>
+<ul>
+<li>Skip the preview window when saving a screenshot directly and confirm successful saves with a brief message.</li>
+<li>Restore the original selection and position for unmodified History queues of up to 100,000 entries. Limit the decoded metadata retained as more pages load.</li>
+<li>Stop reading the public media cache when switching to private playback and keep private playback choices out of saved preferences.</li>
+</ul>
+<h3>Plugins and connectivity</h3>
+<ul>
+<li>Add a bounded transfer mechanism for isolated plugins. Integration with the main player, download manager and Cast remains pending.</li>
+<li>Test the active proxy endpoint and display TCP latency. Explain when SOCKS5 conflicts with Require VPN. The test does not verify authentication or streaming.</li>
+</ul>
+</div>
+</section>
+<section id="release-1066002" data-version="1.66.2" data-version-code="1066002">
+<h2>WizeStream 1.66.2 (<time datetime="2026-12-15">2026-12-15</time>)</h2>
+<div class="release-notes">
+<h3>Playback and downloads</h3>
+<ul>
+<li>Complete the autoplay controls with mode and duration settings, a dismissible recommendation preview, and music recommendations focused on related tracks. Use local interests within the active privacy session.</li>
+<li>Improve buffering recovery for repeated ranges and restart the loading deadline after a same-item live DVR seek. Preserve the last confirmed position when the player timeline detaches and refresh screenshot availability as video tracks become ready.</li>
+<li>Preserve the YouTube retry after a metadata-only reload response, improve Related video dates, and use published video stills in lists. Live YouTube playback and downloads on the reported Android 10 device still need verification.</li>
+<li>Support manual downloads from completed, unencrypted SoundCloud HLS playlists and retain usable BiliBili DASH tracks when audio metadata is incomplete. Show per-item status and byte-weighted progress in grouped download notifications.</li>
+<li>Reject empty or incomplete decoded audio before replacing an MP3 download. Java LAME remains the default encoder. The native MP3 and HTTP/3 candidates gained checks for decoded channel output and QUIC range responses.</li>
+</ul>
+<h3>History, privacy and Device Sync</h3>
+<ul>
+<li>Reduce History queue memory by bounding decoded metadata and avoiding item creation during queue comparisons, edits and scrolling. Add large-queue disk measurements in Android CI.</li>
+<li>Keep private lists and pending playlist selections out of disk state and retire obsolete thumbnail, translation and Quick Settings playback work across privacy transitions.</li>
+<li>Keep private playback status and commands out of paired-device controls (#2560). Retire interrupted History exchanges across privacy changes and support valid private hotspot addresses in pairing invitations.</li>
+<li>Offer an opt-in isolated plugin browser on Android 11 and later for approved installed plugins. The preview supports browsing and playback inside that screen.</li>
+</ul>
+<h3>Discovery and interface</h3>
+<ul>
+<li>Expand native Tags browsing across supported providers, including eligible plugins. Preserve provider pages and selections when navigating between screens.</li>
+<li>Preserve subscription group membership when remote playlist pages fail and show membership counts during group transfers. Keep upcoming stream cards free of feed retention timestamps.</li>
+<li>Improve Radio and TV station selection and fragmented playlist checks, recognize forced and default local subtitle sidecars, and prevent stale local metadata from resurfacing after refresh.</li>
+<li>Restore Home page opacity when motion is disabled, restore original Liquid Glass surfaces when changing styles, improve localized settings search, and ignore blocked-keyword rules that contain only formatting.</li>
+</ul>
+</div>
+</section>
 <section id="release-1066001" data-version="1.66.1" data-version-code="1066001">
 <h2>WizeStream 1.66.1 (<time datetime="2026-12-14">2026-12-14</time>)</h2>
 <div class="release-notes">

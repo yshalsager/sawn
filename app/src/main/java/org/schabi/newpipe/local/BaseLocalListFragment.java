@@ -23,10 +23,11 @@ import org.schabi.newpipe.fragments.BaseStateFragment;
 import org.schabi.newpipe.fragments.list.ListViewContract;
 import org.schabi.newpipe.info_list.ItemViewMode;
 import org.schabi.newpipe.util.GridLayoutManagerHelper;
+import org.schabi.newpipe.util.ScopedListLayout;
+import org.schabi.newpipe.util.ThemeHelper;
 
 import static org.schabi.newpipe.ktx.ViewUtils.animate;
 import static org.schabi.newpipe.ktx.ViewUtils.animateHideRecyclerViewAllowingScrolling;
-import static org.schabi.newpipe.util.ThemeHelper.getItemViewMode;
 
 import java.util.function.Supplier;
 
@@ -96,7 +97,7 @@ public abstract class BaseLocalListFragment<I, N> extends BaseStateFragment<I>
      * Updates the item view mode based on user preference.
      */
     private void refreshItemViewMode() {
-        final ItemViewMode itemViewMode = getItemViewMode(requireContext());
+        final ItemViewMode itemViewMode = ScopedListLayout.mode(this);
         itemsList.setLayoutManager((itemViewMode == ItemViewMode.GRID)
                 ? getGridLayoutManager() : getListLayoutManager());
         itemListAdapter.setItemViewMode(itemViewMode);
@@ -146,6 +147,7 @@ public abstract class BaseLocalListFragment<I, N> extends BaseStateFragment<I>
         itemListAdapter.setFooter(footer.getRoot());
 
         itemsList.setAdapter(itemListAdapter);
+        org.schabi.newpipe.views.JumpToTop.attach(itemsList);
     }
 
     @Override
@@ -266,7 +268,12 @@ public abstract class BaseLocalListFragment<I, N> extends BaseStateFragment<I>
     @Override
     public void onSharedPreferenceChanged(final SharedPreferences sharedPreferences,
                                           final String key) {
-        if (org.schabi.newpipe.util.ThemeHelper.isListLayoutPreference(requireContext(), key)) {
+        // A preference notification queued before unregistration can arrive after detach.
+        if (getContext() == null) {
+            return;
+        }
+        if (ScopedListLayout.affects(this, key)
+                || ThemeHelper.isListLayoutPreference(requireContext(), key)) {
             updateFlags |= LIST_MODE_UPDATE_FLAG;
         }
     }

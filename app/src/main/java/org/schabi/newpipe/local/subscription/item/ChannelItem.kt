@@ -21,7 +21,8 @@ class ChannelItem(
     private val subscriptionId: Long = -1L,
     var itemVersion: ItemVersion = ItemVersion.NORMAL,
     var gesturesListener: OnClickGesture<ChannelInfoItem>? = null,
-    private val feedMuted: Boolean? = null
+    private val feedMuted: Boolean? = null,
+    private val needsAttention: Boolean = false
 ) : Item<GroupieViewHolder>() {
     val layoutKey: String get() = "channel:${infoItem.serviceId}:${infoItem.url}"
 
@@ -53,6 +54,7 @@ class ChannelItem(
 
         CoilHelper.loadAvatar(itemThumbnailView, ExtractorImageCompat.thumbnailImages(infoItem))
 
+        SubscriptionFeedMuteBadge.styleCard(viewHolder.root, feedMuted)
         gesturesListener?.run {
             viewHolder.root.setOnClickListener { selected(infoItem) }
             viewHolder.root.setOnLongClickListener {
@@ -64,11 +66,13 @@ class ChannelItem(
 
     override fun unbind(viewHolder: GroupieViewHolder) {
         SubscriptionFeedMuteBadge.bind(viewHolder.root.findViewById(R.id.itemTitleView), null)
+        SubscriptionFeedMuteBadge.styleCard(viewHolder.root, null)
         SubscriptionNameScrolling.unbind(viewHolder.root.findViewById(R.id.itemTitleView))
         super.unbind(viewHolder)
     }
 
     private fun getDetailLine(context: Context): String? {
+        if (needsAttention) return context.getString(R.string.feed_attention_title)
         val subscribers = ChannelItemCounts.subscriberCount(context, infoItem.serviceId, infoItem.subscriberCount)
         if (itemVersion == ItemVersion.NORMAL && infoItem.streamCount >= 0) {
             return Localization.concatenateStrings(subscribers, ChannelItemCounts.streamCount(context, infoItem))

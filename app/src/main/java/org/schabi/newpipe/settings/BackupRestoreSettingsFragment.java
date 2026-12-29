@@ -284,14 +284,14 @@ public class BackupRestoreSettingsFragment extends BasePreferenceFragment {
         final Preference exportSubsPreference =
                 requirePreference(R.string.export_subscriptions_key);
         exportSubsPreference.setOnPreferenceClickListener(reference -> {
-            importExportHelper.onExportSelected();
+            importExportHelper.showExportFormats();
             return true;
         });
 
         final Preference importSubsPreference =
                 requirePreference(R.string.import_subscriptions_key);
         importSubsPreference.setOnPreferenceClickListener(preference -> {
-            importExportHelper.onImportPreviousSelected();
+            importExportHelper.showImportFormats();
             return true;
         });
 
@@ -1012,26 +1012,25 @@ public class BackupRestoreSettingsFragment extends BasePreferenceFragment {
                     }
                 });
             } finally {
-                if (radioTvRestore != null) {
-                    try {
-                        radioTvRestore.close();
-                    } catch (final Exception cleanupError) {
-                        Log.w(TAG, "Could not finish radio/TV restore cleanup", cleanupError);
-                    }
-                }
-                if (podcastRestore != null) {
-                    try {
-                        podcastRestore.close();
-                    } catch (final Exception cleanupError) {
-                        Log.w(TAG, "Could not finish podcast restore cleanup", cleanupError);
-                    }
-                }
+                closeRestorePlan(radioTvRestore, "radio/TV");
+                closeRestorePlan(podcastRestore, "podcast");
                 if (stagedDatabase != null) {
                     manager.discardStagedDb(stagedDatabase);
                 }
                 executor.shutdown();
             }
         });
+    }
+
+    private void closeRestorePlan(@Nullable final AutoCloseable plan,
+                                  @NonNull final String name) {
+        if (plan != null) {
+            try {
+                plan.close();
+            } catch (final Exception cleanupError) {
+                Log.w(TAG, "Could not finish " + name + " restore cleanup", cleanupError);
+            }
+        }
     }
 
     /**

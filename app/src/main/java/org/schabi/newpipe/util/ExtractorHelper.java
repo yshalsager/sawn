@@ -59,6 +59,7 @@ import org.schabi.newpipe.extractor.playlist.PlaylistInfo;
 import org.schabi.newpipe.extractor.search.SearchInfo;
 import org.schabi.newpipe.App;
 import org.schabi.newpipe.local.history.ExtractionPrivacyScope;
+import org.schabi.newpipe.local.tags.TagCollector;
 import org.schabi.newpipe.profiles.KidsMode;
 import org.schabi.newpipe.extractor.search.filter.Filter;
 import org.schabi.newpipe.extractor.search.filter.FilterGroup;
@@ -252,15 +253,14 @@ public final class ExtractorHelper {
                                                    final boolean forceLoad) {
         checkServiceId(serviceId);
         final ExtractionPrivacyScope scope = ExtractionPrivacyScope.capture();
-        final org.schabi.newpipe.local.tags.TagCollector.Admission admission =
-                org.schabi.newpipe.local.tags.TagCollector.capture(App.getInstance(), serviceId);
+        final TagCollector.Admission tagAdmission = scope != null
+                ? TagCollector.capture(App.getInstance(), serviceId) : null;
         return checkCache(forceLoad, serviceId, url, InfoCache.Type.STREAM,
                 Single.fromCallable(org.schabi.newpipe.local.subscription.PodcastEpisodeStorage
                         .scopedCall(serviceId, () -> getStreamInfoFromNetwork(serviceId, url)))
                         .doOnSuccess(info -> {
-                            if (ExtractionPrivacyScope.current(scope)) {
-                                org.schabi.newpipe.local.tags.TagCollector.remember(
-                                        App.getInstance(), admission, info);
+                            if (tagAdmission != null && ExtractionPrivacyScope.current(scope)) {
+                                TagCollector.remember(App.getInstance(), tagAdmission, info);
                             }
                         }))
                 .doOnSuccess(info -> org.schabi.newpipe.local.feed.FeedDurationCache.remember(
@@ -270,16 +270,9 @@ public final class ExtractorHelper {
     @NonNull
     private static StreamInfo getStreamInfoFromNetwork(final int serviceId,
                                                        final String url) throws Exception {
-        StreamInfo streamInfo;
-        try {
-            streamInfo = StreamInfo.getInfo(NewPipe.getService(serviceId), url);
-        } catch (final ContentNotAvailableException error) {
-            if (!isTransientYouTubeReloadError(serviceId, error)) {
-                throw error;
-            }
-            Log.i(TAG, "Retrying YouTube extraction after a transient reload response");
-            streamInfo = StreamInfo.getInfo(NewPipe.getService(serviceId), url);
-        }
+        final StreamInfo streamInfo = YoutubeReloadResponse.fetchWithRetry(serviceId,
+                () -> StreamInfo.getInfo(NewPipe.getService(serviceId), url),
+                () -> Log.i(TAG, "Retrying YouTube extraction after a transient reload response"));
         backfillYouTubeRatingsAndViewCount(serviceId, streamInfo);
         backfillYouTubeUploaderAvatarFromChannel(serviceId, streamInfo);
         return streamInfo;
@@ -288,9 +281,7 @@ public final class ExtractorHelper {
     static boolean isTransientYouTubeReloadError(
             final int serviceId,
             @Nullable final ContentNotAvailableException error) {
-        return serviceId == ServiceList.YouTube.getServiceId()
-                && YoutubeReloadResponse.isTransient(error)
-                && !Thread.currentThread().isInterrupted();
+        return YoutubeReloadResponse.shouldRetry(serviceId, error);
     }
 
     private static void backfillYouTubeRatingsAndViewCount(final int serviceId,

@@ -122,19 +122,16 @@ This README describes the current `pipe` branch; recently merged features may ar
 release. See the [release history](docs/changelogs.md) and [published releases](https://github.com/wizdom13/WizeStream/releases)
 for version-specific availability.
 
-The latest published release is
-[**WizeStream 1.64.0 (8 December 2026)**](https://github.com/wizdom13/WizeStream/releases/tag/v1.64.0),
-tagged at [`2808cc57`](https://github.com/wizdom13/WizeStream/tree/2808cc57481470de1dd95ff9965115eeaa534db8),
-with Android version code **1064000**. See the
-[numbered release notes](docs/changelogs.md#wizestream-1640-1064000)
-and [published releases](https://github.com/wizdom13/WizeStream/releases) for version-specific details.
+The latest published release is **WizeStream 1.70.0 (27 December 2026)**, with Android
+version code `1070000`. [Published APKs](https://github.com/wizdom13/WizeStream/releases/tag/v1.70.0)
+· [Release notes](docs/changelogs.md#wizestream-1700-1070000)
 
-The existing comparison below remains pinned to its reviewed 1.59.0 snapshot. Changes
-merged to `pipe` after the 1.64.0 tag are development changes, not yet part of that release.
+**WizeStream 1.71.0 (`1071000`)** is in preparation. Pin frequently used settings,
+play audio alongside other apps and find comments by the video creator. The update
+also improves channel browsing, subscription grids and upcoming stream dates.
+[1.71.0 changelog](docs/changelogs.md#wizestream-1710-1071000)
 
-The current source is being prepared as **WizeStream 1.65.0 (`1065000`)**, with
-[numbered release notes](docs/changelogs.md#wizestream-1650-1065000) dated 10 December 2026.
-**1.64.0 remains the latest published release.**
+The comparison below uses the reviewed 1.59.0 snapshot.
 
 Recent releases add completed-HLS downloads, muted and single-channel feed refresh, retained alerts,
 plugin installation from projects/files and reviewed updates, richer playlist filters, channel activity,
@@ -180,7 +177,7 @@ refresh, faster local playlists, radio song history actions, cached Android Auto
 and further artwork, restoration, live-chat and memory improvements. Local radio artwork and
 saved proxy storage are foundations, not complete user-facing features.
 
-**Prepared for 1.64.0 (unreleased):** profile-scoped Home and subscription customization,
+**Included in 1.64.0:** profile-scoped Home and subscription customization,
 collapsible list controls, bulk watched actions with guarded undo, more efficient History
 and playlist loading, bounded image disk caching, portrait fullscreen reconciliation,
 radio and subtitle metadata improvements, and additional Device Sync and incognito protections.
@@ -694,6 +691,11 @@ entry stays visible. Both entry points retain the existing parent-access check i
 - Save playback speed, quality, and caption choices in per-channel playback profiles
 - Configure per-channel intro and outro skip durations
 - Adjust SDR video brightness, contrast, saturation, and color inversion, with Remember and Reset controls
+- In builds that include **Play alongside other apps**, open **Settings → Video and audio**
+  and enable it to listen to WizeStream while another app plays audio. It is off by default.
+  WizeStream stops requesting audio focus, so it may keep playing during calls.
+  **Resume on audio focus gain** is unavailable while this option is on. Turn the option
+  off to restore normal audio focus handling. Other apps can still control their own playback.
 - Set independent player volume and optionally dim fullscreen playback after inactivity while audio continues
 - Retain playback speed for live streams; accelerated DVR playback returns to normal at the live
   edge, including Go live and behind-window recovery, while preserving the saved speed preference
@@ -1015,6 +1017,20 @@ resolved.
 
 Install WizeStream through an F-Droid-compatible client from the IzzyOnDroid repository.
 
+If WizeStream is missing or an update looks late in Droid-ify or another client, check the
+[IzzyOnDroid package page](https://apt.izzysoft.de/packages/org.wisso.newpipematerial)
+and compare its version with the [latest WizeStream release](https://github.com/wizdom13/WizeStream/releases/latest).
+The package version and the independent reproducible-build report are separate. A missing
+report alone does not tell you whether the package is available.
+
+1. Confirm the [IzzyOnDroid repository](https://apt.izzysoft.de/fdroid/) is enabled and refresh
+   the repository indexes. Check for a refresh error before searching again.
+2. Search for `org.wisso.newpipematerial`. Check device compatibility filters and whether
+   the installed build belongs to the stable or nightly channel.
+3. If the package page has a newer compatible release but the client still cannot find it,
+   include the client and Android versions, device architecture, listed version and last
+   successful refresh when reporting the discrepancy. Remove private repository URLs from logs.
+
 ### Release APK
 
 <a href="https://github.com/wizdom13/WizeStream/releases"><img src="https://i.ibb.co/q0mdc4Z/get-it-on-github.png" height="80" alt="Get it on GitHub"></a>
@@ -1157,6 +1173,8 @@ The [feature overview](#features) describes implemented capabilities. Follow
 ---
 
 ## Contributing
+
+New here? Try a [Device Sync or Google TV check](docs/contributor-device-checks.md) with a release build and share your findings.
 
 Contributions are welcome, especially focused Material 3 polish, playback and service fixes,
 local-first improvements, QA findings, documentation, and release-readiness work.

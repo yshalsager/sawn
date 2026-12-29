@@ -223,14 +223,13 @@ abstract class FeedGroupDAO {
             return
         }
         deleteSubscriptionsFromGroup(groupId)
-        val validIds = if (subscriptionIds.isEmpty()) {
-            emptyList()
-        } else {
-            validSubscriptionIds(profileId, subscriptionIds)
+        // A synchronized group can exceed the SQLite bind limit on older Android versions.
+        subscriptionIds.distinct().chunked(400).forEach { requested ->
+            val validIds = validSubscriptionIds(profileId, requested)
+            insertSubscriptionsToGroup(
+                validIds.map { FeedGroupSubscriptionEntity(groupId, it) }
+            )
         }
-        insertSubscriptionsToGroup(
-            validIds.map { FeedGroupSubscriptionEntity(groupId, it) }
-        )
     }
 
     @Query(
@@ -340,6 +339,21 @@ abstract class FeedGroupDAO {
         profileId: String,
         groupId: Long
     ): Flowable<List<PlaylistRemoteEntity>>
+
+    @Query(
+        """
+        SELECT p.* FROM remote_playlists p
+        INNER JOIN feed_group_remote_playlist_join m ON m.playlist_id = p.uid
+        INNER JOIN feed_group g ON g.uid = m.group_id
+        WHERE g.uid = :groupId AND g.profile_id = :profileId
+        AND p.profile_id = :profileId
+        ORDER BY p.display_index, p.uid
+        """
+    )
+    abstract fun getRemotePlaylistsForGroupDirectForProfile(
+        profileId: String,
+        groupId: Long
+    ): List<PlaylistRemoteEntity>
 
     @Query(
         """

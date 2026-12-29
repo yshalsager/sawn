@@ -11,6 +11,42 @@
 
     <ListPreference
         android:defaultValue="default"
+        android:entries="@array/control_fade_names"
+        android:entryValues="@array/control_fade_modes"
+        android:key="player_fade_in"
+        android:title="@string/control_fade_in"
+        app:iconSpaceReserved="false"
+        app:useSimpleSummaryProvider="true" />
+
+    <SeekBarPreference
+        android:defaultValue="300"
+        android:key="player_fade_in_ms"
+        android:max="2000"
+        android:title="@string/control_fade_in_duration"
+        app:iconSpaceReserved="false"
+        app:seekBarIncrement="50"
+        app:showSeekBarValue="true" />
+
+    <ListPreference
+        android:defaultValue="default"
+        android:entries="@array/control_fade_names"
+        android:entryValues="@array/control_fade_modes"
+        android:key="player_fade_out"
+        android:title="@string/control_fade_out"
+        app:iconSpaceReserved="false"
+        app:useSimpleSummaryProvider="true" />
+
+    <SeekBarPreference
+        android:defaultValue="300"
+        android:key="player_fade_out_ms"
+        android:max="2000"
+        android:title="@string/control_fade_out_duration"
+        app:iconSpaceReserved="false"
+        app:seekBarIncrement="50"
+        app:showSeekBarValue="true" />
+
+    <ListPreference
+        android:defaultValue="default"
         android:entries="@array/player_controls_timeout_entries"
         android:entryValues="@array/player_controls_timeout_values"
         android:key="@string/player_controls_timeout_key"
@@ -234,11 +270,29 @@
         app:iconSpaceReserved="false"
         app:useSimpleSummaryProvider="true" />
 
+    <ListPreference
+        android:key="video_codec_priority"
+        android:defaultValue="auto"
+        android:title="@string/codec_priority_title"
+        android:entries="@array/codec_priority_labels"
+        android:entryValues="@array/codec_priority_values"
+        app:iconSpaceReserved="false"
+        app:useSimpleSummaryProvider="true" />
+
     <SwitchPreferenceCompat
         android:defaultValue="true"
         android:key="@string/allow_av1_key"
         android:title="@string/allow_av1_title"
         android:summary="@string/allow_av1_summary"
+        app:singleLineTitle="false"
+        app:iconSpaceReserved="false" />
+
+    <SwitchPreferenceCompat
+        android:defaultValue="false"
+        android:dependency="@string/allow_av1_key"
+        android:key="@string/prefer_av1_key"
+        android:title="@string/prefer_av1_title"
+        android:summary="@string/prefer_av1_summary"
         app:singleLineTitle="false"
         app:iconSpaceReserved="false" />
 
@@ -581,8 +635,62 @@
             app:singleLineTitle="false"
             app:iconSpaceReserved="false" />
 
+        <ListPreference
+            android:key="autoplay_candidate_mode"
+            android:dependency="@string/auto_queue_key"
+            android:defaultValue="AUTOMATIC"
+            android:entries="@array/autoplay_candidate_mode_entries"
+            android:entryValues="@array/autoplay_candidate_mode_values"
+            android:title="@string/autoplay_candidate_mode_title"
+            android:summary="@string/autoplay_candidate_mode_summary"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:key="autoplay_duration_limit"
+            android:dependency="@string/auto_queue_key"
+            android:defaultValue="-1"
+            android:entries="@array/autoplay_duration_entries"
+            android:entryValues="@array/autoplay_duration_values"
+            android:title="@string/autoplay_duration_title"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat
+            android:key="autoplay_skip_failed"
+            android:dependency="@string/auto_queue_key"
+            android:defaultValue="true"
+            android:title="@string/autoplay_skip_failed_title"
+            app:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:key="autoplay_avoid_watched"
+            android:dependency="@string/auto_queue_key"
+            android:defaultValue="true"
+            android:title="@string/autoplay_avoid_watched_title"
+            android:summary="@string/autoplay_avoid_watched_summary"
+            app:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:key="autoplay_avoid_repeated"
+            android:dependency="@string/auto_queue_key"
+            android:defaultValue="true"
+            android:title="@string/autoplay_avoid_repeated_title"
+            android:summary="@string/autoplay_avoid_repeated_summary"
+            app:iconSpaceReserved="false" />
+
         <SwitchPreferenceCompat
             android:defaultValue="false"
+            android:disableDependentsState="true"
+            android:key="@string/play_alongside_other_apps_key"
+            android:summary="@string/play_alongside_other_apps_summary"
+            android:title="@string/play_alongside_other_apps_title"
+            app:singleLineTitle="false"
+            app:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:dependency="@string/play_alongside_other_apps_key"
             android:key="@string/resume_on_audio_focus_gain_key"
             android:summary="@string/resume_on_audio_focus_gain_summary"
             android:title="@string/resume_on_audio_focus_gain_title"
@@ -649,6 +757,12 @@
             app:singleLineTitle="false"
             app:iconSpaceReserved="false" />
 
+        <EditTextPreference
+            android:key="@string/playback_step_choices_key"
+            android:title="@string/playback_step_choices_title"
+            android:dialogMessage="@string/playback_step_choices_hint"
+            app:iconSpaceReserved="false" />
+
         <SwitchPreferenceCompat
             android:defaultValue="false"
             android:key="@string/two_finger_speed_gesture_control_key"
@@ -681,6 +795,14 @@
             android:dialogMessage="@string/playback_hold_custom_summary"
             android:key="@string/playback_hold_custom_key"
             android:title="@string/playback_hold_custom_title"
+            app:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="@string/popup_hold_speed_key"
+            android:summary="@string/popup_hold_speed_summary"
+            android:title="@string/popup_hold_speed_title"
+            app:singleLineTitle="false"
             app:iconSpaceReserved="false" />
 
         <SwitchPreferenceCompat

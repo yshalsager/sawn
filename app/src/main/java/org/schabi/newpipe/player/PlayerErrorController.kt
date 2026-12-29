@@ -5,6 +5,7 @@
 
 package org.schabi.newpipe.player
 
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -39,6 +40,7 @@ import org.schabi.newpipe.error.ErrorUtil
 import org.schabi.newpipe.error.UserAction
 import org.schabi.newpipe.extractor.services.youtube.invidious.InvidiousMediaOrigins
 import org.schabi.newpipe.extractor.stream.StreamType
+import org.schabi.newpipe.extractor.stream.VideoStream
 import org.schabi.newpipe.player.autoplay.AutoplaySession
 import org.schabi.newpipe.player.datasource.InvidiousMediaResponse
 import org.schabi.newpipe.player.helper.PlayerDataSource
@@ -71,11 +73,19 @@ internal class PlayerErrorController(
     private val liveStallRecoveryGuard = PlayerHttpErrorRecovery.OneShotRecoveryGuard()
     private val liveHlsRefreshGuard = PlayerHttpErrorRecovery.OneShotRecoveryGuard()
     private val liveDashRefreshGuard = PlayerHttpErrorRecovery.RecoveryGuard()
+    private val vodRejections = LiveMedia403RecoveryPolicy()
+    private data class PendingVodRefresh(val track: Int, val start: Long, val task: Runnable)
+    private var pendingVodRefresh: PendingVodRefresh? = null
     private val liveMedia403Policy = LiveMedia403RecoveryPolicy()
     private val liveUrlRecoveryHealth = LiveUrlRecoveryHealth()
     private val liveManifestRefresher = LiveManifestRefresher(player, videoResolver::isDvrRequiredForLiveStream)
     private val recoveryHandler = Handler(Looper.getMainLooper())
-    private val bufferingWatchdog = org.schabi.newpipe.player.autoplay.NonLiveBufferingWatchdog(player, autoplaySession)
+    private val bufferingWatchdog = org.schabi.newpipe.player.autoplay.NonLiveBufferingWatchdog(player, autoplaySession) { engine, item ->
+        if (isYoutubeVideo(engine, item)) {
+            clearVodFailures()
+            refreshVodSource(engine, item, "no buffer progress")
+        }
+    }
     private var pendingMediaUrlRecovery: Runnable? = null
     private var pendingLiveStallRecovery: Runnable? = null
     private var pendingLiveSegmentRecovery: Runnable? = null
@@ -103,6 +113,7 @@ internal class PlayerErrorController(
 
     fun onPlayerError(error: PlaybackException) {
         bufferingWatchdog.cancel()
+        clearVodFailures()
         networkFailure = if (PlaybackNetworkDiagnostics.isRelevant(error)) {
             networkDiagnostics?.snapshot(player.playbackPresentationMode, player.playWhenReady)?.let { snapshot ->
                 Log.i(Player.TAG, "Playback network context: ${snapshot.describe()}")
@@ -240,7 +251,10 @@ internal class PlayerErrorController(
 
     fun onPlayWhenReadyChanged(playWhenReady: Boolean) {
         livePreparationRecovery.onPlayWhenReadyChanged(playWhenReady)
-        if (!playWhenReady) bufferingWatchdog.cancel()
+        if (!playWhenReady) {
+            clearVodFailures()
+            bufferingWatchdog.cancel()
+        }
         if (!playWhenReady) autoplaySession?.cancelReadyCheck()
         if (!playWhenReady) {
             cancelPendingBackground403()
@@ -309,14 +323,18 @@ internal class PlayerErrorController(
                 } else {
                     LIVE_STALL_TIMEOUT_MILLIS
                 }
-                var lastBufferedPosition = player.exoPlayer.bufferedPosition
-                var lastPlaybackPosition = player.exoPlayer.currentPosition
+                val watchedQueue = player.playQueue ?: return
+                val watchedEngine = player.getExoPlayer() ?: return
+                var lastBufferedPosition = watchedEngine.bufferedPosition
+                var lastPlaybackPosition = watchedEngine.currentPosition
                 var lastProgressAt = SystemClock.elapsedRealtime()
                 val recovery = object : Runnable {
                     override fun run() {
+                        if (pendingLiveStallRecovery !== this) return
                         pendingLiveStallRecovery = null
                         val queue = player.playQueue ?: return
                         val currentItem = queue.item ?: return
+                        if (queue !== watchedQueue || currentItem !== item || player.getExoPlayer() !== watchedEngine) return
                         val currentKey = "${currentItem.serviceId}:${currentItem.url}"
                         val info = player.currentStreamInfo.orElse(null) ?: return
                         if (currentKey != key || !player.playWhenReady || player.exoPlayerIsNull() ||
@@ -377,13 +395,25 @@ internal class PlayerErrorController(
         }
     }
 
-    fun onPositionDiscontinuity() {
+    @JvmOverloads
+    fun onPositionDiscontinuity(sameItemSeek: Boolean = false) {
+        clearVodFailures()
         bufferingWatchdog.positionChanged()
         liveUrlRecoveryHealth.reset()
+        if (sameItemSeek && pendingLiveStallRecovery != null) {
+            // A DVR seek can stay in BUFFERING. Give the new target its own load interval
+            // without restoring spent retry budgets or inheriting the previous deadline.
+            cancelPendingLiveStallRecovery()
+            if (player.getExoPlayer()?.playbackState == Media3Player.STATE_BUFFERING) {
+                onPlaybackStateChanged(Media3Player.STATE_BUFFERING)
+            }
+        }
     }
 
     fun resetRecovery() {
         autoplaySession?.cancelReadyCheck()
+        clearVodFailures()
+        vodRejections.reset()
         bufferingWatchdog.reset()
         networkFailure = null
         liveUrlRecoveryHealth.reset()
@@ -430,9 +460,65 @@ internal class PlayerErrorController(
             PlaybackResolver.isManifestOnlyYoutubeLive(info)
     }
 
+    private fun isYoutubeVideo(engine: ExoPlayer, item: PlayQueueItem): Boolean {
+        if (!PlayerHttpErrorRecovery.isYouTubeService(item.serviceId) || item.isLocalMedia || item.isRadio ||
+            item.isLiveTv || engine.isCurrentMediaItemLive || !usesVideoSource()
+        ) {
+            return false
+        }
+        val info = player.currentStreamInfo.orElse(null) ?: return false
+        return info !is org.schabi.newpipe.download.DownloadedStreamInfo && info.url == item.url &&
+            info.serviceId == item.serviceId && info.streamType == StreamType.VIDEO_STREAM
+    }
+
+    private fun clearVodFailures() {
+        pendingVodRefresh?.task?.let(recoveryHandler::removeCallbacks)
+        pendingVodRefresh = null
+        vodRejections.clearFailureWindow()
+    }
+
+    private fun refreshVodSource(engine: ExoPlayer, item: PlayQueueItem, reason: String) {
+        val itag = player.selectedVideoStream.orElse(null)?.itag
+        Log.w(
+            Player.TAG,
+            "YouTube video refresh ($reason), positionMs=${engine.currentPosition}, " +
+                "bufferedMs=${engine.totalBufferedDuration}, itag=$itag"
+        )
+        // The normal extractor retains its public watch/producer fallback and eligibility checks.
+        invalidateMediaCaches(item)
+    }
+
+    private fun onVodRejection(engine: ExoPlayer, item: PlayQueueItem, track: Int, start: Long) {
+        val queue = player.playQueue ?: return
+        fun eligible() = player.getExoPlayer() === engine && player.playQueue === queue && queue.item === item &&
+            engine.currentMediaItemIndex == queue.index && player.playWhenReady && isActivePlaybackState(engine) &&
+            !player.isPlaybackBlockedByVpn() && pendingMediaUrlRecovery == null && isYoutubeVideo(engine, item)
+        if (!eligible() || pendingVodRefresh != null ||
+            !vodRejections.onRejectedSegment(item.url, track, start, SystemClock.elapsedRealtime())
+        ) {
+            return
+        }
+        // Leave the Media3 callback before rebuilding. Fatal errors, successful retries,
+        // seeks and pauses can supersede the queued action.
+        val refresh = Runnable {
+            pendingVodRefresh = null
+            if (!eligible()) return@Runnable
+            bufferingWatchdog.cancel()
+            refreshVodSource(engine, item, "repeated HTTP 403, track=$track, segmentMs=$start")
+            player.setRecovery()
+            player.reloadPlayQueueManager()
+        }
+        pendingVodRefresh = PendingVodRefresh(track, start, refresh)
+        recoveryHandler.post(refresh)
+    }
+
     /** Refresh rejected media URLs before the existing buffer has drained. */
     internal fun onLiveMediaSegmentRejected(engine: ExoPlayer, trackType: Int, mediaStartMs: Long) {
         val item = player.playQueue?.item ?: return
+        if (player.getExoPlayer() === engine && isYoutubeVideo(engine, item)) {
+            onVodRejection(engine, item, trackType, mediaStartMs)
+            return
+        }
         if (player.getExoPlayer() !== engine || !player.playWhenReady ||
             !isActivePlaybackState(engine) ||
             !isYouTubeManifestLive(item) || pendingLiveSegmentRecovery != null
@@ -444,7 +530,8 @@ internal class PlayerErrorController(
                 "${item.serviceId}:${item.url}",
                 trackType,
                 mediaStartMs,
-                SystemClock.elapsedRealtime()
+                SystemClock.elapsedRealtime(),
+                if (videoResolver.isDvrRequiredForLiveStream(item.url)) engine.totalBufferedDuration else C.TIME_UNSET
             )
         ) {
             return
@@ -481,6 +568,11 @@ internal class PlayerErrorController(
 
     internal fun onLiveMediaSegmentLoaded(engine: ExoPlayer, trackType: Int, mediaStartMs: Long) {
         val item = player.playQueue?.item ?: return
+        if (player.getExoPlayer() === engine && player.playWhenReady && isYoutubeVideo(engine, item)) {
+            if (pendingVodRefresh?.let { it.track == trackType && it.start == mediaStartMs } == true) clearVodFailures()
+            vodRejections.onLoadedSegment(item.url, trackType, mediaStartMs, SystemClock.elapsedRealtime(), engine.isPlaying)
+            return
+        }
         if (player.getExoPlayer() !== engine || !player.playWhenReady ||
             !isYouTubeManifestLive(item)
         ) {
@@ -710,11 +802,20 @@ internal class PlayerErrorController(
             return false
         }
 
-        if (!VideoPlaybackResolver.hasAlternativeCodecFamily(
+        val retryLowerLegacyAvc = isLegacyAvcInputBufferFailure(
+            error,
+            rendererType,
+            stream
+        )
+        val hasAlternative = if (retryLowerLegacyAvc) {
+            quality.sortedVideoStreams.any { candidate -> candidate.itag != stream.itag }
+        } else {
+            VideoPlaybackResolver.hasAlternativeCodecFamily(
                 quality.sortedVideoStreams,
                 stream.codec
             )
-        ) {
+        }
+        if (!hasAlternative) {
             return false
         }
 
@@ -723,18 +824,46 @@ internal class PlayerErrorController(
             return false
         }
 
-        Log.w(
-            Player.TAG,
+        val recoveryMessage = if (retryLowerLegacyAvc) {
+            "Retrying YouTube playback after a legacy AVC decoder failure " +
+                "with a different representation"
+        } else {
             "Retrying YouTube playback after video decoder failure " +
                 "with a different codec family"
-        )
+        }
+        Log.w(Player.TAG, recoveryMessage)
         player.setRecovery()
         player.onBuffering()
         cancelPendingMediaUrlRecovery()
-        videoResolver.rejectVideoCodecFamilyForStream(item.url, stream.codec)
+        if (retryLowerLegacyAvc) {
+            videoResolver.rejectVideoStreamForCurrentItem(item.url, stream.itag)
+        } else {
+            videoResolver.rejectVideoCodecFamilyForStream(item.url, stream.codec)
+        }
         PlayerDataSource.invalidateYoutubeManifestCaches()
         player.reloadPlayQueueManager()
         return true
+    }
+
+    private fun isLegacyAvcInputBufferFailure(
+        error: PlaybackException,
+        rendererType: Int,
+        stream: VideoStream
+    ): Boolean {
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.N_MR1 ||
+            error.errorCode != PlaybackException.ERROR_CODE_DECODING_FAILED ||
+            rendererType != C.TRACK_TYPE_VIDEO ||
+            !stream.codec.orEmpty().startsWith("avc1", ignoreCase = true)
+        ) {
+            return false
+        }
+
+        return generateSequence<Throwable>(error) { it.cause }.any { cause ->
+            cause is IllegalStateException && cause.stackTrace.any { frame ->
+                frame.className == "android.media.MediaCodec" &&
+                    frame.methodName == "dequeueInputBuffer"
+            }
+        }
     }
     private fun tryRecoverFromMediaUrlFailure(error: PlaybackException): Boolean {
         val queue = player.playQueue ?: return false
@@ -921,7 +1050,11 @@ internal class PlayerErrorController(
         recoveryDiagnostic: String? = null,
         toastMessageRes: Int = R.string.error_report_notification_toast
     ) {
+        val metadata = player.currentMetadata
+        val liveDenied = metadata?.serviceId == org.schabi.newpipe.extractor.ServiceList.NicoNico.serviceId &&
+            metadata.streamType == StreamType.LIVE_STREAM && PlayerHttpErrorRecovery.findInvalidResponseCode(error) == 403
         val diagnosticSuffix = buildString {
+            if (liveDenied) append(" [NicoNico live source returned HTTP 403]")
             PlayerHttpErrorRecovery.buildSafeErrorContext(error)?.let { safeErrorContext ->
                 append(" [$safeErrorContext]")
             }
@@ -938,7 +1071,6 @@ internal class PlayerErrorController(
             }
         }
 
-        val metadata = player.currentMetadata
         val errorInfo = if (metadata == null) {
             ErrorInfo(
                 error,
@@ -956,7 +1088,12 @@ internal class PlayerErrorController(
                 metadata.streamUrl
             )
         }
-        ErrorUtil.createNotification(player.context, errorInfo, toastMessageRes)
+        val message = if (liveDenied && toastMessageRes == R.string.error_report_notification_toast) {
+            R.string.niconico_live_denied
+        } else {
+            toastMessageRes
+        }
+        ErrorUtil.createNotification(player.context, errorInfo, message)
     }
 
     private companion object {

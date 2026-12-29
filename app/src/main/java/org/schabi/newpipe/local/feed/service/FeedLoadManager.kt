@@ -31,7 +31,9 @@ import org.schabi.newpipe.extractor.feed.FeedInfo
 import org.schabi.newpipe.extractor.linkhandler.ChannelTabs
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.ktx.getStringSafe
+import org.schabi.newpipe.local.feed.FeedAttention
 import org.schabi.newpipe.local.feed.FeedDatabaseManager
+import org.schabi.newpipe.local.feed.FeedFailureReason
 import org.schabi.newpipe.local.feed.FeedScope
 import org.schabi.newpipe.local.feed.archive.withFeedArchive
 import org.schabi.newpipe.local.subscription.PodcastEpisodeStorage
@@ -91,7 +93,7 @@ class FeedLoadManager @JvmOverloads constructor(
                 loadStreams(
                     createFeedLoadRequest(
                         subscription,
-                        preferences.getBoolean(context.getString(R.string.feed_use_dedicated_fetch_method_key), false)
+                        request.retryMask == null && preferences.getBoolean(context.getString(R.string.feed_use_dedicated_fetch_method_key), false)
                     ),
                     preferences,
                     request
@@ -189,7 +191,10 @@ class FeedLoadManager @JvmOverloads constructor(
             .observeOn(Schedulers.io())
             // Randomize user subscription ordering to attempt to resist fingerprinting
             .flatMap { subscriptions ->
-                val requests = subscriptions.shuffled().map { subscription ->
+                // A podcast extractor retains the parsed feed. Construct it inside its worker
+                // so the batch cannot hold every completed show's episode metadata.
+                val (podcasts, others) = subscriptions.shuffled().partition { it.serviceId == ServiceList.Podcasts.serviceId }
+                val requests = others.map { subscription ->
                     createFeedLoadRequest(subscription, useFeedExtractor)
                 }
                 val (dedicatedFeedRequests, fullExtractionRequests) = requests.partition {
@@ -198,10 +203,15 @@ class FeedLoadManager @JvmOverloads constructor(
 
                 Flowable.merge(
                     loadRequests(
+                        podcasts,
+                        FeedExtractionPlanner.podcastParallelism(Runtime.getRuntime().maxMemory()),
+                        defaultSharedPreferences
+                    ) { createFeedLoadRequest(it, useFeedExtractor) },
+                    loadRequests(
                         dedicatedFeedRequests,
                         FeedExtractionPlanner.DEDICATED_FEED_PARALLELISM,
                         defaultSharedPreferences
-                    ),
+                    ) { it },
                     loadFullExtractionRequests(
                         fullExtractionRequests,
                         defaultSharedPreferences
@@ -284,12 +294,19 @@ class FeedLoadManager @JvmOverloads constructor(
             FeedLoadRequest(
                 subscriptionEntity,
                 feedExtractor = extractor,
-                supplementUpcoming = extractor != null && ScheduledLiveFeedSupplement.enabled(
-                    subscriptionEntity.serviceId,
-                    mode,
-                    showUpcoming,
-                    ChannelTabs.LIVESTREAMS in fetchOptions.tabs
-                )
+                upcomingTabs = if (extractor == null) {
+                    emptySet()
+                } else {
+                    ScheduledLiveFeedSupplement.requestedTabs(
+                        subscriptionEntity.serviceId,
+                        mode,
+                        showUpcoming,
+                        fetchOptions.tabs,
+                        fromFeedScreen = upcomingRequested != null
+                    ) {
+                        feedDatabaseManager.database().feedDAO().hasLiveMembership(profileId, subscriptionEntity.uid, mode)
+                    }
+                }
             )
         } catch (error: Throwable) {
             FeedLoadRequest(subscriptionEntity, feedExtractorError = error)
@@ -311,7 +328,7 @@ class FeedLoadManager @JvmOverloads constructor(
                     batch,
                     FeedExtractionPlanner.FULL_CHANNEL_PARALLELISM,
                     defaultSharedPreferences
-                )
+                ) { it }
 
                 if (index < batches.lastIndex) {
                     loadedBatch.concatWith(cancellableBatchDelay().toFlowable())
@@ -321,15 +338,16 @@ class FeedLoadManager @JvmOverloads constructor(
             }
     }
 
-    private fun loadRequests(
-        requests: List<FeedLoadRequest>,
+    private fun <T : Any> loadRequests(
+        requests: List<T>,
         parallelism: Int,
-        defaultSharedPreferences: SharedPreferences
+        defaultSharedPreferences: SharedPreferences,
+        prepare: (T) -> FeedLoadRequest
     ): Flowable<Notification<FeedUpdateInfo>> = Flowable.fromIterable(requests)
         .takeWhile { !cancelSignal.get() }
         .flatMapSingle(
             { request ->
-                Single.fromCallable { loadStreams(request, defaultSharedPreferences) }
+                Single.fromCallable { loadStreams(prepare(request), defaultSharedPreferences) }
                     .subscribeOn(Schedulers.io())
             },
             false,
@@ -381,7 +399,7 @@ class FeedLoadManager @JvmOverloads constructor(
             val current = subscriptionManager.getSubscriptionById(subscriptionEntity.uid)
             if (current == null || !canRefreshSubscription(current, manualRequest)) return Notification.createOnComplete()
             val ticket = FeedRefreshTicket.begin(profileId, subscriptionEntity.uid)
-            val updateMode = manualRequest?.youtubeModeMask
+            val updateMode = manualRequest?.updateMode
                 ?: feedScope?.takeUnless { it.serviceId == FeedScope.ALL_SERVICES }?.youtubeModeMask
                 ?: subscriptionEntity.youtubeModeMask
             val before = if (fetchOptions.custom) FeedCacheSnapshot.capture(feedDatabaseManager.database(), profileId, subscriptionEntity.uid, updateMode) else null
@@ -411,8 +429,9 @@ class FeedLoadManager @JvmOverloads constructor(
                     }
                     streams = ScheduledLiveFeedSupplement.load(
                         rss = feedInfo.relatedItems,
-                        channelUrl = feedInfo.url,
+                        channelUrl = ScheduledLiveFeedSupplement.channelUrl(feedInfo.url, subscriptionEntity.url.orEmpty()),
                         stillEligible = stillEligible,
+                        tabs = request.upcomingTabs,
                         errors = errors,
                         fetch = { tab -> getChannelTab(subscriptionEntity.serviceId, tab, true).blockingGet() }
                     )
@@ -445,12 +464,12 @@ class FeedLoadManager @JvmOverloads constructor(
                     maximumContinuationPages = FeedExtractionPlanner.continuationLimit(fetchOptions.extendedHistory),
                     policy = policy
                 )
-                streams = loaded.items.filterIsInstance<StreamInfoItem>()
+                streams = FeedFetchPolicy.preferSchedules(loaded.items.filterIsInstance<StreamInfoItem>())
                 complete = loaded.complete
                 fetchedTabs = loaded.tabs
             }
 
-            FeedItemDateResolver.applyApproximateDates(
+            val feedStreams = FeedItemDateResolver.forFeed(
                 streams!!,
                 OffsetDateTime.now(ZoneOffset.UTC)
             )
@@ -459,7 +478,7 @@ class FeedLoadManager @JvmOverloads constructor(
                 FeedUpdateInfo(
                     subscriptionEntity,
                     originalInfo!!,
-                    streams!!,
+                    feedStreams,
                     errors
                 ).also { update ->
                     // A bounded RSS/Live-tab refresh never proves that all prior live memberships
@@ -484,12 +503,13 @@ class FeedLoadManager @JvmOverloads constructor(
                 }
             )
         } catch (e: Throwable) {
-            val request = "${subscriptionEntity.serviceId}:${subscriptionEntity.url}"
+            val description = "${subscriptionEntity.serviceId}:${subscriptionEntity.url}"
             val wrapper = FeedLoadService.RequestException(
                 subscriptionEntity.uid,
-                request,
+                description,
                 // do this to prevent blockingGet() from wrapping into RuntimeException
-                error ?: e
+                error ?: e,
+                fast = request.feedExtractor != null || request.feedExtractorError != null
             )
             return Notification.createOnError(wrapper)
         }
@@ -530,6 +550,7 @@ class FeedLoadManager @JvmOverloads constructor(
     ): Boolean {
         if (manualRequest == null) return !cancelSignal.get() && !subscription.feedMuted
         return !cancelSignal.get() && manualRequest.profileId == profileId && manualRequest.matches(subscription) &&
+            (manualRequest.retryMask == null || ProfileManager.getActiveProfileId(context) == profileId) &&
             SavedServicePolicy.canRefresh(
                 subscription.serviceId,
                 ServiceList.all().mapTo(mutableSetOf()) { it.serviceId },
@@ -561,6 +582,14 @@ class FeedLoadManager @JvmOverloads constructor(
         private val manualRequest: ChannelFeedRefreshRequest?
     ) : Function<Notification<FeedUpdateInfo>, Notification<FeedUpdateInfo>> {
 
+        private val attention = FeedAttention(context, profileId)
+
+        private fun recordAfterCommit(id: Long, mask: Int, reason: FeedFailureReason?): () -> Unit {
+            val modes = mask.takeIf { it != 0 } ?: SubscriptionEntity.YOUTUBE_MODE_REGULAR
+            val prior = if (reason == null) emptyList() else feedDatabaseManager.database().feedDAO().getRefreshUpdates(profileId, id, modes)
+            return { attention.record(id, modes, reason, prior) }
+        }
+
         override fun apply(notification: Notification<FeedUpdateInfo>): Notification<FeedUpdateInfo> {
             if (cancelSignal.get()) return Notification.createOnComplete()
             // Release bounded pre-fetch snapshots after this write, including retained worker results.
@@ -568,6 +597,7 @@ class FeedLoadManager @JvmOverloads constructor(
             notification.value?.fetchContext = null
             var archiveItems: List<StreamInfoItem>? = null
             var notificationCommitted: (() -> Unit)? = null
+            var recordAttention: (() -> Unit)? = null
             var discarded = false
             try {
                 feedDatabaseManager.database().runInTransaction {
@@ -582,7 +612,7 @@ class FeedLoadManager @JvmOverloads constructor(
                                 discarded = true
                                 return@runInTransaction
                             }
-                            val updateModeMask = manualRequest?.youtubeModeMask
+                            val updateModeMask = manualRequest?.updateMode
                                 ?: feedScope?.takeUnless { it.serviceId == FeedScope.ALL_SERVICES }?.youtubeModeMask
                                 ?: info.youtubeModeMask
 
@@ -611,11 +641,16 @@ class FeedLoadManager @JvmOverloads constructor(
                                 emptyList()
                             }
 
-                            notification.value!!.newStreams = filterNewStreams(info.streams)
+                            notification.value!!.newStreams = filterNewStreams(info.streams, subscription)
                             if (manualRequest == null) {
                                 notificationCommitted = notificationRecorder?.invoke(feedDatabaseManager.database(), info, subscription)
                             }
 
+                            recordAttention = recordAfterCommit(
+                                info.uid,
+                                updateModeMask,
+                                if (info.errors.isEmpty()) null else FeedFailureReason.PARTIAL
+                            )
                             feedDatabaseManager.upsertAll(
                                 info.uid,
                                 info.streams,
@@ -665,9 +700,14 @@ class FeedLoadManager @JvmOverloads constructor(
                                     discarded = true
                                     return@runInTransaction
                                 }
-                                val updateModeMask = manualRequest?.youtubeModeMask
+                                val updateModeMask = manualRequest?.updateMode
                                     ?: feedScope?.takeUnless { it.serviceId == FeedScope.ALL_SERVICES }?.youtubeModeMask
                                     ?: subscription.youtubeModeMask
+                                recordAttention = recordAfterCommit(
+                                    error.subscriptionId,
+                                    updateModeMask,
+                                    FeedFailureReason.from(error.cause, error.fast)
+                                )
                                 feedDatabaseManager.markAsOutdated(
                                     error.subscriptionId,
                                     updateModeMask
@@ -680,6 +720,7 @@ class FeedLoadManager @JvmOverloads constructor(
             } catch (_: FeedRefreshDiscarded) {
                 return Notification.createOnComplete()
             }
+            recordAttention?.invoke()
             notificationCommitted?.invoke()
             // Archive only after the Room write succeeds, without retaining it in the feed UI.
             archiveItems?.let { streams ->
@@ -694,10 +735,12 @@ class FeedLoadManager @JvmOverloads constructor(
             return if (discarded) Notification.createOnComplete() else notification
         }
 
-        private fun filterNewStreams(list: List<StreamInfoItem>): List<StreamInfoItem> {
+        private fun filterNewStreams(list: List<StreamInfoItem>, subscription: SubscriptionEntity): List<StreamInfoItem> {
+            val cutoff = org.schabi.newpipe.local.feed.notifications.ImportedNotificationBaseline.cutoff(context, subscription)
             return list.filter {
                 !feedDatabaseManager.doesStreamExist(it) &&
                     it.uploadDate != null &&
+                    it.uploadDate!!.offsetDateTime().toInstant().toEpochMilli() > cutoff &&
                     !StreamUploadDate.isSynthetic(it.serviceId, it.uploadDate?.isApproximation, it.textualUploadDate) &&
                     // Streams older than this date are automatically removed from the feed.
                     // Therefore, streams which are not in the database,
@@ -730,8 +773,9 @@ private data class FeedLoadRequest(
     val subscriptionEntity: SubscriptionEntity,
     val feedExtractor: FeedExtractor? = null,
     val feedExtractorError: Throwable? = null,
-    val supplementUpcoming: Boolean = false
+    val upcomingTabs: Set<String> = emptySet()
 ) {
+    val supplementUpcoming: Boolean get() = upcomingTabs.isNotEmpty()
     val isFullYouTubeExtraction: Boolean
         get() = supplementUpcoming || FeedExtractionPlanner.isFullYouTubeExtraction(
             isYouTube = subscriptionEntity.serviceId == ServiceList.YouTube.serviceId,

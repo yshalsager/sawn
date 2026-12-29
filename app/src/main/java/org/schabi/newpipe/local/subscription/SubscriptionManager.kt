@@ -18,6 +18,7 @@ import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.channel.ChannelInfo
 import org.schabi.newpipe.extractor.channel.ChannelTabInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.local.feed.FeedAttention
 import org.schabi.newpipe.local.feed.FeedDatabaseManager
 import org.schabi.newpipe.local.feed.FeedScope
 import org.schabi.newpipe.local.feed.service.FeedUpdateInfo
@@ -36,7 +37,7 @@ class SubscriptionManager @JvmOverloads constructor(
     private val subscriptionTable = database.subscriptionDAO()
     private val feedDatabaseManager = FeedDatabaseManager(context, profileId)
     private val currentScope = FeedScope.from(context)
-    private val currentYoutubeModeMask = currentScope.youtubeModeMask
+    internal val currentYoutubeModeMask = currentScope.youtubeModeMask
     private val subscriptionSyncStore by lazy {
         RoomSubscriptionSyncStore.get(context)
     }
@@ -200,25 +201,15 @@ class SubscriptionManager @JvmOverloads constructor(
     }
 
     /** Change every subscription in one profile-scoped database transaction. */
-    fun updateAllNotificationModes(@NotificationMode mode: Int): Completable = Completable.fromAction {
-        val (changed, firstEnabled) = database.runInTransaction<Pair<List<SubscriptionEntity>, List<SubscriptionEntity>>> {
-            val changed = subscriptionTable.getAllDirectForProfile(profileId)
-                .filter { it.notificationMode != mode }
-            val firstEnabled = changed.filter {
-                it.notificationMode == NotificationMode.DISABLED &&
-                    mode != NotificationMode.DISABLED
-            }
-            if (changed.isNotEmpty()) {
-                subscriptionTable.setNotificationModeForProfile(profileId, mode)
-                changed.forEach { it.notificationMode = mode }
-            }
-            changed to firstEnabled
-        }
-        try {
-            subscriptionSyncStore.recordLocalUpserts(changed)
-        } catch (error: Exception) {
-            Log.e(TAG, "Could not journal bulk notification changes", error)
-        }
+    fun updateAllNotificationModes(@NotificationMode mode: Int): Completable = updateModes(mode, null)
+
+    fun updateSelectedNotificationModes(ids: Set<Long>, @NotificationMode mode: Int): Completable {
+        return if (ids.isEmpty()) Completable.complete() else updateModes(mode, ids.toSet())
+    }
+
+    private fun updateModes(@NotificationMode mode: Int, ids: Set<Long>?): Completable = Completable.fromAction {
+        val store = subscriptionSyncStore
+        val firstEnabled = changeNotificationModes(database, profileId, ids, mode, store::recordLocalUpserts)
         // Preserve the old baseline rule without waiting for every channel's network request
         // before allowing the user to interact with the updated subscriptions list.
         if (firstEnabled.isNotEmpty()) {
@@ -286,10 +277,17 @@ class SubscriptionManager @JvmOverloads constructor(
     }
 
     /** Unsubscribes from the current service mode; other YouTube/Music memberships remain. */
-    fun deleteSubscription(serviceId: Int, url: String): Completable {
+    fun deleteSubscription(serviceId: Int, url: String): Completable = deleteSubscription(serviceId, url, currentYoutubeModeMask)
+
+    internal fun removeYoutubeMode(url: String, mode: Int): Completable {
+        require(mode == SubscriptionEntity.YOUTUBE_MODE_REGULAR || mode == SubscriptionEntity.YOUTUBE_MODE_MUSIC)
+        return deleteSubscription(SubscriptionEntity.YOUTUBE_SERVICE_ID, url, mode)
+    }
+
+    private fun deleteSubscription(serviceId: Int, url: String, mode: Int): Completable {
         return Completable.fromCallable {
             var updatedSubscription: SubscriptionEntity? = null
-            var deleted = false
+            var removedId: Long? = null
             database.runInTransaction {
                 val existing = subscriptionTable.getSubscriptionDirectForProfile(
                     profileId,
@@ -298,8 +296,8 @@ class SubscriptionManager @JvmOverloads constructor(
                 )
                     ?: return@runInTransaction
                 if (serviceId == SubscriptionEntity.YOUTUBE_SERVICE_ID) {
-                    val remainingModes =
-                        existing.youtubeModeMask and currentYoutubeModeMask.inv()
+                    if (existing.youtubeModeMask and mode == 0) return@runInTransaction
+                    val remainingModes = existing.youtubeModeMask and mode.inv()
                     if (remainingModes != 0) {
                         existing.youtubeModeMask = remainingModes
                         subscriptionTable.update(existing)
@@ -307,17 +305,16 @@ class SubscriptionManager @JvmOverloads constructor(
                         return@runInTransaction
                     }
                 }
-                deleted = subscriptionTable.deleteSubscriptionForProfile(
-                    profileId,
-                    serviceId,
-                    url
-                ) > 0
+                if (subscriptionTable.deleteSubscriptionForProfile(profileId, serviceId, url) > 0) {
+                    removedId = existing.uid
+                }
             }
             updatedSubscription?.let(::recordSubscriptionUpsert)
-            if (deleted) {
+            removedId?.let {
+                FeedAttention(appContext, profileId).record(it, SubscriptionEntity.YOUTUBE_MODE_ALL, null)
                 recordSubscriptionDelete(serviceId, url)
             }
-            deleted
+            removedId != null
         }
             .subscribeOn(Schedulers.io())
             .observeOn(AndroidSchedulers.mainThread())
@@ -341,7 +338,9 @@ class SubscriptionManager @JvmOverloads constructor(
             val deleted = database.runInTransaction<List<SubscriptionEntity>> {
                 findSubscriptions().also { entities -> entities.forEach(subscriptionTable::delete) }
             }
+            val attention = FeedAttention(appContext, profileId)
             deleted.forEach { entity ->
+                attention.record(entity.uid, SubscriptionEntity.YOUTUBE_MODE_ALL, null)
                 entity.url?.let { recordSubscriptionDelete(entity.serviceId, it) }
             }
         }
@@ -446,6 +445,15 @@ class SubscriptionManager @JvmOverloads constructor(
                 FeedGroupSubscriptionEntity(targetId, subscription.uid)
             }
         groups.insertSubscriptionsToGroup(memberships)
+        val playlistDao = database.playlistRemoteDAO()
+        val importedPlaylists = groups.getRemotePlaylistsForGroupDirectForProfile(profileId, groupId)
+            .map { playlist ->
+                val url = requireNotNull(playlist.url).also { require(it.isNotBlank()) }
+                playlistDao.getPlaylistIdForProfile(targetProfileId, playlist.serviceId.toLong(), url)
+                    ?: playlistDao.insert(playlist.copy(uid = 0, profileId = targetProfileId, displayIndex = -1))
+            }
+        val existingPlaylists = groups.getRemotePlaylistIdsForGroupForProfile(targetProfileId, targetId)
+        check(groups.updateRemotePlaylistsForGroupForProfile(targetProfileId, targetId, existingPlaylists + importedPlaylists))
         return targetId
     }
 
@@ -526,4 +534,30 @@ class SubscriptionManager @JvmOverloads constructor(
     companion object {
         private const val TAG = "SubscriptionManager"
     }
+}
+
+internal fun SubscriptionEntity.hasNotificationIdentity(): Boolean = serviceId >= 0 &&
+    !url.isNullOrBlank() && url.orEmpty().length <= org.schabi.newpipe.sync.MAX_SUBSCRIPTION_URL_LENGTH
+
+/** Commit the exact selected rows and their sync records under one Room writer lock. */
+internal fun changeNotificationModes(
+    database: org.schabi.newpipe.database.AppDatabase,
+    profileId: String,
+    ids: Set<Long>?,
+    @NotificationMode mode: Int,
+    journal: (List<SubscriptionEntity>) -> Unit
+): List<SubscriptionEntity> = database.runInTransaction<List<SubscriptionEntity>> {
+    val dao = database.subscriptionDAO()
+    val changed = dao.getAllDirectForProfile(profileId).filter {
+        it.notificationMode != mode && (ids == null || it.uid in ids) && it.hasNotificationIdentity()
+    }
+    val firstEnabled = changed.filter { it.notificationMode == NotificationMode.DISABLED && mode != NotificationMode.DISABLED }
+    changed.map { it.uid }.chunked(900).forEach { batch ->
+        dao.setSelectedNotificationMode(profileId, batch, mode)
+    }
+    if (changed.isNotEmpty()) {
+        changed.forEach { it.notificationMode = mode }
+        journal(changed)
+    }
+    firstEnabled
 }

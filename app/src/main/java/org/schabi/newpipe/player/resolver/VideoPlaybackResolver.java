@@ -6,6 +6,8 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import androidx.media3.common.C;
+import androidx.media3.exoplayer.source.FilteringMediaSource;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.MergingMediaSource;
 
@@ -142,10 +144,11 @@ public class VideoPlaybackResolver implements PlaybackResolver {
                 audioOverride != null ? audioOverride.getSelectedAudioStreamIndex()
                         : ListHelper.getAudioFormatIndex(context, audioStreamsList, audioTrack);
 
+        final boolean preferAv1 = qualityOverride == null
+                && VideoCodecPolicy.prefersAv1(context);
         final List<VideoStream> adaptiveCandidates = autoRequested
                 && info.getServiceId() == ServiceList.YouTube.getServiceId()
-                ? AdaptiveVideoQuality.youtubeCandidates(context, videoStreamsList)
-                : List.of();
+                ? adaptiveStreams(videoStreamsList, preferAv1) : List.of();
         final boolean useAdaptiveSource = adaptiveCandidates.size() >= 2;
 
         int videoIndex = -1;
@@ -165,6 +168,10 @@ public class VideoPlaybackResolver implements PlaybackResolver {
             }
         }
 
+        if (preferAv1 && !useAdaptiveSource) {
+            videoIndex = VideoCodecPolicy.preferSupportedAv1(videoStreamsList, videoIndex,
+                    stream -> VideoCodecPolicy.supportedAv1(context, stream));
+        }
         MediaItemTag tag = useAdaptiveSource
                 ? StreamInfoTag.adaptive(info, videoStreamsList, audioStreamsList, audioIndex)
                 : StreamInfoTag.of(
@@ -195,18 +202,25 @@ public class VideoPlaybackResolver implements PlaybackResolver {
             }
         }
 
+        final boolean separateCccAudio = useCccAudio(info.getServiceId(), audioStreamsList,
+                audio);
         if (!adaptiveQualityActive && video != null) {
             try {
                 final MediaSource streamSource = PlaybackResolver.buildMediaSource(
                         dataSource, video, info, PlaybackResolver.cacheKeyOf(info, video), tag);
-                mediaSources.add(streamSource);
+                // A muxed CCC video can default to a different translation. Exclude embedded
+                // audio so Media3 cannot pick it over the selected standalone recording.
+                mediaSources.add(separateCccAudio
+                        ? new FilteringMediaSource(streamSource, C.TRACK_TYPE_VIDEO)
+                        : streamSource);
             } catch (final ResolverException e) {
                 Log.e(TAG, "Unable to create video source", e);
                 return null;
             }
         }
 
-        if (audio != null && (video == null || video.isVideoOnly() || audioTrack != null)) {
+        if (audio != null && (video == null || video.isVideoOnly()
+                || audioTrack != null || separateCccAudio)) {
             try {
                 final MediaSource audioSource = PlaybackResolver.buildMediaSource(
                         dataSource, audio, info, PlaybackResolver.cacheKeyOf(info, audio), tag);
@@ -224,6 +238,37 @@ public class VideoPlaybackResolver implements PlaybackResolver {
             return null;
         }
 
+        addSubtitleSources(info, mediaSources);
+        return mediaSources.size() == 1
+                ? mediaSources.get(0)
+                : new MergingMediaSource(true, mediaSources.toArray(new MediaSource[0]));
+    }
+
+    private List<VideoStream> adaptiveStreams(final List<VideoStream> streams,
+                                              final boolean preferAv1) {
+        final List<VideoStream> initial = AdaptiveVideoQuality.youtubeCandidates(context, streams);
+        if (!preferAv1 || initial.size() < 2) {
+            return initial;
+        }
+        final List<VideoStream> av1 = AdaptiveVideoQuality.youtubeCandidates(context,
+                streams.stream().filter(stream -> VideoCodecPolicy.supportedAv1(context, stream))
+                        .collect(Collectors.toList()));
+        // Never trade away a quality rung to change codec.
+        return av1.size() >= 2 && initial.stream().allMatch(original -> av1.stream().anyMatch(
+                candidate -> candidate.getHeight() == original.getHeight()
+                        && candidate.getFps() == original.getFps())) ? av1 : initial;
+    }
+
+    static boolean useCccAudio(final int serviceId, final List<AudioStream> tracks,
+                               @Nullable final AudioStream selected) {
+        return serviceId == ServiceList.MediaCCC.getServiceId() && selected != null
+                && selected.getAudioLocale() != null && tracks.stream().anyMatch(track ->
+                track.getAudioLocale() != null
+                        && !track.getAudioLocale().equals(selected.getAudioLocale()));
+    }
+
+    private void addSubtitleSources(@NonNull final StreamInfo info,
+                                    @NonNull final List<MediaSource> mediaSources) {
         // Create subtitle sources. StreamInfo is cached, but the translation preference can change
         // afterwards, so synthesize the requested YouTube translation at resolution time too.
         final List<SubtitlesStream> subtitlesStreams = info.getSubtitles() == null
@@ -249,10 +294,6 @@ public class VideoPlaybackResolver implements PlaybackResolver {
                 }
             }
         }
-
-        return mediaSources.size() == 1
-                ? mediaSources.get(0)
-                : new MergingMediaSource(true, mediaSources.toArray(new MediaSource[0]));
     }
 
     /**

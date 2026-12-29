@@ -92,7 +92,8 @@ public class PlayQueueAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
                 break;
             case APPEND:
                 final AppendEvent appendEvent = (AppendEvent) message;
-                notifyItemRangeInserted(playQueue.size(), appendEvent.getAmount());
+                notifyItemRangeInserted(playQueue.size() - appendEvent.getAmount(),
+                        appendEvent.getAmount());
                 break;
             case ERROR:
                 final ErrorEvent errorEvent = (ErrorEvent) message;
@@ -187,7 +188,8 @@ public class PlayQueueAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
 
             // Build the list item
             playQueueItemBuilder
-                    .buildStreamInfoItem(itemHolder, playQueue.getStreams().get(position));
+                    .buildStreamInfoItem(itemHolder, LazyQueueItems.bindRow(
+                            playQueue.getStreams(), position));
 
             // Check if the current item should be selected/highlighted
             final boolean isSelected = playQueue.getIndex() == position;

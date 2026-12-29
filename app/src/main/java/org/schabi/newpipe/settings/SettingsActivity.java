@@ -98,8 +98,18 @@ public class SettingsActivity extends AppCompatActivity implements
         super.onWindowFocusChanged(hasFocus);
     }
 
+    private final org.schabi.newpipe.local.history.ActivityStatePrivacy activityPrivacy =
+            new org.schabi.newpipe.local.history.ActivityStatePrivacy();
+
+    @SuppressWarnings("deprecation")
     @Override
-    protected void onCreate(@Nullable final Bundle savedInstanceState) {
+    public Object onRetainCustomNonConfigurationInstance() {
+        return activityPrivacy.retain();
+    }
+
+    @Override
+    protected void onCreate(@Nullable final Bundle incomingState) {
+        final Bundle savedInstanceState = activityPrivacy.restore(this, incomingState);
         setTheme(ThemeHelper.getSettingsThemeStyle(this));
         ThemeHelper.applyThemeColor(this);
         super.onCreate(savedInstanceState);
@@ -112,6 +122,7 @@ public class SettingsActivity extends AppCompatActivity implements
         binding.settingsNavigationHolder.setVisibility(twoPane ? View.VISIBLE : View.GONE);
         EdgeToEdgeHelper.applySystemBarPadding(binding.getRoot());
         setSupportActionBar(binding.settingsToolbarLayout.toolbar);
+        org.schabi.newpipe.player.ui.AppMuteToolbar.install(this);
         final ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
             actionBar.setDisplayHomeAsUpEnabled(true);
@@ -198,6 +209,7 @@ public class SettingsActivity extends AppCompatActivity implements
         outState.putString(SEARCH_TEXT, searchEditText.getText().toString());
         outState.putBoolean(TWO_PANE, twoPane);
         super.onSaveInstanceState(outState);
+        activityPrivacy.seal(this, outState);
     }
 
     @Override

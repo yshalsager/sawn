@@ -153,7 +153,20 @@ class DualCaptionController internal constructor(
         updateSecondary()
     }
 
+    private val styleListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || key == org.schabi.newpipe.player.helper.SubtitleAppearance.KEY) {
+            val style = PlayerHelper.getCaptionStyle(context)
+            val size = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * PlayerHelper.getCaptionScale(context)
+            primary.setApplyEmbeddedStyles(style === androidx.media3.ui.CaptionStyleCompat.DEFAULT)
+            for (view in listOf(primary, secondary)) {
+                view.setStyle(style)
+                view.setFractionalTextSize(size)
+            }
+        }
+    }
+
     init {
+        prefs.registerOnSharedPreferenceChangeListener(styleListener)
         coverPrefs.registerOnSharedPreferenceChangeListener(coverChanged)
         val index = content.indexOfChild(primary)
         content.addView(
@@ -221,6 +234,7 @@ class DualCaptionController internal constructor(
         if (released) return
         released = true
         coverPrefs.unregisterOnSharedPreferenceChangeListener(coverChanged)
+        prefs.unregisterOnSharedPreferenceChangeListener(styleListener)
         detachPlayer()
         cueTranslation.close()
         player.subtitleTiming.removeOffsetListener(timingChanged)

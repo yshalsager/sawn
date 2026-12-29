@@ -120,15 +120,20 @@ class RadioFragment : Fragment(R.layout.fragment_radio) {
         }
         view.findViewById<View>(R.id.radio_add).setOnClickListener { showAddStation() }
         view.findViewById<View>(R.id.radio_station_status).setOnClickListener {
-            availability.show(
-                stations.currentList.map { org.schabi.newpipe.local.stations.StationCheckEntry(it.url, it.name, listOf(it.url)) },
-                profileId
-            )
+            if (canBrowseGenres(profileId) && searchJob?.isActive != true) {
+                // Use the current results, not the adapter's asynchronously committed list.
+                // Status filtering must not prevent rechecking other search matches.
+                availability.show(
+                    statusRows.map { org.schabi.newpipe.local.stations.StationCheckEntry(it.url, it.name, listOf(it.url)) },
+                    profileId
+                )
+            }
         }
         status = view.findViewById(R.id.radio_status)
         progress = view.findViewById(R.id.radio_progress)
         stations = RadioStationAdapter(::play, ::showStationActions)
         stationList = view.findViewById<RecyclerView>(R.id.radio_stations).apply {
+            org.schabi.newpipe.views.JumpToTop.attach(this)
             adapter = stations
         }
         libraryManagement.onViewCreated()

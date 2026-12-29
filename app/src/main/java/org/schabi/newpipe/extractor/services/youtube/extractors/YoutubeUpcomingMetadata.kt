@@ -27,9 +27,15 @@ object YoutubeUpcomingMetadata {
         "scheduled for", "scheduled to start", "premieres", "premiere on",
         "starts at", "starts on", "starts in", "live in",
         "трансляция запланирована на", "начало трансляции", "премьера",
-        "запланировано на", "трансляция начнётся", "трансляция начнется"
+        "запланировано на", "трансляция начнётся", "трансляция начнется",
+        "планируемая дата публикации"
     )
+
+    // YoutubeService requests Zulu to preserve original titles. Its date follows
+    // the prefix directly with a hyphen, unlike the English and Russian labels.
+    private const val ZULU_DATE_PREFIX = "kuhlelelwe umhlaka-"
     private val upcomingLabels = setOf(
+        "okuseza",
         "upcoming",
         "upcoming livestream",
         "upcoming live stream",
@@ -72,6 +78,9 @@ object YoutubeUpcomingMetadata {
 
     internal fun isScheduleLabel(value: String): Boolean {
         val normalized = value.trim().lowercase(Locale.ROOT)
+        if (normalized.startsWith(ZULU_DATE_PREFIX) && normalized.getOrNull(ZULU_DATE_PREFIX.length)?.isDigit() == true) {
+            return true
+        }
         return normalized in upcomingLabels || schedulePrefixes.any { prefix ->
             normalized == prefix || normalized.startsWith("$prefix ") || normalized.startsWith("$prefix:")
         }
@@ -79,6 +88,7 @@ object YoutubeUpcomingMetadata {
 
     internal fun stripSchedulePrefix(value: String): String {
         val normalized = value.lowercase(Locale.ROOT)
+        if (normalized.startsWith(ZULU_DATE_PREFIX)) return value.substring(ZULU_DATE_PREFIX.length).trimStart()
         val prefix = schedulePrefixes.firstOrNull { normalized.startsWith("$it ") || normalized.startsWith("$it:") }
         return if (prefix == null) value else value.substring(prefix.length).trimStart(' ', ':')
     }
@@ -113,7 +123,10 @@ object YoutubeUpcomingMetadata {
             .getObject("metadata").getObject("contentMetadataViewModel").getArray("metadataRows")
         for (row in rows.filterIsInstance<JsonObject>().take(8)) {
             for (part in row.getArray("metadataParts").filterIsInstance<JsonObject>().take(16)) {
-                part.getObject("text").getString("content")?.let(::add)
+                val partText = part.getObject("text")
+                partText.getString("content")?.let(::add)
+                partText.getString("accessibilityLabel")?.let(::add)
+                partText.getObject("accessibility").getObject("accessibilityData").getString("label")?.let(::add)
                 part.getString("accessibilityLabel")?.let(::add)
             }
         }

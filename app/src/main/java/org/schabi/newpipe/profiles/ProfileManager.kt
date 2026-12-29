@@ -76,6 +76,12 @@ object ProfileManager {
         readProfile(prefs, profileId)
     }
 
+    /** Preference listeners must not initialize or repair the selection they are observing. */
+    internal fun activeProfileIdIfPresent(context: Context): String? = synchronized(lock) {
+        val prefs = preferences(context)
+        prefs.getString(ACTIVE_PROFILE_ID_PREFERENCE_KEY, null)?.takeIf { it in profileIds(prefs) }
+    }
+
     @JvmStatic
     fun getActiveProfileId(context: Context): String = synchronized(lock) {
         val prefs = preferences(context)
@@ -289,11 +295,15 @@ object ProfileManager {
     }
 
     private fun clearDeletedProfilePreferences(context: Context, profileId: String) {
+        org.schabi.newpipe.download.imports.ImportedDownloads.forgetProfile(context, profileId)
+        org.schabi.newpipe.util.external_communication.ShareShortcut.forgetProfile(context, profileId)
         org.schabi.newpipe.shortcuts.LauncherShortcuts.forgetProfile(context, profileId)
         org.schabi.newpipe.local.subscription.PodcastEpisodeStorage.forgetProfile(context, profileId)
         org.schabi.newpipe.plugin.AndroidPluginPreferences.forgetProfile(context, profileId)
+        org.schabi.newpipe.local.feed.notifications.ImportedNotificationBaseline.forgetProfile(context, profileId)
         org.schabi.newpipe.local.feed.FeedSeenStore.forgetProfile(context, profileId)
         org.schabi.newpipe.local.feed.FeedAllExclusions.clearProfile(context, profileId)
+        org.schabi.newpipe.local.feed.FeedAttention(context, profileId).clear()
         org.schabi.newpipe.local.subscription.GroupColorPreferences.clearProfile(context, profileId)
         org.schabi.newpipe.local.subscription.SubscriptionOrderPreferences.clearProfile(context, profileId)
         org.schabi.newpipe.local.tags.TagCollector.forgetProfile(context, profileId)
@@ -309,6 +319,7 @@ object ProfileManager {
         org.schabi.newpipe.util.ServiceVisibility.clearProfile(context, profileId)
         org.schabi.newpipe.settings.tabs.SidebarVisibility.clearProfile(context, profileId)
         org.schabi.newpipe.player.recovery.QueueRecovery.clear(context, profileId)
+        org.schabi.newpipe.recommendations.TastePlaybackTime.forgetProfile(context, profileId)
         val localRecommendations = context.getSharedPreferences("local_recommendations", Context.MODE_PRIVATE)
         val localEditor = localRecommendations.edit()
         localRecommendations.all.keys.filter { it.startsWith("$profileId:") }.forEach(localEditor::remove)

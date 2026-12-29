@@ -5,7 +5,9 @@
 
 package org.schabi.newpipe.player
 
+import android.content.SharedPreferences
 import androidx.media3.common.MediaItem
+import org.schabi.newpipe.R
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.player.boost.VolumeBoostController
 import org.schabi.newpipe.player.equalizer.EqualizerController
@@ -28,7 +30,16 @@ internal class PlayerAudioController(private val player: Player) {
 
     private val channelMute = ChannelPlaybackMuteController(player.context, ::applyMute)
 
+    private val alongsideKey = player.context.getString(R.string.play_alongside_other_apps_key)
+    private val outputListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == alongsideKey || key == null) {
+            player.audioReactor?.refreshAudioFocusPolicy(outputMuted)
+        }
+        if (key == AppPlaybackMute.KEY || key == null) applyOutput()
+    }
+
     val isMuted: Boolean get() = channelMute.isMuted
+    val outputMuted: Boolean get() = AppPlaybackMute.outputMuted(player.prefs, isMuted)
     val hasChannelMuteIdentity: Boolean get() = channelMute.hasChannelIdentity
 
     fun beginItem(item: PlayQueueItem?) = channelMute.begin(item)
@@ -73,12 +84,14 @@ internal class PlayerAudioController(private val player: Player) {
         get() = volumeBoost.isOperational
 
     fun attachAudioSession(audioSessionId: Int) {
+        player.prefs.registerOnSharedPreferenceChangeListener(outputListener)
         volume.attach()
         equalizer.attachAudioSession(audioSessionId)
         volumeBoost.attachAudioSession(audioSessionId)
     }
 
     fun releaseAudioSession() {
+        player.prefs.unregisterOnSharedPreferenceChangeListener(outputListener)
         volume.detach()
         equalizer.releaseAudioSession()
         volumeBoost.releaseAudioSession()
@@ -102,13 +115,17 @@ internal class PlayerAudioController(private val player: Player) {
         channelMute.toggle()
     }
 
-    private fun applyMute() {
+    private fun applyOutput() {
         player.applyPlayerVolume()
-        if (isMuted) {
+        if (outputMuted) {
             player.audioReactor?.abandonAudioFocus()
         } else if (player.playWhenReady) {
             player.audioReactor?.requestAudioFocus()
         }
+    }
+
+    private fun applyMute() {
+        applyOutput()
         player.UIs().call { ui -> ui.onMuteUnmuteChanged(isMuted) }
         player.notifyPlaybackUpdateToListeners()
     }

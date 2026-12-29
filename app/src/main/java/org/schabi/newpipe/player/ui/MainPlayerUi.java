@@ -57,6 +57,8 @@ import org.schabi.newpipe.ktx.AnimationType;
 import org.schabi.newpipe.learning.LearningMode;
 import org.schabi.newpipe.learning.LearningNoteDialog;
 import org.schabi.newpipe.learning.LearningNoteManager;
+import org.schabi.newpipe.local.comments.CommentArchive;
+import org.schabi.newpipe.local.comments.OfflineCommentSource;
 import org.schabi.newpipe.local.dialog.PlaylistDialog;
 import org.schabi.newpipe.player.Player;
 import org.schabi.newpipe.player.PlaybackPresentationMode;
@@ -72,6 +74,7 @@ import org.schabi.newpipe.player.helper.PlaybackParameterDialog;
 import org.schabi.newpipe.player.helper.PlayerHelper;
 import org.schabi.newpipe.player.helper.SleepTimer;
 import org.schabi.newpipe.player.helper.SleepTimerDialog;
+import org.schabi.newpipe.player.mediaitem.LocalMediaItemTag;
 import org.schabi.newpipe.player.mediaitem.MediaItemTag;
 import org.schabi.newpipe.player.playqueue.PlayQueue;
 import org.schabi.newpipe.player.playqueue.PlayQueueAdapter;
@@ -105,6 +108,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
     private static final int DETAIL_TITLE_TEXT_SIZE_TABLET = 15; // sp
 
     private boolean isFullscreen = false;
+    private final PlayerLayoutEditor layoutEditor;
     private final PlayerAmbientMode ambientMode;
     private boolean touchLocked;
     private FullscreenOrientationPolicy.VideoContentOrientation videoContentOrientation =
@@ -142,6 +146,9 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
                         @NonNull final PlayerBinding playerBinding) {
         super(player, playerBinding);
         ambientMode = new PlayerAmbientMode(binding);
+        layoutEditor = new PlayerLayoutEditor(binding,
+                () -> getParentActivity().ifPresent(activity -> openLayoutEditor(activity)),
+                this::refreshPlayerLayout);
         binding.touchLockButton.setOnClickListener(view -> setTouchLocked(true));
         binding.touchUnlockButton.setOnClickListener(view -> {
             setTouchLocked(false);
@@ -410,6 +417,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
 
     @Override
     public void destroy() {
+        layoutEditor.close();
         stopChapterUpdates();
         if (chapterNavigation != null) {
             chapterNavigation.clear();
@@ -481,6 +489,8 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
         binding.moreOptionsButton.setImageDrawable(AppCompatResources.getDrawable(context,
                 R.drawable.ic_expand_more));
         binding.share.setVisibility(View.VISIBLE);
+        final PlayQueueItem shareItem = player.getCurrentItem();
+        binding.shareShortcut.setAvailable(shareItem != null && !shareItem.isDirectMedia());
         binding.openInBrowser.setVisibility(View.VISIBLE);
         binding.sleepTimerButton.setVisibility(View.VISIBLE);
         binding.equalizerButton.setVisibility(View.VISIBLE);
@@ -750,6 +760,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
     @Override
     protected void showOrHideButtons() {
         super.showOrHideButtons();
+        updateCommentsButton();
         @Nullable final PlayQueue playQueue = player.getPlayQueue();
         if (playQueue == null) {
             return;
@@ -909,6 +920,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
     public void onMetadataChanged(@NonNull final StreamInfo info) {
         ambientMode.setThumbnail(null);
         super.onMetadataChanged(info);
+        binding.shareShortcut.setAvailable(true);
         if (videoAdjustmentControl != null) {
             videoAdjustmentControl.refresh();
         }
@@ -932,6 +944,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
     public void onMetadataChanged(@NonNull final MediaItemTag tag) {
         ambientMode.setThumbnail(null);
         super.onMetadataChanged(tag);
+        binding.shareShortcut.setAvailable(false);
         if (videoAdjustmentControl != null) {
             videoAdjustmentControl.refresh();
         }
@@ -1002,6 +1015,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
     public void onPlayQueueEdited() {
         super.onPlayQueueEdited();
         showOrHideButtons();
+        AutoplayPreviewUi.bind(binding.autoplayPreview, player, isQueueVisible);
     }
 
     private void onQueueClicked() {
@@ -1011,6 +1025,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
         }
         isQueueVisible = true;
         areSegmentsVisible = false;
+        AutoplayPreviewUi.bind(binding.autoplayPreview, player, true);
         ChapterPanelLayout.apply(binding.itemsListPanel, binding.playerVideoContent.getWidth(),
                 binding.playerVideoContent.getHeight(), false);
 
@@ -1040,6 +1055,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
 
     private void buildQueue() {
         binding.itemsList.setAdapter(playQueueAdapter);
+        org.schabi.newpipe.views.JumpToTop.attach(binding.itemsList);
         binding.itemsList.setClickable(true);
         binding.itemsList.setLongClickable(true);
 
@@ -1057,6 +1073,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
     private void onSegmentsClicked() {
         areSegmentsVisible = true;
         isQueueVisible = false;
+        AutoplayPreviewUi.bind(binding.autoplayPreview, player, false);
         ChapterPanelLayout.apply(binding.itemsListPanel, binding.playerVideoContent.getWidth(),
                 binding.playerVideoContent.getHeight(), true);
 
@@ -1297,6 +1314,11 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
     @Override
     protected void onPlaybackSpeedClicked() {
         getParentActivity().ifPresent(activity ->
+                QuickSpeedSheet.show(activity, player, this::showAdvancedSpeed));
+    }
+
+    private void showAdvancedSpeed() {
+        getParentActivity().ifPresent(activity ->
                 PlaybackParameterDialog.newInstance(player.getPlaybackSpeed(),
                                 player.getPlaybackPitch(), player.getPlaybackSkipSilence(),
                                 player.getPlaybackSkipSilenceAvailable(),
@@ -1472,8 +1494,39 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
     //region Video size, orientation, fullscreen
 
 
+    private void updateCommentsButton() {
+        final boolean local = player.getCurrentMetadata() instanceof LocalMediaItemTag;
+        final boolean available = local
+                ? localCommentSource() != null && CommentArchive.isEnabled(context)
+                : player.getCurrentStreamInfo().filter(info ->
+                        org.schabi.newpipe.player.LiveChatRepository.supports(info)
+                                || FullscreenCommentsSidebar.supports(info.getServiceId(),
+                                info.getUrl())).isPresent();
+        binding.commentsButton.setVisibility(isFullscreen && available ? View.VISIBLE : View.GONE);
+        binding.commentsButton.setContentDescription(context.getString(local
+                ? R.string.comment_archive_view : R.string.comments_tab_description));
+    }
+
+    @Nullable
+    private OfflineCommentSource localCommentSource() {
+        if (player.getCurrentMetadata() instanceof LocalMediaItemTag tag
+                && tag.getItem() == player.getCurrentItem()) {
+            return tag.getCommentSource();
+        }
+        return null;
+    }
+
     private void onCommentsClicked() {
         if (!isFullscreen) {
+            return;
+        }
+        if (player.getCurrentMetadata() instanceof LocalMediaItemTag tag) {
+            final OfflineCommentSource source = localCommentSource();
+            if (source != null) {
+                getParentActivity().ifPresent(activity -> source.show(activity, activity,
+                        tag.getItem().getUrl(), () -> isFullscreen && localCommentSource() == source
+                                && binding.getRoot().isAttachedToWindow()));
+            }
             return;
         }
         player.getCurrentStreamInfo().ifPresent(info ->
@@ -1481,16 +1534,27 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
                     if (org.schabi.newpipe.player.LiveChatRepository.supports(info)) {
                         FullscreenCommentsSidebar.showLiveChat(activity, info.getServiceId(),
                                 info.getUrl(), info.getName());
-                    } else {
+                    } else if (FullscreenCommentsSidebar.supports(info.getServiceId(),
+                            info.getUrl())) {
                         FullscreenCommentsSidebar.show(activity, info.getServiceId(),
-                                info.getUrl(), info.getName());
+                                info.getUrl(), info.getName(), info.getUploaderUrl());
                     }
                     hideControls(0, 0);
                 }));
     }
 
+    private void openLayoutEditor(final android.content.Context activity) {
+        layoutEditor.show(activity);
+    }
+
+    private void refreshPlayerLayout() {
+        setupScreenRotationButton();
+        refreshChapterActions();
+    }
+
     private void setupScreenRotationButton() {
-        binding.screenRotationButton.setVisibility(View.VISIBLE);
+        binding.screenRotationButton.setVisibility(isFullscreen || layoutEditor == null
+                || layoutEditor.showExpand() ? View.VISIBLE : View.GONE);
         binding.screenRotationButton.setImageDrawable(AppCompatResources.getDrawable(context,
                 isFullscreen ? R.drawable.ic_fullscreen_exit
                         : R.drawable.ic_fullscreen));
@@ -1619,7 +1683,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
             setTouchLocked(false);
         }
         binding.touchLockButton.setVisibility(fullscreen ? View.VISIBLE : View.GONE);
-        binding.commentsButton.setVisibility(fullscreen ? View.VISIBLE : View.GONE);
+        updateCommentsButton();
         if (!fullscreen) {
             getParentActivity().ifPresent(FullscreenCommentsSidebar::hide);
         }

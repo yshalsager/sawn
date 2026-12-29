@@ -88,10 +88,11 @@ class LiveTvFragment : Fragment(R.layout.fragment_live_tv) {
         progress = view.findViewById(R.id.tv_progress)
         channels = TvChannelAdapter({ play(it) }, ::channelActions)
         view.findViewById<RecyclerView>(R.id.tv_stations).adapter = channels
+        org.schabi.newpipe.views.JumpToTop.attach(view.findViewById(R.id.tv_stations))
         view.findViewById<View>(R.id.tv_station_status).setOnClickListener {
             if (ownsLibrary(profile) && work?.isActive != true) {
                 availability.show(
-                    channels?.currentList.orEmpty().map { org.schabi.newpipe.local.stations.StationCheckEntry(it.url, it.name, it.urls) },
+                    currentCandidates().map { org.schabi.newpipe.local.stations.StationCheckEntry(it.url, it.name, it.urls) },
                     profile
                 )
             }
@@ -267,16 +268,19 @@ class LiveTvFragment : Fragment(R.layout.fragment_live_tv) {
 
     private fun selectedPlaylists(): List<TvPlaylist> = library.selectedPlaylists(requireContext(), sourceId, directoriesOnly)
 
+    // Apply the same search and library selection as rendering, before status filtering.
+    private fun currentCandidates() = combineTvChannels(selectedPlaylists().flatMap { it.channelsWithOrigins() }).filter {
+        (group.isEmpty() || group in it.group.split(';').map(String::trim)) && (!favoritesOnly || it.urls.any(library.favorites::contains)) &&
+            org.schabi.newpipe.local.search.ContextualSearchHelper.matches(query, it.name, it.group)
+    }
+
     private fun render() {
         if (!ready) return
         if (sourceId != null && library.playlists.none { it.id == sourceId }) {
             sourceId = null
             group = ""
         }
-        val candidates = combineTvChannels(selectedPlaylists().flatMap { it.channelsWithOrigins() }).filter {
-            (group.isEmpty() || group in it.group.split(';').map(String::trim)) && (!favoritesOnly || it.urls.any(library.favorites::contains)) &&
-                org.schabi.newpipe.local.search.ContextualSearchHelper.matches(query, it.name, it.group)
-        }
+        val candidates = currentCandidates()
         val visible = availability.filtered(candidates) { it.url }
         channels?.updateAvailability(availability.snapshot())
         channels?.submitList(visible)

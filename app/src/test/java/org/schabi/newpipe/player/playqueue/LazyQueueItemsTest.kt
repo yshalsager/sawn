@@ -39,6 +39,49 @@ class LazyQueueItemsTest {
     }
 
     @Test
+    fun dormantLiveDurationsMatchMaterializedQueueItems() {
+        val rows = listOf(
+            StreamEntity(
+                serviceId = 0,
+                url = "https://fixture.example/video",
+                title = "Video",
+                streamType = StreamType.VIDEO_STREAM,
+                duration = 120,
+                uploader = "Channel"
+            ),
+            StreamEntity(
+                serviceId = 0,
+                url = "https://fixture.example/radio#station",
+                title = "Radio",
+                streamType = StreamType.AUDIO_LIVE_STREAM,
+                duration = 90,
+                uploader = "Radio",
+                sourceType = StreamEntity.SOURCE_TYPE_RADIO
+            ),
+            StreamEntity(
+                serviceId = 0,
+                url = "https://fixture.example/tv",
+                title = "TV",
+                streamType = StreamType.LIVE_STREAM,
+                duration = 60,
+                uploader = "TV",
+                sourceType = StreamEntity.SOURCE_TYPE_LIVE_TV
+            )
+        )
+        val lazy = LazyQueueItems.fromSeeds(rows.map { QueueItemSeed.from(it) })
+        val eager = rows.map { it.toPlayQueueItem() }
+        val expected = QueueDurationTotals(119L, 118L)
+        assertEquals(expected, LazyQueueItems.durationTotals(eager, 2))
+        assertEquals(expected, LazyQueueItems.durationTotals(lazy, 2))
+        assertEquals(0, lazy.materializedCount())
+
+        assertEquals(-1L, lazy[1].duration)
+        assertEquals(-1L, lazy[2].duration)
+        assertEquals(expected, LazyQueueItems.durationTotals(lazy, 2))
+        assertEquals(2, lazy.materializedCount())
+    }
+
+    @Test
     fun comparingDistinctLargeQueuesDoesNotMaterializeDormantItems() {
         val first = seeds(10_000)
         val second = seeds(10_000)
@@ -56,6 +99,30 @@ class LazyQueueItemsTest {
     }
 
     @Test
+    fun comparingLargeReadOnlyViewsDoesNotMaterializeDormantSlots() {
+        val items = seeds(67_000)
+        val copy = items.copyForQueue()
+        assertTrue(items.sameStreams(items.readOnlyView()))
+        assertTrue(items.sameStreams(copy.readOnlyView()))
+        assertEquals(0, items.materializedCount())
+
+        copy[66_999] = copy[66_998]
+        val materialized = items.materializedCount()
+        assertFalse(items.sameStreams(copy.readOnlyView()))
+        assertFalse(copy.sameStreams(items.readOnlyView()))
+        assertEquals(materialized, items.materializedCount())
+    }
+
+    @Test
+    fun comparingDistinctReadOnlyViewsUsesCompactIdentities() {
+        val first = seeds(10_000)
+        val second = seeds(10_000)
+        assertTrue(first.sameStreams(second.readOnlyView()))
+        assertEquals(0, first.materializedCount())
+        assertEquals(0, second.materializedCount())
+    }
+
+    @Test
     fun compactIdentitiesMatchMaterializedDirectMediaAndRemoteItems() {
         val rows = listOf(
             StreamEntity(serviceId = 0, url = "https://fixture.example/video", title = "Video", streamType = StreamType.VIDEO_STREAM, duration = 120, uploader = "Channel"),
@@ -69,6 +136,139 @@ class LazyQueueItemsTest {
         assertTrue(lazyQueue.equalStreams(eagerQueue))
         assertTrue(eagerQueue.equalStreams(lazyQueue))
         assertEquals(1, lazyItems.materializedCount())
+    }
+
+    @Test
+    fun matchingRemoteUrlsScansLargeHistoryWithoutHydratingDormantSlots() {
+        val items = seeds(67_000)
+        val requested = setOf(
+            "https://fixture.example/0",
+            "https://fixture.example/66999",
+            "https://fixture.example/missing"
+        )
+        val expected = requested - "https://fixture.example/missing"
+        items[0]
+
+        assertEquals(expected, LazyQueueItems.matchingRemoteUrls(items.readOnlyView(), 0, requested))
+        assertEquals(expected, LazyQueueItems.matchingRemoteUrls(items, -1, requested))
+        assertTrue(LazyQueueItems.matchingRemoteUrls(items, 1, requested).isEmpty())
+        assertTrue(LazyQueueItems.matchingRemoteUrls(items, 0, emptySet()).isEmpty())
+        assertEquals(1, items.materializedCount())
+    }
+
+    @Test
+    fun matchingRemoteUrlsPreservesServiceAndSourceFilteringAcrossStorageTypes() {
+        val rows = listOf(
+            StreamEntity(serviceId = 0, url = "https://fixture.example/video", title = "Video", streamType = StreamType.VIDEO_STREAM, duration = 120, uploader = "Channel"),
+            StreamEntity(serviceId = 1, url = "https://fixture.example/other", title = "Other", streamType = StreamType.VIDEO_STREAM, duration = 120, uploader = "Channel"),
+            StreamEntity(serviceId = 0, url = "content://media/1", title = "Local", streamType = StreamType.AUDIO_STREAM, duration = 120, uploader = "Artist", sourceType = StreamEntity.SOURCE_TYPE_LOCAL),
+            StreamEntity(serviceId = 0, url = "https://fixture.example/radio#station", title = "Radio", streamType = StreamType.AUDIO_LIVE_STREAM, duration = -1, uploader = "Radio", sourceType = StreamEntity.SOURCE_TYPE_RADIO),
+            StreamEntity(serviceId = 0, url = "https://fixture.example/tv", title = "TV", streamType = StreamType.LIVE_STREAM, duration = -1, uploader = "TV", sourceType = StreamEntity.SOURCE_TYPE_LIVE_TV)
+        )
+        val requested = rows.map { it.url }.toSet() + "https://fixture.example/radio"
+        val lazy = LazyQueueItems.fromSeeds(rows.map { QueueItemSeed.from(it) })
+        val eager = rows.map { it.toPlayQueueItem() }
+        lazy[1]
+
+        for (items in listOf(lazy, lazy.readOnlyView(), eager)) {
+            assertEquals(setOf(rows[0].url), LazyQueueItems.matchingRemoteUrls(items, 0, requested))
+            assertEquals(setOf(rows[1].url), LazyQueueItems.matchingRemoteUrls(items, 1, requested))
+            assertEquals(
+                setOf(rows[0].url, rows[1].url),
+                LazyQueueItems.matchingRemoteUrls(items, -1, requested)
+            )
+        }
+        assertEquals(1, lazy.materializedCount())
+    }
+
+    @Test
+    fun movingDormantHistoryItemsKeepsSelectionAndDoesNotHydrateSharedSlots() {
+        val items = seeds(67_000)
+        val queue = LocalMediaPlayQueue(items, 5_000)
+        val selected = requireNotNull(queue.item)
+        queue.setRecovery(5_000, 1234)
+
+        queue.move(0, 66_000)
+        assertEquals(4_999, queue.index)
+        assertSame(selected, queue.item)
+        assertEquals(1, items.materializedCount())
+
+        queue.move(66_000, 0)
+        assertEquals(5_000, queue.index)
+        assertSame(selected, queue.item)
+        assertEquals(1234L, selected.recoveryPosition)
+        assertEquals(1, items.materializedCount())
+        assertEquals("https://fixture.example/0", queue.getItem(0)?.url)
+        assertEquals(67_000, queue.size())
+    }
+
+    @Test
+    fun removingDormantHistoryItemsPreservesSelectionAndDurationCache() {
+        val items = seeds(67_000)
+        val queue = LocalMediaPlayQueue(items, 5_000)
+        val selected = requireNotNull(queue.item)
+        queue.setRecovery(5_000, 1234)
+        assertEquals(QueueDurationTotals(600_000, 8_040_000), LazyQueueItems.durationTotals(queue.streams, queue.index))
+
+        queue.remove(0)
+        queue.remove(queue.size() - 1)
+
+        assertEquals(66_998, queue.size())
+        assertEquals(4_999, queue.index)
+        assertSame(selected, queue.item)
+        assertEquals(1234L, selected.recoveryPosition)
+        assertEquals(1, items.materializedCount())
+        assertEquals(QueueDurationTotals(599_880, 8_039_760), LazyQueueItems.durationTotals(queue.streams, queue.index))
+        assertEquals(1, items.materializedCount())
+    }
+
+    @Test
+    fun removingDormantShuffledItemDoesNotResurrectItAfterUnshuffle() {
+        val items = seeds(1_000)
+        val queue = LocalMediaPlayQueue(items, 500)
+        val selected = requireNotNull(queue.item)
+        val urls = (0 until 1_000).map { "https://fixture.example/$it" }.toSet()
+        queue.shuffle()
+
+        queue.remove(1)
+
+        assertEquals(999, queue.size())
+        assertSame(selected, queue.item)
+        assertEquals(1, items.materializedCount())
+        val remaining = LazyQueueItems.matchingRemoteUrls(queue.streams, 0, urls)
+        assertEquals(999, remaining.size)
+        queue.unshuffle()
+        assertEquals(999, queue.size())
+        assertSame(selected, queue.item)
+        assertEquals(remaining, LazyQueueItems.matchingRemoteUrls(queue.streams, 0, urls))
+        assertEquals(1, items.materializedCount())
+        assertEquals(urls.filter { it in remaining }, queue.streams.map { it.url })
+    }
+
+    @Test
+    fun removingMaterializedShuffledItemStillRemovesItFromBothOrders() {
+        val queue = LocalMediaPlayQueue(seeds(20), 10)
+        val selected = requireNotNull(queue.item)
+        queue.shuffle()
+        val removed = requireNotNull(queue.getItem(1))
+        queue.remove(1)
+        queue.unshuffle()
+        assertSame(selected, queue.item)
+        assertEquals(19, queue.size())
+        assertFalse(queue.streams.contains(removed))
+    }
+
+    @Test
+    fun movingMaterializedAutoQueuedItemMarksItManualAcrossSharedOrders() {
+        val items = seeds(3)
+        val copy = items.copyForQueue()
+        val selected = items[1]
+        selected.setAutoQueued(true)
+        LazyQueueItems.moveQueueItem(copy, 1, 2)
+        assertSame(selected, copy[2])
+        assertSame(selected, items[1])
+        assertFalse(selected.isAutoQueued)
+        assertEquals(1, items.materializedCount())
     }
 
     @Test
@@ -275,6 +475,38 @@ class LazyQueueItemsTest {
         assertSame(source.item, destination.getItem(5_003))
         assertEquals(1234L, destination.getItem(5_003)?.recoveryPosition)
         assertEquals(1, incoming.materializedCount())
+    }
+
+    @Test
+    fun enqueueNextSkipsAnEquivalentDormantItemWithoutHydratingIt() {
+        val items = seeds(67_000)
+        val queue = LocalMediaPlayQueue(items, 5_000)
+        val selected = requireNotNull(queue.item)
+        val equivalent = seeds(5_002)[5_001]
+
+        queue.enqueueNext(equivalent, true)
+
+        assertEquals(67_000, queue.size())
+        assertEquals(5_000, queue.index)
+        assertSame(selected, queue.item)
+        assertEquals(1, items.materializedCount())
+    }
+
+    @Test
+    fun enqueueNextInsertsDifferentItemWithoutHydratingTheFormerNextSlot() {
+        val items = seeds(10_000)
+        val queue = LocalMediaPlayQueue(items, 5_000)
+        val selected = requireNotNull(queue.item)
+        val incoming = seeds(1)[0]
+
+        queue.enqueueNext(incoming, true)
+
+        assertEquals(10_001, queue.size())
+        assertEquals(5_000, queue.index)
+        assertSame(selected, queue.item)
+        assertSame(incoming, queue.getItem(5_001))
+        assertEquals(1, items.materializedCount())
+        assertEquals("https://fixture.example/5001", queue.getItem(5_002)?.url)
     }
 
     @Test

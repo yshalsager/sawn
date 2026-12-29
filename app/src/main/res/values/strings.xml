@@ -4,6 +4,8 @@
     <string name="feed_options_title">Feed options</string>
     <string name="feed_default_visibility_title">Default visibility (All visible)</string>
     <string name="feed_default_visibility_help">Content and watch-status defaults apply to %1$s. Specific filters override them. The date limit and members-only visibility apply to every selection.</string>
+    <string name="prefer_av1_title">Prefer AV1 video</string>
+    <string name="prefer_av1_summary">Prefer supported AV1 streams at the same resolution and frame rate. Manual quality choices take priority.</string>
     <string name="allow_av1_title">Allow AV1 video</string>
     <string name="allow_av1_summary">Turn off if AV1 video stutters or shows a black screen. Other 60fps formats remain available. Reopen the player after changing this.</string>
     <string name="history_portability_title">Import and export history</string>
@@ -345,6 +347,8 @@
     <string name="enable_playback_state_lists_summary">Show playback position indicators in lists</string>
     <string name="settings_category_clear_data_title">Clear data</string>
     <string name="enable_watch_history_summary">Keep track of watched videos</string>
+    <string name="play_alongside_other_apps_title">Play alongside other apps</string>
+    <string name="play_alongside_other_apps_summary">Let other apps play audio at the same time. Playback may continue during calls.</string>
     <string name="resume_on_audio_focus_gain_title">Resume playing</string>
     <string name="resume_on_audio_focus_gain_summary">Continue playing after interruptions (e.g. phonecalls)</string>
     <string name="download_dialog_title">Download</string>
@@ -382,8 +386,8 @@
     <string name="per_channel_playback_profiles_title">Remember playback settings per channel</string>
     <string name="per_channel_playback_profiles_summary">Remember playback speed, video quality, and subtitle preference separately for each channel</string>
     <string name="pin_video_while_scrolling_key">pin_video_while_scrolling</string>
-    <string name="pin_video_while_scrolling_title">Keep video visible while scrolling</string>
-    <string name="pin_video_while_scrolling_summary">Pin the playing video above comments, related videos, and the description.</string>
+    <string name="pin_video_while_scrolling_title">Scroll below the player</string>
+    <string name="pin_video_while_scrolling_summary">On phones, keep the player above the scrolling details. Turn this off to scroll the player and details together.</string>
     <string name="settings_category_video_audio_title">Video and audio</string>
     <string name="settings_category_video_audio_summary">Playback, resolution, formats, and audio behavior</string>
     <string name="settings_category_downloads_summary">Download folders, file names, and download options</string>
@@ -1138,7 +1142,7 @@
     </string-array>
     <!-- Notifications settings -->
     <string name="enable_streams_notifications_title">New streams notifications</string>
-    <string name="enable_streams_notifications_summary">Notify about new streams from subscriptions</string>
+    <string name="enable_streams_notifications_summary">Notify about new streams from subscriptions. Turn off to pause alerts for all profiles without changing channel settings.</string>
     <string name="streams_notifications_thumbnails_title">Show video thumbnails in notifications</string>
     <string name="streams_notifications_thumbnails_summary">Include thumbnail previews in new-stream notifications when image loading is enabled</string>
     <string name="edit_notification_filter">Edit notification filter</string>
@@ -1181,6 +1185,8 @@
     <string name="grid_columns_seven">7 columns</string>
     <string name="show_full_grid_titles_title">Show full video titles</string>
     <string name="show_full_grid_titles_summary">Display complete titles in grids and while watching videos</string>
+    <string name="comment_auto_expand_title">Automatically expand comments</string>
+    <string name="comment_auto_expand_summary">Show the full text of loaded YouTube comments by default</string>
     <string name="comment_text_size_title">Comment text size</string>
     <string name="comment_text_size_small">Small (12 sp)</string>
     <string name="comment_text_size_medium">Medium (14 sp)</string>
@@ -1361,6 +1367,27 @@
     <string name="feed_oldest_subscription_update">Feed last updated: %s</string>
     <string name="feed_subscription_not_loaded_count">Not loaded: %d</string>
     <string name="feed_subscription_not_loaded_count_details">Not loaded: %d · Tap for details</string>
+    <string name="feed_attention_title">Needs attention</string>
+    <string name="feed_attention_empty">No subscriptions need attention in this view</string>
+    <string name="feed_attention_remove_both">Unsubscribe from %1$s on both YouTube and YouTube Music?</string>
+    <string name="feed_attention_show_all">Show all subscriptions</string>
+    <string name="feed_attention_review">Review subscriptions</string>
+    <string name="feed_attention_open">Open channel</string>
+    <string name="feed_attention_retry_all">Retry all</string>
+    <string name="feed_attention_retrying">Retrying failed subscriptions…</string>
+    <string name="feed_attention_done">Retry complete. Refreshed %1$d of %2$d.</string>
+    <string name="feed_attention_previous">Last successful refresh · %1$s</string>
+    <string name="feed_attention_unknown">No successful refresh recorded</string>
+    <string name="feed_attention_terminated">The service reported that this account was terminated.</string>
+    <string name="feed_attention_fast">Fast loading failed. Retry will check the full channel.</string>
+    <string name="feed_attention_unavailable">This channel was unavailable during the last refresh.</string>
+    <string name="feed_attention_partial">Only part of the feed loaded.</string>
+    <string name="feed_attention_temporary">The refresh failed. This may be temporary.</string>
+    <string name="feed_attention_unsubscribe">Unsubscribe from %1$s?</string>
+    <plurals name="feed_attention_summary">
+        <item quantity="one">%d subscription needs attention</item>
+        <item quantity="other">%d subscriptions need attention</item>
+    </plurals>
     <string name="feed_not_loaded_details_title">Subscriptions not loaded</string>
     <string name="feed_not_loaded_details_unavailable">The feed reported subscriptions that were not loaded, but no channel details are available for this refresh.</string>
     <string name="feed_notification_loading">Loading feed…</string>
@@ -1585,6 +1612,8 @@
     <string name="entry_deleted">Entry deleted</string>
     <string name="player_http_403">HTTP error 403 received from server while playing, likely caused by streaming URL expiration or an IP ban</string>
     <string name="player_http_invalid_status">HTTP error %1$s received from server while playing</string>
+    <string name="youtube_sabr_only">YouTube only offered a streaming format that WizeStream cannot play or download. Try again later or watch on YouTube.</string>
+    <string name="watch_on_youtube">Watch on YouTube</string>
     <string name="youtube_player_http_403">HTTP error 403 received from server while playing, likely caused by an IP ban or streaming URL deobfuscation issues</string>
     <string name="sign_in_confirm_not_bot_error">%1$s refused to provide data, asking for a login to confirm the requester is not a bot.\n\nYour IP might have been temporarily banned by %1$s, you can wait some time or switch to a different IP (for example by turning on/off a VPN, or by switching from WiFi to mobile data).\n\nPlease see <a href="%2$s">this FAQ entry</a> for more information.</string>
     <string name="service_temporary_block">%1$s temporarily blocked requests from this network. Wait and try again, or switch to another network.</string>
@@ -1965,6 +1994,8 @@
     <string name="local_recommendations_summary">Optional recommendations learned on this device, separately for each profile</string>
     <string name="local_recommendations_help">Learn from new searches, watched videos, time spent playing, explicit local likes, channel affinity, and a bounded public video-like quality signal. History switches are respected and Incognito never learns or personalizes. Pause keeps existing recommendations without learning more. Reduction controls are soft adjustments, not filters. The AI/synthetic control reduces passive learning only after YouTube supplies a provider-authored disclosure on the video details; it never guesses from titles, descriptions, comments, or channels. Videos come from results you have already browsed and related videos; your interests are not sent to a recommendation server.
 
+With tag collection enabled, For you also uses locally collected YouTube tags from recent playback. Watch time, completion and likes influence their order. Clearing collected tags removes these matches.
+
 Use the button below to add For you to Home. Long-press a recommendation to exclude it or see why it appeared.</string>
     <string name="local_recommendations_empty">Enable Local recommendations in the menu, then browse and watch videos to build your feed. It is hidden during Incognito.</string>
     <string name="local_recommendations_reset_help">Clear this profile’s learned interests, recommendation pool, and exclusions? Your watch and search history will not be deleted.</string>
@@ -2120,6 +2151,9 @@ Use the button below to add For you to Home. Long-press a recommendation to excl
     <string-array name="comment_archive_limit_values" translatable="false">
         <item>100</item><item>300</item><item>500</item><item>1000</item>
     </string-array>
+    <string name="live_chat_overlay_settings">Chat overlay settings</string>
+    <string name="live_chat_overlay_hide_buttons">Hide chat buttons</string>
+    <string name="live_chat_overlay_opacity">Background opacity %1$d%%</string>
     <string name="live_chat_landscape_overlay_key" translatable="false">live_chat_landscape_overlay</string>
     <string name="live_chat_landscape_overlay_title">Overlay live chat in landscape</string>
     <string name="live_chat_landscape_overlay_summary">Show the live-chat panel over the video instead of shrinking the video while in landscape on phones. Off shows the original sidecar layout.</string>
@@ -2154,5 +2188,6 @@ Use the button below to add For you to Home. Long-press a recommendation to excl
     <string name="feed_group_no_bookmarked_playlists">No bookmarked playlists in this profile.</string>
     <string name="feed_group_save_failed">Could not save the group. Check its membership and try again.</string>
     <string name="plugins_catalog_refresh_required">Refresh repositories to browse available plugins, or check for updates to review installed plugin updates.</string>
+    <string name="subscription_sort_invert_visible">Invert visible</string>
 </resources>
 

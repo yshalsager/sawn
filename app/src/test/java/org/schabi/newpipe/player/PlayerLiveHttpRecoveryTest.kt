@@ -45,6 +45,40 @@ import org.schabi.newpipe.util.InfoCache
 @LooperMode(LooperMode.Mode.PAUSED)
 class PlayerLiveHttpRecoveryTest {
     @Test
+    fun repeatedVodRejectionsAtOneMinuteRefreshOnlyOnceAndPreservePosition() = forVideoPlayers { fixture ->
+        val cache = mock(InfoCache::class.java)
+        mockStatic(InfoCache::class.java).use { cacheClass ->
+            cacheClass.`when`<InfoCache> { InfoCache.getInstance() }.thenReturn(cache)
+            fixture.rejectVideoSegment()
+            shadowOf(Looper.getMainLooper()).idle()
+            fixture.rejectVideoSegment()
+            shadowOf(Looper.getMainLooper()).idle()
+            verify(cache, times(1)).removeInfo(fixture.item.serviceId, fixture.item.url, InfoCache.Type.STREAM)
+            verify(fixture.player, times(1)).setRecovery()
+            verify(fixture.player, times(1)).reloadPlayQueueManager()
+            verify(fixture.queue, never()).unsetRecovery(0)
+        }
+    }
+
+    @Test
+    fun recoveredOrObsoleteVideoLoadsDoNotRebuild() {
+        for (cancel in listOf<(Fixture) -> Unit>(
+            { it.controller.onLiveMediaSegmentLoaded(it.engine, C.TRACK_TYPE_VIDEO, 60_000) },
+            { it.controller.onPlayWhenReadyChanged(false) },
+            { it.controller.onPositionDiscontinuity(true) },
+            { `when`(it.queue.item).thenReturn(mock(PlayQueueItem::class.java)) },
+            { `when`(it.player.isPlaybackBlockedByVpn()).thenReturn(true) }
+        )) {
+            val fixture = Fixture()
+            fixture.rejectVideoSegment()
+            cancel(fixture)
+            shadowOf(Looper.getMainLooper()).idle()
+            verify(fixture.player, never()).reloadPlayQueueManager()
+            fixture.controller.resetRecovery()
+        }
+    }
+
+    @Test
     fun repeatedLiveAudioSegment403RefreshesUrlsBeforeBufferDrains() {
         val fixture = Fixture()
         fixture.state(Media3Player.STATE_READY)
@@ -78,6 +112,63 @@ class PlayerLiveHttpRecoveryTest {
             verify(fixture.queue, never()).unsetRecovery(0)
         }
         fixture.controller.resetRecovery()
+    }
+
+    @Test
+    fun recurringLowBufferAudio403PreservesDvrAndBoundsReloads() = forVideoPlayers { fixture ->
+        val looper = shadowOf(Looper.getMainLooper())
+        val engine = fixture.engine
+        val controller = fixture.controller
+        `when`(fixture.player.isNormalLive()).thenReturn(false)
+        `when`(fixture.resolver.isDvrRequiredForLiveStream(fixture.item.url)).thenReturn(true)
+        `when`(engine.isPlaying).thenReturn(true)
+        fixture.state(Media3Player.STATE_READY)
+        val cache = mock(InfoCache::class.java)
+        mockStatic(InfoCache::class.java).use { cacheClass ->
+            cacheClass.`when`<InfoCache> { InfoCache.getInstance() }.thenReturn(cache)
+            // Three clusters from #2444, separated by roughly 33 seconds. No compatible
+            // manifest is available in this fixture, so recovery must save the playhead.
+            listOf(1_699L, 1_166L, 1_795L).forEachIndexed { cycle, remaining ->
+                val start = 14_461_194L + 33_000 * cycle
+                `when`(engine.totalBufferedDuration).thenReturn(remaining)
+                controller.onLiveMediaSegmentRejected(engine, C.TRACK_TYPE_AUDIO, start)
+                looper.idleFor(Duration.ofMillis(144))
+                verify(fixture.player, times(cycle)).reloadPlayQueueManager()
+                controller.onLiveMediaSegmentRejected(engine, C.TRACK_TYPE_AUDIO, start)
+                looper.idle()
+                verify(fixture.player, times(cycle + 1)).setRecovery()
+                verify(fixture.player, times(cycle + 1)).reloadPlayQueueManager()
+
+                // Further retries of this chunk must not cause another reload.
+                repeat(2) {
+                    looper.idleFor(Duration.ofMillis(500))
+                    controller.onLiveMediaSegmentRejected(engine, C.TRACK_TYPE_AUDIO, start)
+                    looper.idle()
+                }
+                verify(fixture.player, times(cycle + 1)).reloadPlayQueueManager()
+                for (part in 0..6) {
+                    if (part > 0) looper.idleFor(Duration.ofSeconds(5))
+                    val position = start + 5_000L * part
+                    `when`(engine.currentPosition).thenReturn(position)
+                    controller.onLiveMediaSegmentLoaded(engine, C.TRACK_TYPE_AUDIO, position)
+                }
+                looper.idleFor(Duration.ofMillis(1_856))
+            }
+            verify(fixture.resolver, never()).preferHlsForLiveStream(anyString())
+            verify(fixture.queue, never()).unsetRecovery(0)
+            verify(engine, never()).pause()
+        }
+    }
+
+    @Test
+    fun normalLiveDoesNotUseUrgentFullLiveAudioRetries() = forVideoPlayers { fixture ->
+        fixture.state(Media3Player.STATE_READY)
+        `when`(fixture.engine.totalBufferedDuration).thenReturn(415L)
+        repeat(2) {
+            fixture.controller.onLiveMediaSegmentRejected(fixture.engine, C.TRACK_TYPE_AUDIO, 14_461_194)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(144))
+        }
+        verify(fixture.player, never()).reloadPlayQueueManager()
     }
 
     @Test
@@ -522,6 +613,30 @@ class PlayerLiveHttpRecoveryTest {
     }
 
     @Test
+    fun sameItemDvrSeekRestartsTheBufferingInterval() = forVideoPlayers { fixture ->
+        `when`(fixture.player.isNormalLive()).thenReturn(false)
+        fixture.state(Media3Player.STATE_BUFFERING)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(29))
+        fixture.controller.onPositionDiscontinuity(sameItemSeek = true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(29))
+        verify(fixture.player, never()).reloadPlayQueueManager()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        verify(fixture.player).reloadPlayQueueManager()
+        verify(fixture.player).setRecovery()
+    }
+
+    @Test
+    fun replacementQueueWithSameStreamCannotInheritStallRecovery() = forVideoPlayers { fixture ->
+        fixture.state(Media3Player.STATE_BUFFERING)
+        val replacement = mock(PlayQueue::class.java)
+        `when`(replacement.item).thenReturn(fixture.item)
+        `when`(fixture.player.playQueue).thenReturn(replacement)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(31))
+        verify(fixture.player, never()).reloadPlayQueueManager()
+        verify(fixture.resolver, never()).preferHlsForLiveStream(anyString())
+    }
+
+    @Test
     fun initialFullLiveStallRefreshesDashAfterThirtySeconds() = forVideoPlayers { fixture ->
         `when`(fixture.player.isNormalLive()).thenReturn(false)
         fixture.state(Media3Player.STATE_BUFFERING)
@@ -787,6 +902,19 @@ class PlayerLiveHttpRecoveryTest {
                 hlsPreferred = true
                 null
             }.`when`(resolver).preferHlsForLiveStream(info.url)
+        }
+
+        fun rejectVideoSegment() {
+            info.streamType = StreamType.VIDEO_STREAM
+            info.dashMpdUrl = ""
+            info.hlsUrl = ""
+            `when`(engine.currentPosition).thenReturn(59_000L)
+            `when`(engine.totalBufferedDuration).thenReturn(1_000L)
+            `when`(engine.playbackState).thenReturn(Media3Player.STATE_READY)
+            repeat(3) {
+                if (it > 0) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+                controller.onLiveMediaSegmentRejected(engine, C.TRACK_TYPE_VIDEO, 60_000)
+            }
         }
 
         fun key(): String = "${item.serviceId}:${item.url}"

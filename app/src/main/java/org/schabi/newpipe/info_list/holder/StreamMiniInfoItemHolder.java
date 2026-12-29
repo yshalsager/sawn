@@ -111,13 +111,16 @@ public class StreamMiniInfoItemHolder extends InfoItemHolder {
                 item.getServiceId(),
                 item.getUploaderUrl(),
                 item.getUploaderName());
-        if (item.requiresMembership() && possibleAi) {
+        final int restriction = item.isSoundCloudGoPlus()
+                ? R.string.soundcloud_go_plus_badge : R.string.members_only;
+        final boolean restricted = item.requiresMembership() || item.isSoundCloudGoPlus();
+        if (restricted && possibleAi) {
             itemMembersOnlyView.setText(Localization.concatenateStrings(
-                    itemBuilder.getContext().getString(R.string.members_only),
+                    itemBuilder.getContext().getString(restriction),
                     itemBuilder.getContext().getString(R.string.aislist_possible_ai_badge)));
             itemMembersOnlyView.setVisibility(View.VISIBLE);
-        } else if (item.requiresMembership()) {
-            itemMembersOnlyView.setText(R.string.members_only);
+        } else if (restricted) {
+            itemMembersOnlyView.setText(restriction);
             itemMembersOnlyView.setVisibility(View.VISIBLE);
         } else if (possibleAi) {
             itemMembersOnlyView.setText(R.string.aislist_possible_ai_badge);
@@ -128,7 +131,13 @@ public class StreamMiniInfoItemHolder extends InfoItemHolder {
 
         StreamUploaderBinding.bind(itemView, item, itemBuilder.getOnChannelSelectedListener());
 
-        if (item.getDuration() > 0) {
+        if (Boolean.TRUE.equals(item.getUpcomingStatus())) {
+            itemDurationView.setText(R.string.scheduled_card_badge);
+            itemDurationView.setBackgroundColor(ContextCompat.getColor(itemBuilder.getContext(),
+                    R.color.duration_background_color));
+            itemDurationView.setVisibility(View.VISIBLE);
+            itemProgressView.setVisibility(View.GONE);
+        } else if (item.getDuration() > 0) {
             itemDurationView.setText(Localization.getDurationString(item.getDuration()));
             itemDurationView.setBackgroundColor(ContextCompat.getColor(itemBuilder.getContext(),
                     R.color.duration_background_color));
@@ -152,7 +161,9 @@ public class StreamMiniInfoItemHolder extends InfoItemHolder {
         org.schabi.newpipe.util.image.VideoFrameThumbnails.load(itemThumbnailView, item);
 
         itemView.setOnClickListener(view -> {
-            if (item.requiresMembership()) {
+            if (item.isSoundCloudGoPlus()) {
+                SoundCloudGoActions.explain(itemBuilder.getContext());
+            } else if (item.requiresMembership()) {
                 MembersOnlyContentHelper.showExplanation(itemBuilder.getContext());
             } else if (itemBuilder.getOnStreamSelectedListener() != null) {
                 itemBuilder.getOnStreamSelectedListener().selected(item);

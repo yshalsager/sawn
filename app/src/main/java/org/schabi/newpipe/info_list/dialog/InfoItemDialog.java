@@ -296,6 +296,15 @@ public final class InfoItemDialog {
          * @return the current {@link Builder} instance
          */
         public Builder addEntry(@NonNull final StreamDialogDefaultEntry entry) {
+            if (infoItem.isSoundCloudGoPlus()
+                    && (entry == StreamDialogDefaultEntry.DOWNLOAD
+                    || entry == StreamDialogDefaultEntry.DOWNLOAD_EXTERNALLY
+                    || entry == StreamDialogDefaultEntry.START_HERE_ON_POPUP
+                    || entry == StreamDialogDefaultEntry.START_HERE_ON_BACKGROUND
+                    || entry == StreamDialogDefaultEntry.ENQUEUE
+                    || entry == StreamDialogDefaultEntry.ENQUEUE_NEXT)) {
+                return this;
+            }
             entries.add(entry.toStreamDialogEntry());
             return this;
         }
@@ -468,7 +477,7 @@ public final class InfoItemDialog {
                     StreamDialogDefaultEntry.BLOCK_VIDEO,
                     StreamDialogDefaultEntry.BLOCK_CHANNEL
             );
-            if (ContentTextActions.canTranslate(infoItem.getName())) {
+            if (ContentTextActions.canTranslate(infoItem.getName(), context)) {
                 addEntry(StreamDialogDefaultEntry.TRANSLATE_TITLE);
             }
             addPlayWithKodiEntryIfNeeded();

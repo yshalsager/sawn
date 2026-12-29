@@ -72,7 +72,7 @@ public class MediaSessionPlayerUi extends PlayerUi
         super.initPlayer();
         destroyPlayer(); // release previously used resources
 
-        metadataPlayer = new MetadataSessionPlayer(getForwardingPlayer(),
+        metadataPlayer = new MetadataSessionPlayer(getForwardingPlayer(), browserPlayer,
                 player::resolvedMediaMetadata);
         mediaSession.setPlayer(metadataPlayer);
         org.schabi.newpipe.player.modesty.ModestyFilter.prefs(context)

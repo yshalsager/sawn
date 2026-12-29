@@ -1,12 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.schabi.newpipe.util
 
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
 import android.widget.CompoundButton
+import android.widget.LinearLayout
 import androidx.appcompat.widget.TooltipCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.children
 import androidx.core.view.isVisible
+import kotlin.math.roundToInt
 import org.schabi.newpipe.R
 import org.schabi.newpipe.databinding.ListControlsHeaderBinding
 import org.schabi.newpipe.databinding.ListStreamFilterChipsBinding
@@ -32,8 +36,11 @@ class ListControlsHeader @JvmOverloads constructor(
 
     fun update(enabled: Boolean, collapsed: Boolean, available: Boolean) {
         val context = panel.context
-        panel.isVisible = available
-        chips.root.isVisible = available && (!collapsed || collapseRowsOnly)
+        val show = globallyEnabled(context)
+        enabledControl.isVisible = show
+        expandControl.isVisible = show
+        panel.isVisible = available && (show || panel.findViewById<View>(R.id.sortButton)?.isVisible == true)
+        chips.root.isVisible = show && available && (!collapsed || collapseRowsOnly)
         if (collapseRowsOnly) {
             chips.streamFilterScroll.isVisible = available && !collapsed
             chips.watchFilterScroll.isVisible = available && !collapsed
@@ -53,6 +60,10 @@ class ListControlsHeader @JvmOverloads constructor(
 
     companion object {
         @JvmStatic
+        fun globallyEnabled(context: android.content.Context?): Boolean = context != null &&
+            androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).getBoolean("show_list_quick_filters", true)
+
+        @JvmStatic
         @JvmOverloads
         fun of(binding: ListControlsHeaderBinding, collapseRowsOnly: Boolean = false) = ListControlsHeader(
             binding.historyQuickFiltersPanel,
@@ -64,6 +75,29 @@ class ListControlsHeader @JvmOverloads constructor(
             org.schabi.newpipe.themes.LiquidUiBindings.surface(binding.root, 16f)
             org.schabi.newpipe.themes.LiquidMotion.bindPress(binding.historyQuickFiltersExpand)
             org.schabi.newpipe.themes.LiquidMotion.bindPress(binding.sortButton)
+        }
+
+        /** Keep the feed sort action at the start of the filter row. */
+        @JvmStatic
+        fun placeFeedSortBesideFilters(binding: ListControlsHeaderBinding) {
+            if (binding.sortButton.parent === binding.historyQuickFiltersPanel) return
+            binding.listControlsActions.removeView(binding.sortButton)
+            binding.historyQuickFiltersPanel.addView(
+                binding.sortButton,
+                0,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f)
+            )
+            binding.sortButton.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            binding.sortButton.setPaddingRelative(0, 0, 0, 0)
+            binding.sortButtonText.maxLines = 1
+            binding.historyQuickFiltersEnabled.apply {
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                setSingleLine(false)
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                switchPadding = (8f * resources.displayMetrics.density).roundToInt()
+            }
+            updateActions(binding)
         }
 
         @JvmStatic
@@ -86,7 +120,7 @@ class ListControlsHeader @JvmOverloads constructor(
         }
 
         private fun updateActions(binding: ListControlsHeaderBinding) {
-            val sort = binding.sortButton.isVisible
+            val sort = binding.sortButton.parent === binding.listControlsActions && binding.sortButton.isVisible
             val date = binding.historyDateJumpButton.isVisible
             binding.listControlsActions.isVisible = sort || date
             binding.listControlsActionSpacer.isVisible = sort && !date

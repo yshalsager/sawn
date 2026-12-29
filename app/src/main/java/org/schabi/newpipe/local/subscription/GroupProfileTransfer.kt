@@ -25,9 +25,20 @@ internal class GroupProfileTransfer(
         val move: Boolean,
         val memberIds: Set<Long>,
         val exclusiveIds: Set<Long>,
-        val newSubscriptionIds: Set<Long>
+        val newSubscriptionIds: Set<Long>,
+        val playlistIds: Set<Long>
     ) {
         val removedGroup: FeedGroupEntity get() = if (move) source else requireNotNull(target)
+
+        fun playlistConfirmation(context: Context): String? {
+            if (playlistIds.isEmpty()) return null
+            val message = if (move) {
+                R.string.group_move_playlist_memberships_confirm
+            } else {
+                R.string.group_remove_playlist_memberships_confirm
+            }
+            return context.getString(message, playlistIds.size)
+        }
     }
 
     class Rejected(message: String) : IllegalStateException(message)
@@ -76,7 +87,8 @@ internal class GroupProfileTransfer(
         } else {
             emptySet()
         }
-        return Plan(source, targetProfileId, target, move, members, exclusive, newSubscriptions)
+        val playlistIds = groups.getRemotePlaylistIdsForGroupForProfile(removed.profileId, removed.uid).toSet()
+        return Plan(source, targetProfileId, target, move, members, exclusive, newSubscriptions, playlistIds)
     }
 
     fun remove(plan: Plan): List<SubscriptionEntity> {

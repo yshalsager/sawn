@@ -467,7 +467,7 @@ class DownloadDialog() :
     private fun updateCompanionCaption() {
         if (_dialogBinding == null) return
         val supported = dialogBinding.videoAudioGroup.checkedRadioButtonId == R.id.video_button &&
-            subtitleStreamsAdapter.getAll().isNotEmpty() && selectedSegments.isEmpty() && !isHlsVideoSelected()
+            subtitleStreamsAdapter.getAll().isNotEmpty() && selectedSegments.isEmpty() && !isHlsSelected()
         dialogBinding.companionCaption.visibility = if (supported) View.VISIBLE else View.GONE
         val selected = subtitleStreamsAdapter.getAll().getOrNull(companionCaptionIndex)
         dialogBinding.companionCaption.text = getString(R.string.companion_caption_label, selected?.displayLanguageName ?: getString(R.string.companion_caption_off))
@@ -475,10 +475,11 @@ class DownloadDialog() :
 
     private fun updateSegmentSelection() {
         if (_dialogBinding == null) return
-        val hlsSelected = isHlsVideoSelected()
+        val hlsSelected = isHlsSelected()
         if (hlsSelected) {
             selectedSegments = ""
             companionCaptionIndex = -1
+            updateMp3BitrateVisibility()
         }
         val supported = !hlsSelected && streamInfo.duration > 0 && !org.schabi.newpipe.util.StreamTypeUtil.isLiveStream(streamInfo.streamType) && dialogBinding.videoAudioGroup.checkedRadioButtonId != R.id.subtitle_button
         updateCompanionCaption()
@@ -491,8 +492,15 @@ class DownloadDialog() :
         dialogBinding.threads.isEnabled = !hlsSelected && dialogBinding.videoAudioGroup.checkedRadioButtonId != R.id.subtitle_button
     }
 
-    private fun isHlsVideoSelected(): Boolean = _dialogBinding?.videoAudioGroup?.checkedRadioButtonId == R.id.video_button &&
-        videoStreams.streamsList.getOrNull(selectedVideoIndex)?.let(DownloadSourcePolicy::isHlsVideo) == true
+    private fun isHlsSelected(): Boolean = when (_dialogBinding?.videoAudioGroup?.checkedRadioButtonId) {
+        R.id.video_button -> videoStreams.streamsList.getOrNull(selectedVideoIndex)
+            ?.let(DownloadSourcePolicy::isHlsVideo) == true
+
+        R.id.audio_button -> getWrappedAudioStreams().streamsList.getOrNull(selectedAudioIndex)
+            ?.let(DownloadSourcePolicy::isHlsAudio) == true
+
+        else -> false
+    }
 
     override fun onItemSelected(
         parent: AdapterView<*>,
@@ -532,6 +540,7 @@ class DownloadDialog() :
 
             R.id.audio_stream_spinner -> {
                 selectedAudioIndex = position
+                updateSegmentSelection()
                 updateMp3BitrateVisibility()
             }
 
@@ -593,7 +602,7 @@ class DownloadDialog() :
         if (_dialogBinding == null) {
             return
         }
-        if (isHlsVideoSelected()) {
+        if (isHlsSelected()) {
             dialogBinding.audioOutputFormatLabel.visibility = View.GONE
             dialogBinding.audioOutputFormatSpinner.visibility = View.GONE
             dialogBinding.mp3BitrateLabel.visibility = View.GONE
@@ -607,7 +616,7 @@ class DownloadDialog() :
     }
 
     private fun isMp3OutputSelected(): Boolean {
-        return !isHlsVideoSelected() && selectedSegments.isEmpty() && DownloadAudioOutputPolicy.isMp3Output(selectedAudioOutputIndex)
+        return !isHlsSelected() && selectedSegments.isEmpty() && DownloadAudioOutputPolicy.isMp3Output(selectedAudioOutputIndex)
     }
 
     private fun getSelectedMp3Bitrate(): Int {
@@ -702,7 +711,7 @@ class DownloadDialog() :
             R.id.video_button -> {
                 selectedMediaType = getString(R.string.last_download_type_video_key)
                 mainStorage = mainStorageVideo
-                outputPlan = if (isHlsVideoSelected()) {
+                outputPlan = if (isHlsSelected()) {
                     DownloadOutputPlanFactory.forHlsVideo(baseFilename)
                 } else {
                     DownloadOutputPlanFactory.forVideo(
@@ -726,7 +735,7 @@ class DownloadDialog() :
             else -> error("No stream selected")
         }
 
-        if (!isHlsVideoSelected() && selectedSegments.isNotEmpty() && checkedButton != R.id.subtitle_button) {
+        if (!isHlsSelected() && selectedSegments.isNotEmpty() && checkedButton != R.id.subtitle_button) {
             val audio = checkedButton == R.id.audio_button
             outputPlan = DownloadOutputPlan(
                 "${baseFilename}_segments.${if (audio) "m4a" else "mp4"}",
@@ -792,13 +801,20 @@ class DownloadDialog() :
 
         val threads = dialogBinding.threads.progress + 1
         val request = when (dialogBinding.videoAudioGroup.checkedRadioButtonId) {
-            R.id.audio_button -> DownloadMissionRequestFactory.forAudio(
-                audioStreamsAdapter.getItem(selectedAudioIndex),
-                getMuxedAudioFallbackSource(),
-                isMp3OutputSelected() && !musiclessDownload && musiclessOptions?.skipSilence != true,
-                getSelectedMp3Bitrate(),
-                threads
-            )
+            R.id.audio_button -> {
+                val selected = audioStreamsAdapter.getItem(selectedAudioIndex)
+                if (isHlsSelected()) {
+                    DownloadMissionRequestFactory.forHlsAudio(selected)
+                } else {
+                    DownloadMissionRequestFactory.forAudio(
+                        selected,
+                        getMuxedAudioFallbackSource(),
+                        isMp3OutputSelected() && !musiclessDownload && musiclessOptions?.skipSilence != true,
+                        getSelectedMp3Bitrate(),
+                        threads
+                    )
+                }
+            }
 
             R.id.video_button -> {
                 val selectedStream = videoStreamsAdapter.getItem(selectedVideoIndex)

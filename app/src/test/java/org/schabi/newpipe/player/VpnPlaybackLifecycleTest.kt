@@ -261,6 +261,7 @@ class VpnPlaybackLifecycleTest {
         ReflectionHelpers.setField(player, "media3Player", engine)
         ReflectionHelpers.setField(player, "stateController", state)
         ReflectionHelpers.setField(player, "protection", ProtectedPlayerHooks(player, { engine }, {}, {}, state::onPlayWhenReadyChanged))
+        ReflectionHelpers.setField(player, "finiteRepeats", FiniteRepeats())
         ReflectionHelpers.setField(player, "errorController", mock(PlayerErrorController::class.java))
         ReflectionHelpers.setField(player, "streamController", mock(PlayerStreamController::class.java))
         ReflectionHelpers.setField(player, "audioController", mock(PlayerAudioController::class.java))

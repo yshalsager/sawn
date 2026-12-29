@@ -21,6 +21,7 @@ import java.net.ProxySelector
 import java.net.URI
 import java.util.UUID
 import java.util.concurrent.Callable
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.RejectedExecutionException
@@ -40,8 +41,7 @@ import org.schabi.newpipe.profiles.ProfileManager
 
 /**
  * Host-side installed package connection. No fallback to the in-process loader.
- * Not yet selected by PluginManager: callers need independently approved origins and
- * qualified extractor adapters before exposing this path to users.
+ * Used by the opt-in isolated browser. Callers need independently approved origins.
  */
 @RequiresApi(Build.VERSION_CODES.R)
 internal class PluginSandboxHostSession private constructor(
@@ -50,7 +50,9 @@ internal class PluginSandboxHostSession private constructor(
     private val policy: PluginSandboxBrokerPolicy,
     serviceId: Int
 ) : AutoCloseable {
+    private val transactions = PluginSandboxCalls()
     private val closed = AtomicBoolean()
+    internal val isClosed: Boolean get() = closed.get()
     private val bound = AtomicBoolean()
     private val connected = CountDownLatch(1)
     private val remote = AtomicReference<IBinder?>()
@@ -228,8 +230,10 @@ internal class PluginSandboxHostSession private constructor(
         val binder = remote.get() ?: throw IOException("Isolated plugin disconnected")
         // Synchronous Binder transactions cannot reliably be interrupted. A fixed global
         // worker limit bounds stranded calls; timeout revokes the broker and unbinds the instance.
-        val future = try {
-            calls.submit(
+        return try {
+            transactions.await(
+                calls,
+                CALL_TIMEOUT_SECONDS,
                 Callable {
                     checkCurrent()
                     val data = Parcel.obtain()
@@ -244,19 +248,17 @@ internal class PluginSandboxHostSession private constructor(
                         reply.recycle()
                     }
                 }
-            )
+            ).also { checkCurrent() }
+        } catch (_: CancellationException) {
+            close()
+            throw IOException("Isolated plugin session retired")
         } catch (_: RejectedExecutionException) {
             close()
             throw IOException("Isolated plugin runtime busy")
-        }
-        return try {
-            future.get(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS).also { checkCurrent() }
         } catch (_: TimeoutException) {
-            future.cancel(true)
             close()
             throw IOException("Isolated plugin transaction timed out")
         } catch (_: InterruptedException) {
-            future.cancel(true)
             close()
             Thread.currentThread().interrupt()
             throw IOException("Isolated plugin request interrupted")
@@ -270,8 +272,16 @@ internal class PluginSandboxHostSession private constructor(
         if (bound.compareAndSet(true, false)) runCatching { app.unbindService(connection) }
     }
 
+    private val retirement = AtomicReference<(() -> Unit)?>(null)
+
+    internal fun onRetirement(action: () -> Unit) {
+        check(retirement.compareAndSet(null, action))
+        if (closed.get()) retirement.getAndSet(null)?.invoke()
+    }
+
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
+        transactions.retire()
         ledger.retire()
         broker.getAndSet(null)?.close()
         mediaExchange.getAndSet(null)?.close()
@@ -285,6 +295,7 @@ internal class PluginSandboxHostSession private constructor(
             pluginPreferences.unregisterOnSharedPreferenceChangeListener(installedListener)
         }
         unbind()
+        retirement.getAndSet(null)?.invoke()
     }
 
     companion object {

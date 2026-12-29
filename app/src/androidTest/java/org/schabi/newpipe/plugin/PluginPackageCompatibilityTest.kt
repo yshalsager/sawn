@@ -76,6 +76,11 @@ import org.schabi.newpipe.extractor.plugin.PluginManifest
 import org.schabi.newpipe.extractor.plugin.PluginPackage
 import org.schabi.newpipe.extractor.plugin.PluginPreferences
 import org.schabi.newpipe.extractor.plugin.PluginRepository
+import org.schabi.newpipe.extractor.plugin.TagBrowseRequest
+import org.schabi.newpipe.extractor.plugin.TagCatalogProvider
+import org.schabi.newpipe.extractor.plugin.TagCombination
+import org.schabi.newpipe.extractor.plugin.TagContentRequest
+import org.schabi.newpipe.extractor.plugin.TagQueryContext
 import org.schabi.newpipe.extractor.plugin.WizeStreamPluginApi
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.stream.ContentAvailability
@@ -167,6 +172,48 @@ class PluginPackageCompatibilityTest {
         assertFalse(PluginManager.isLoaded(entry.pluginId))
         assertNull(ServiceList.getById(PluginManager.serviceIdFor(snapshot.manifest)))
         assertTrue(offline.requests.isEmpty())
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = 30)
+    fun isolatedStartupNeverRegistersThePluginInProcessEvenWithoutPermission() {
+        val catalog = assets.open("native-fixture-index.json").bufferedReader().use { it.readText() }
+        val entry = PluginRepository.parse(NATIVE_REPOSITORY, catalog).plugins.single()
+        val bytes = assets.open("native-fixture.ppp").use { it.readBytes() }
+        PluginManager.installDownloaded(context, NATIVE_REPOSITORY, entry, bytes)
+        val installed = PluginManager.getInstalled(context).single()
+        val profile = ProfileManager.getActiveProfileId(context)
+        val input = PluginSandboxInstalledInput.read(context, installed)
+        val permissions = PluginSandboxPermissions.parse(input.manifest, input.manifestText)
+        val grants = PluginSandboxGrantStore(context)
+        val previous = grants.read(installed, profile, permissions)
+        val serviceId = PluginManager.serviceIdFor(input.manifest)
+        try {
+            grants.revoke(installed, profile)
+            val state = context.getSharedPreferences("plugins", Context.MODE_PRIVATE)
+            assertTrue(state.edit().putBoolean("isolated.${entry.pluginId}", true).commit())
+            PluginManager.loadInstalledPlugins(context)
+            assertEquals(serviceId, requireNotNull(PluginManager.isolatedServiceId(entry.pluginId)))
+            assertFalse(PluginManager.isLoaded(entry.pluginId))
+            assertNull(ServiceList.getById(serviceId))
+            assertThrows(IllegalArgumentException::class.java) {
+                PluginSandboxHostSession.open(context, entry.pluginId).close()
+            }
+            grants.save(installed, profile, permissions, PluginSandboxPermissions.Grant(emptySet(), emptySet(), false))
+            PluginSandboxHostSession.open(context, entry.pluginId).use { session ->
+                assertTrue(session.isCurrent())
+                val retired = java.util.concurrent.CountDownLatch(1)
+                session.onRetirement { retired.countDown() }
+                grants.revoke(installed, profile)
+                assertTrue(retired.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                assertTrue(session.isClosed)
+            }
+            PluginManager.setIsolation(context, entry.pluginId, false)
+            assertTrue(PluginManager.isRestartRequired(context))
+            assertNull(ServiceList.getById(serviceId))
+        } finally {
+            if (previous == null) grants.revoke(installed, profile) else grants.save(installed, profile, permissions, previous)
+        }
     }
 
     @Test
@@ -437,6 +484,7 @@ class PluginPackageCompatibilityTest {
         assertEquals(161_026_463, fixture.service.serviceId)
         assertEquals("Legacy fixture", fixture.service.serviceInfo.name)
         assertFalse(fixture.service is KioskFilterProvider)
+        assertFalse(fixture.service is TagCatalogProvider)
         assertTrue(fixture.service.javaClass.classLoader is DexClassLoader)
         assertEquals("live", fixture.service.kioskList.defaultKioskId)
         assertTrue(fixture.service.streamLHFactory.acceptUrl(LEGACY_STREAM_URL))
@@ -699,6 +747,27 @@ class PluginPackageCompatibilityTest {
         }
         assertTrue(offline.requests.isEmpty())
         assertTrue(offline.asynchronousRequests.isEmpty())
+    }
+
+    @Test
+    fun nativePackageNegotiatesTagsAcrossTheMinifiedHostBoundary() {
+        val fixture = loadNative()
+        assertTrue(WizeStreamPluginApi.TAG_CATALOG in fixture.manifest.requiredCapabilities)
+        val provider = fixture.service as TagCatalogProvider
+        val query = TagQueryContext(Localization.DEFAULT, ContentCountry.DEFAULT)
+        val request = TagBrowseRequest(query, "", emptyMap(), pageSize = 2)
+        val first = provider.getTags(request, null)
+        assertEquals(listOf("music", "science"), first.entries.map { it.id })
+        val second = provider.getTags(request, requireNotNull(first.nextCursor))
+        assertEquals(listOf("nature"), second.entries.map { it.id })
+        assertNull(second.nextCursor)
+        assertTrue(provider.getTagCapabilities(query).supportsTagContent)
+        val content = TagContentRequest(query, listOf("science"), TagCombination.ALL, emptyList(), emptyMap())
+        val item = provider.getTagContent(content, null).items.single()
+        assertEquals(fixture.service.serviceId, item.serviceId)
+        assertEquals("Science", item.name)
+        assertTrue(fixture.service.streamLHFactory.acceptUrl(item.url))
+        assertTrue(offline.requests.isEmpty())
     }
 
     @Test
@@ -1124,7 +1193,7 @@ class PluginPackageCompatibilityTest {
         private const val LEGACY_CHANNEL_URL = "$LEGACY_BASE_URL/channel/fixture"
         private const val NATIVE_CHANNEL_URL = "$NATIVE_BASE_URL/channel/fixture"
         private const val HLS_URL = "https://media.example.invalid/live/720p.m3u8"
-        private val MAP_FIELDS = listOf("loaded", "loadedPackageHashes", "icons", "loadErrors")
+        private val MAP_FIELDS = listOf("loaded", "isolated", "loadedPackageHashes", "icons", "loadErrors")
 
         private fun field(name: String): Field = PluginManager::class.java.getDeclaredField(name).apply { isAccessible = true }
 

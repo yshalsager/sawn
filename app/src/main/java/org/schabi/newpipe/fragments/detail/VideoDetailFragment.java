@@ -350,6 +350,7 @@ public final class VideoDetailFragment
     private boolean playerOwnsFullscreenOrientation;
     private boolean manualLandscapeDirection;
     private boolean userExitedFullscreenInLandscape;
+    private boolean cancelledLandscapeRequest;
 
     @Nullable
     private OneShotPreDrawListener resumeLayoutListener;
@@ -382,6 +383,7 @@ public final class VideoDetailFragment
         }
         playerDismissed = false;
         player = connectedPlayer;
+        updateSponsorAction();
         updateDirectStreamDetails();
         if (previousPlayback != null) {
             previousPlayback.bindPlayer(player);
@@ -417,6 +419,7 @@ public final class VideoDetailFragment
     @Override
     public void onPlayerDisconnected() {
         player = null;
+        updateSponsorAction();
         refreshNativePipParams();
         stack.trim(null);
         updateDirectStreamDetails();
@@ -785,7 +788,11 @@ public final class VideoDetailFragment
     }
 
     private boolean suppressAutomaticFullscreenAfterUserExit(final int orientation) {
-        if (orientation != Configuration.ORIENTATION_LANDSCAPE) {
+        if (orientation == Configuration.ORIENTATION_LANDSCAPE && cancelledLandscapeRequest) {
+            // Android delivered the locked player's rotation after the user had already left.
+            userExitedFullscreenInLandscape = globalScreenOrientationLocked(activity);
+            cancelledLandscapeRequest = false;
+        } else if (orientation != Configuration.ORIENTATION_LANDSCAPE) {
             userExitedFullscreenInLandscape = false;
         }
         return FullscreenOrientationPolicy.shouldSuppressFullscreenForManualExit(
@@ -1117,6 +1124,9 @@ public final class VideoDetailFragment
                 openDownloadDialog();
             }
         });
+        binding.shareShortcut.setOnClickListener(makeOnClickListener(info ->
+                binding.shareShortcut.share(info.getName(), info.getUrl(),
+                        ExtractorImageCompat.thumbnailImages(info))));
         binding.detailControlsShare.setOnClickListener(makeOnClickListener(this::showShareActions));
         binding.detailControlsOpenInBrowser.setOnClickListener(makeOnClickListener(info ->
                 ShareUtils.openUrlInBrowser(requireContext(), info.getUrl())));
@@ -1165,6 +1175,13 @@ public final class VideoDetailFragment
         return timestamped == null ? info.getUrl() : timestamped;
     }
 
+    private void updateSponsorAction() {
+        if (binding != null) {
+            org.schabi.newpipe.player.ui.SponsorBlockContributionMenu.bindDetails(
+                    binding.detailControlsSponsor, player, currentInfo);
+        }
+    }
+
     private void showShareActions(final StreamInfo info) {
         final Runnable share = () -> ShareUtils.shareText(requireContext(), info.getName(),
                 info.getUrl(), ExtractorImageCompat.thumbnailImages(info));
@@ -1176,7 +1193,8 @@ public final class VideoDetailFragment
         }
         final java.util.function.Supplier<String> timestamped = () ->
                 org.schabi.newpipe.player.CurrentPlaybackShare.timestampedUrlForItem(player, item);
-        if (timestamped.get() == null) {
+        if (org.schabi.newpipe.player.ui.PlaybackShareMenu.direct(requireContext())
+                || timestamped.get() == null) {
             share.run();
         } else {
             org.schabi.newpipe.player.ui.PlaybackShareMenu.create(
@@ -1200,7 +1218,7 @@ public final class VideoDetailFragment
             } else {
                 final String timestampUrl = currentTimestampUrl(currentInfo);
                 final String originalTitle = binding.detailVideoTitleView.getText().toString();
-                final String[] actions = ContentTranslationDialog.isAvailable()
+                final String[] actions = ContentTranslationDialog.isAvailable(getContext())
                         ? new String[] {getString(R.string.copy_video_title),
                             getString(R.string.copy_timestamped_link),
                             getString(R.string.content_translate_title)}
@@ -1685,6 +1703,7 @@ public final class VideoDetailFragment
         }
         isLoading.set(false);
         currentInfo = null;
+        updateSponsorAction();
         org.schabi.newpipe.local.playlist.LocalDownloadLikes.bind(binding, item);
         currentLocalItem = item;
         serviceId = item.getServiceId();
@@ -1752,6 +1771,8 @@ public final class VideoDetailFragment
                 ? View.GONE : View.VISIBLE);
         binding.detailControlsDownload.setVisibility(View.GONE);
         binding.detailControlsShare.setVisibility(View.GONE);
+        binding.shareShortcut.setAvailable(false);
+        binding.detailControlsSponsor.setVisibility(View.GONE);
         binding.detailControlsOpenInBrowser.setVisibility(View.GONE);
         binding.detailControlsCast.setVisibility(View.GONE);
         binding.detailControlsPlayWithKodi.setVisibility(View.GONE);
@@ -1781,6 +1802,7 @@ public final class VideoDetailFragment
         }
         setInitialData(item.getServiceId(), item.getUrl(), item.getTitle(), playQueue);
         currentInfo = null;
+        updateSponsorAction();
         binding.detailLocalLikes.bind(null);
         currentLocalItem = item;
         isLoading.set(false);
@@ -1802,6 +1824,7 @@ public final class VideoDetailFragment
         }
         setInitialData(item.getServiceId(), item.getUrl(), item.getTitle(), playQueue);
         currentInfo = null;
+        updateSponsorAction();
         binding.detailLocalLikes.bind(null);
         currentLocalItem = item;
         isLoading.set(false);
@@ -1895,6 +1918,7 @@ public final class VideoDetailFragment
 
         initTabs();
         currentInfo = null;
+        updateSponsorAction();
         binding.detailLocalLikes.bind(null);
         if (currentWorker != null) {
             currentWorker.dispose();
@@ -1912,6 +1936,7 @@ public final class VideoDetailFragment
 
         initTabs();
         currentInfo = null;
+        updateSponsorAction();
         binding.detailLocalLikes.bind(null);
         if (currentWorker != null) {
             currentWorker.dispose();
@@ -2039,7 +2064,7 @@ public final class VideoDetailFragment
         }
 
         if (pageAdapter.getCount() == 0) {
-            pageAdapter.addFragment(EmptyFragment.newInstance(true), EMPTY_TAB_TAG);
+            pageAdapter.addFragment(EmptyFragment.newInstance(showComments), EMPTY_TAB_TAG);
         }
         pageAdapter.notifyDataSetUpdate();
         updateDetailNavigationItems();
@@ -2085,6 +2110,11 @@ public final class VideoDetailFragment
                 shouldShowRelatedItems(), binding.relatedItemsLayout != null)) {
             initTabs();
         }
+        final int commentsIndex = pageAdapter.getItemPositionByTitle(COMMENTS_TAB_TAG);
+        if (commentsIndex >= 0
+                && pageAdapter.getItem(commentsIndex) instanceof CommentsFragment comments) {
+            comments.setCreator(info.getServiceId(), info.getUploaderUrl());
+        }
         final boolean supportsLiveChat = LiveChatRepository.supports(info);
         final int chatIndex = pageAdapter.getItemPositionByTitle(
                 VideoDetailNavigationMapper.LIVE_CHAT_TAB_TAG);
@@ -2104,7 +2134,7 @@ public final class VideoDetailFragment
         } else if (chatIndex >= 0) {
             pageAdapter.removeItemByTitle(VideoDetailNavigationMapper.LIVE_CHAT_TAB_TAG);
             if (pageAdapter.getCount() == 0) {
-                pageAdapter.addFragment(EmptyFragment.newInstance(true), EMPTY_TAB_TAG);
+                pageAdapter.addFragment(EmptyFragment.newInstance(showComments), EMPTY_TAB_TAG);
             }
         }
         updateDetailNavigationItems();
@@ -2919,6 +2949,7 @@ public final class VideoDetailFragment
                                   @NonNull final String newTitle,
                                   @Nullable final PlayQueue newPlayQueue) {
         if (newServiceId != this.serviceId || !Objects.equals(newUrl, this.url)) {
+            cancelledLandscapeRequest = false;
             // A manual fullscreen exit is specific to the previously selected stream.
             userExitedFullscreenInLandscape = false;
         }
@@ -3110,6 +3141,7 @@ public final class VideoDetailFragment
         super.handleResult(info);
 
         currentInfo = info;
+        updateSponsorAction();
         binding.detailLocalLikes.bind(info);
         setInitialData(info.getServiceId(), info.getOriginalUrl(), info.getName(), playQueue);
 
@@ -3117,6 +3149,7 @@ public final class VideoDetailFragment
         binding.detailUploaderRootLayout.setClickable(true);
         binding.detailsPanel.setVisibility(View.VISIBLE);
         binding.detailControlsShare.setVisibility(View.VISIBLE);
+        binding.shareShortcut.setAvailable(true);
         binding.detailControlsOpenInBrowser.setVisibility(View.VISIBLE);
         binding.detailControlsCast.setVisibility(
                 FCastManager.canShowDevicePicker(requireContext(), info)
@@ -3157,7 +3190,7 @@ public final class VideoDetailFragment
                         .localizeWatchingCount(activity, info.getViewCount()));
             } else {
                 binding.detailViewCountView.setText(Localization
-                        .localizeViewCount(activity, info.getViewCount()));
+                        .videoViews(activity, info.getViewCount(), true));
             }
             binding.detailViewCountView.setVisibility(View.VISIBLE);
         } else {
@@ -3255,8 +3288,8 @@ public final class VideoDetailFragment
 
         final boolean likesAvailable = info.getLikeCount() >= 0;
         if (likesAvailable) {
-            binding.detailThumbsUpCountView.setText(Localization.shortCount(activity,
-                    info.getLikeCount()));
+            binding.detailThumbsUpCountView.setText(Localization
+                    .videoReactions(activity, info.getLikeCount()));
         }
         binding.detailThumbsUpCountView.setVisibility(likesAvailable ? View.VISIBLE : View.GONE);
         binding.detailThumbsUpImgView.setVisibility(likesAvailable ? View.VISIBLE : View.GONE);
@@ -3264,7 +3297,7 @@ public final class VideoDetailFragment
         final boolean dislikesAvailable = showDislikes && info.getDislikeCount() >= 0;
         if (dislikesAvailable) {
             binding.detailThumbsDownCountView.setText(Localization
-                    .shortCount(activity, info.getDislikeCount()));
+                    .videoReactions(activity, info.getDislikeCount()));
         }
         binding.detailThumbsDownCountView.setVisibility(
                 dislikesAvailable ? View.VISIBLE : View.GONE);
@@ -3501,6 +3534,9 @@ public final class VideoDetailFragment
         final PlayQueue currentQueue = currentPlayer.getPlayQueue();
         final PlayQueueItem currentItem = currentQueue == null ? null : currentQueue.getItem();
         if (currentItem != null && url != null && url.equals(currentItem.getUrl())) {
+            if (previousPlayback != null) {
+                previousPlayback.rememberProgress(currentPlayer);
+            }
             updatePlaybackProgress(currentProgress, duration);
         }
     }
@@ -3533,6 +3569,7 @@ public final class VideoDetailFragment
         }
 
         currentInfo = info;
+        updateSponsorAction();
         setInitialData(info.getServiceId(), info.getUrl(), info.getName(), queue);
         setAutoPlay(false);
         // Delay execution just because it freezes the main thread, and while playing
@@ -3747,6 +3784,9 @@ public final class VideoDetailFragment
         final boolean landscape = currentOrientation == Configuration.ORIENTATION_LANDSCAPE;
         pendingFullscreenItem = PendingFullscreenTransition.identity(
                 player == null ? null : player.getCurrentItem(), pendingFullscreenItem);
+        cancelledLandscapeRequest = !fullscreen && !landscape
+                && pendingFullscreenOrientation == Configuration.ORIENTATION_LANDSCAPE
+                && globalScreenOrientationLocked(activity);
         pendingFullscreenState = fullscreen
                 ? FullscreenOrientationPolicy.ENTER_FULLSCREEN
                 : FullscreenOrientationPolicy.EXIT_FULLSCREEN;
@@ -3761,6 +3801,7 @@ public final class VideoDetailFragment
             // Stop forcing portrait when the user leaves fullscreen on a landscape phone.
             // Releasing our sensor/landscape lock lets Android keep its current orientation
             // according to the user's system auto-rotate setting.
+            startFullscreenRequest.cancelFor(player == null ? null : player.getCurrentItem());
             userExitedFullscreenInLandscape = landscape;
             applyPendingFullscreenTransition(ui, currentOrientation);
             if (PendingFullscreenTransition.shouldReleaseOrientation(
@@ -4243,6 +4284,7 @@ public final class VideoDetailFragment
         }
         setInitialData(0, null, "", null);
         currentInfo = null;
+        updateSponsorAction();
         playerHolder.stopService();
         updateOverlayData(null, null, List.of());
     }

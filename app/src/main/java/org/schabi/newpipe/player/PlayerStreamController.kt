@@ -17,6 +17,7 @@ import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamType
+import org.schabi.newpipe.local.comments.OfflineCommentSource
 import org.schabi.newpipe.local.radio.secureRadioUrl
 import org.schabi.newpipe.player.helper.ChannelPlaybackProfileManager
 import org.schabi.newpipe.player.helper.PlayerDataSource
@@ -138,7 +139,7 @@ internal class PlayerStreamController(
         val offline = org.schabi.newpipe.download.OfflinePlaybackMetadata.resolve(context, item.url)
         val media = org.schabi.newpipe.player.modesty.ModestySource.local(
             context,
-            LocalMediaItemTag.of(item, offline.chapters).asMediaItem(),
+            LocalMediaItemTag.of(item, offline.chapters, OfflineCommentSource.from(offline)).asMediaItem(),
             dataSource.progressiveMediaSourceFactory
         )
         return org.schabi.newpipe.player.resolver.OfflineSubtitleSources.merge(context, media, offline.subtitles)
@@ -173,7 +174,7 @@ internal class PlayerStreamController(
         popupQualityTransition.beforeQualityReload()
         player.saveStreamProgressState()
         player.setRecovery()
-        if (quality != null) {
+        if (quality != null && !player.isPlaybackHistoryPrivate()) {
             ChannelPlaybackProfileManager.saveQuality(
                 context,
                 player.currentStreamInfo.orElse(null),

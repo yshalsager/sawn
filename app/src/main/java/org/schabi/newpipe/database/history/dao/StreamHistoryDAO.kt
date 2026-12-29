@@ -100,6 +100,16 @@ abstract class StreamHistoryDAO : BasicDAO<StreamHistoryEntity> {
     )
     abstract fun discoveryWatchedKeysForProfile(profileId: String): List<String>
 
+    @Query(
+        """
+        SELECT DISTINCT streams.url FROM streams
+        INNER JOIN stream_history ON streams.uid = stream_history.stream_id
+        WHERE stream_history.profile_id = :profileId AND streams.service_id = :serviceId
+        AND streams.url IN (:urls)
+        """
+    )
+    abstract fun matchingWatchedUrls(profileId: String, serviceId: Int, urls: List<String>): List<String>
+
     @Query("SELECT * FROM stream_history")
     abstract override fun getAll(): Flowable<List<StreamHistoryEntity>>
 
@@ -134,7 +144,7 @@ abstract class StreamHistoryDAO : BasicDAO<StreamHistoryEntity> {
     @Transaction
     @Query(
         """
-        SELECT * FROM streams
+        SELECT streams.*, stream_id, access_date, repeat_count FROM streams
         INNER JOIN stream_history ON uid = stream_id
         ORDER BY access_date DESC
         """
@@ -144,7 +154,7 @@ abstract class StreamHistoryDAO : BasicDAO<StreamHistoryEntity> {
     @Transaction
     @Query(
         """
-        SELECT * FROM streams
+        SELECT streams.*, stream_id, access_date, repeat_count FROM streams
         INNER JOIN stream_history ON uid = stream_id
         WHERE profile_id = :profileId
         ORDER BY access_date DESC
@@ -171,7 +181,7 @@ abstract class StreamHistoryDAO : BasicDAO<StreamHistoryEntity> {
     @Transaction
     @Query(
         """
-        SELECT * FROM streams
+        SELECT streams.*, stream_id, access_date, repeat_count FROM streams
         INNER JOIN stream_history ON uid = stream_id
         WHERE profile_id = :profileId
         ORDER BY access_date DESC
@@ -186,7 +196,7 @@ abstract class StreamHistoryDAO : BasicDAO<StreamHistoryEntity> {
     @Transaction
     @Query(
         """
-        SELECT * FROM streams
+        SELECT streams.*, stream_id, access_date, repeat_count FROM streams
         INNER JOIN stream_history ON uid = stream_id
         WHERE profile_id = :profileId AND stream_id = :streamId
         ORDER BY access_date DESC
@@ -201,7 +211,7 @@ abstract class StreamHistoryDAO : BasicDAO<StreamHistoryEntity> {
     @Transaction
     @Query(
         """
-        SELECT * FROM streams
+        SELECT streams.*, stream_id, access_date, repeat_count FROM streams
         INNER JOIN stream_history ON uid = stream_id
         ORDER BY uid ASC
         """
@@ -211,7 +221,7 @@ abstract class StreamHistoryDAO : BasicDAO<StreamHistoryEntity> {
     @Transaction
     @Query(
         """
-        SELECT * FROM streams
+        SELECT streams.*, stream_id, access_date, repeat_count FROM streams
         INNER JOIN stream_history ON uid = stream_id
         WHERE profile_id = :profileId
         ORDER BY uid ASC

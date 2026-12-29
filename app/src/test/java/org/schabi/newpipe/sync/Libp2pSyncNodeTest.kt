@@ -8,8 +8,10 @@ package org.schabi.newpipe.sync
 import io.libp2p.core.Host
 import io.libp2p.core.crypto.KeyType
 import io.libp2p.core.crypto.generateKeyPair
+import io.libp2p.etc.util.netty.TotalTimeoutException
 import java.net.ServerSocket
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -301,10 +303,17 @@ class Libp2pSyncNodeTest {
             tabletSubscriptions.add(0, TABLET_SUBSCRIPTION_URL)
             phoneSubscriptions.add(0, PHONE_SUBSCRIPTION_URL)
             tablet.start(allowEphemeralFallback = true)
-            val refreshed = phone.refreshPeerAddresses(trustedTablet) ?: trustedTablet
+            val refreshed = requireNotNull(phone.refreshPeerAddresses(trustedTablet))
             assertEquals(tabletId, refreshed.peerId)
-            assertEquals(tablet.advertisedAddresses().toSet(), refreshed.addresses.toSet())
-            phone.syncSubscriptions(refreshed)
+            assertEquals(trustedTablet.publicKey, refreshed.publicKey)
+            val advertised = tablet.advertisedAddresses()
+            // Discovery puts the active listener first and retains saved fallback addresses.
+            assertEquals((advertised + trustedTablet.addresses).distinct(), refreshed.addresses)
+            // Use the same bounded transport recovery as DeviceSyncManager after restart.
+            val resumed = DeviceSyncTransportRecovery.run(refreshed, phone::refreshPeerAddresses) {
+                phone.syncSubscriptions(it)
+            }
+            resumed.result.getOrThrow()
 
             assertEquals(setOf(TABLET_SUBSCRIPTION_URL, PHONE_SUBSCRIPTION_URL), tabletSubscriptions.subscriptionUrls)
             assertEquals(tabletSubscriptions.subscriptionUrls, phoneSubscriptions.subscriptionUrls)
@@ -455,6 +464,63 @@ class Libp2pSyncNodeTest {
             val unavailable = requireNotNull(tabletBatches.poll(5, TimeUnit.SECONDS))
             assertNull(unavailable.performance)
             assertNull(unavailable.error)
+        } finally {
+            phone.stop()
+            tablet.stop()
+        }
+    }
+
+    @Test
+    fun `a privacy transition discards an in flight history reply and retry converges without duplicates`() {
+        val phoneState = InMemorySyncStateRepository()
+        val tabletState = InMemorySyncStateRepository()
+        val generation = AtomicInteger()
+        val phoneHistory = TestHistorySyncStore(phoneState.loadOrCreateIdentity().peerId.toBase58())
+        val tabletHistory = TestHistorySyncStore(tabletState.loadOrCreateIdentity().peerId.toBase58())
+        val interrupted = object : HistorySyncStore by tabletHistory {
+            override fun reconcileLocal(category: HistorySyncCategory) {
+                // The sender enters and leaves private mode while the receiver prepares the first reply.
+                generation.compareAndSet(0, 2)
+                tabletHistory.reconcileLocal(category)
+            }
+        }
+        val tablet = Libp2pSyncNode(
+            stateRepository = tabletState,
+            pairingSecurity = PairingSecurity(),
+            deviceName = "Tablet",
+            advertisedAddressProvider = ::loopbackAddresses,
+            listenAddress = TEST_LISTEN_ADDRESS,
+            historySyncEngine = HistorySyncEngine(interrupted)
+        )
+        val phone = Libp2pSyncNode(
+            stateRepository = phoneState,
+            pairingSecurity = PairingSecurity(),
+            deviceName = "Phone",
+            advertisedAddressProvider = ::loopbackAddresses,
+            listenAddress = TEST_LISTEN_ADDRESS,
+            historySyncEngine = HistorySyncEngine(phoneHistory),
+            captureHistorySession = {
+                val initial = generation.get()
+                val current = { generation.get() == initial }
+                current
+            }
+        )
+        val category = HistorySyncCategory.SEARCH
+        phoneHistory.recordSearch(0, "phone", 1000)
+        tabletHistory.recordSearch(0, "tablet", 2000)
+        try {
+            tablet.start()
+            phone.start()
+            val peer = phone.pair(tablet.createPairingCode())
+            val failure = assertThrows(HistorySyncException::class.java) { phone.syncHistory(peer, category) }
+            assertTrue(failure.message.orEmpty().contains("disabled"))
+            assertEquals(listOf("phone"), phoneHistory.searchQueries)
+            assertTrue(phoneHistory.getPendingChanges(category, peer.peerId, 10).changes.isNotEmpty())
+            phone.syncHistory(peer, category)
+            phone.syncHistory(peer, category)
+            assertEquals(listOf("phone", "tablet"), phoneHistory.searchQueries)
+            assertEquals(phoneHistory.searchQueries, tabletHistory.searchQueries)
+            assertTrue(phoneHistory.getPendingChanges(category, peer.peerId, 10).changes.isEmpty())
         } finally {
             phone.stop()
             tablet.stop()
@@ -655,6 +721,29 @@ class Libp2pSyncNodeTest {
                 PlaylistSyncException("The playlist synchronization response is malformed")
             )
         )
+    }
+
+    @Test
+    fun `wrapped libp2p timeout retries once with rediscovered addresses and propagates a second timeout`() {
+        val peer = TrustedPeer(
+            peerId = DeviceIdentity(generateKeyPair(KeyType.ED25519).first).peerId.toBase58(),
+            publicKey = "test",
+            deviceName = "Restarted tablet",
+            addresses = listOf("/ip4/127.0.0.1/tcp/4001"),
+            pairedAtEpochMillis = 0L
+        )
+        val refreshed = peer.copy(addresses = listOf("/ip4/127.0.0.1/tcp/4002"))
+        val attempts = mutableListOf<TrustedPeer>()
+        val failures = List(2) {
+            SubscriptionSyncException("Could not reach Restarted tablet", ExecutionException(TotalTimeoutException()))
+        }
+        val recovery = DeviceSyncTransportRecovery.run(peer, refreshPeer = { refreshed }) {
+            attempts.add(it)
+            throw failures[attempts.lastIndex]
+        }
+        assertEquals(listOf(peer, refreshed), attempts)
+        assertTrue(recovery.rediscovered)
+        assertEquals(failures.last(), recovery.result.exceptionOrNull())
     }
 
     @Test

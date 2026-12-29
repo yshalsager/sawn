@@ -24,25 +24,38 @@ object AutoplayCandidates {
         related: List<InfoItem>?,
         queued: List<PlayQueueItem>,
         shorts: Boolean
+    ): List<StreamInfoItem> = rankConfigured(source, related, queued, shorts, AutoplaySettings())
+
+    internal fun rankConfigured(
+        source: StreamInfo,
+        related: List<InfoItem>?,
+        queued: List<PlayQueueItem>,
+        shorts: Boolean,
+        settings: AutoplaySettings
     ): List<StreamInfoItem> {
         val candidates = related.orEmpty().asSequence().filterIsInstance<StreamInfoItem>()
-            .filter { eligible(source, it, shorts) }
+            .filter { eligible(source, it, shorts, settings) }
             .distinctBy { it.serviceId to it.url }.take(MAX_CANDIDATES).toList()
         val queuedUrls = LazyQueueItems.matchingRemoteUrls(queued, source.serviceId, candidates.mapTo(HashSet()) { it.url })
         val sourceTerms = tokens("${source.name} ${source.category} ${source.tags.orEmpty().take(20).joinToString(" ")}")
         val remaining = candidates.filterNot { it.url in queuedUrls }
-        // Podcast related items already follow the publisher's episode order.
-        if (RssLinks.isEpisodeUrl(source.url)) return remaining
+        // Podcast siblings retain the publisher's order unless music mode was explicitly selected.
+        if (RssLinks.isEpisodeUrl(source.url) && settings.mode != AutoplaySettings.Mode.MUSIC) return remaining
+        val music = settings.mode == AutoplaySettings.Mode.MUSIC || MusicAutoplayPolicy.isMusicSource(source)
         return remaining
-            .map { item -> item to contextualScore(source, item, sourceTerms) }
+            .filter { !music || MusicAutoplayPolicy.eligible(source, it) }
+            .map { item ->
+                val musicScore = if (music) MusicAutoplayPolicy.score(source, item) else 0.0
+                item to contextualScore(source, item, sourceTerms) + musicScore
+            }
             .sortedByDescending { it.second }.map { it.first }
     }
 
-    private fun eligible(source: StreamInfo, item: StreamInfoItem, shorts: Boolean): Boolean = (source.serviceId < 0 || item.serviceId == source.serviceId) && item.url != source.url &&
+    private fun eligible(source: StreamInfo, item: StreamInfoItem, shorts: Boolean, settings: AutoplaySettings): Boolean = (source.serviceId < 0 || item.serviceId == source.serviceId) && item.url != source.url &&
         item.url.isNotBlank() && !item.requiresMembership() && item.upcomingStatus != true &&
         item.isShortFormContent == shorts &&
         item.streamType in setOf(StreamType.VIDEO_STREAM, StreamType.AUDIO_STREAM) &&
-        durationAllowed(source.duration, item.duration)
+        settings.allowsDuration(source.duration, item.duration) && settings.allowsMode(source, item)
 
     internal fun durationAllowed(current: Long, next: Long): Boolean {
         if (current <= 0 || next <= 0) return true

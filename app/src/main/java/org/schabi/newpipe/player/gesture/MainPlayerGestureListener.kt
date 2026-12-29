@@ -8,8 +8,10 @@ import android.view.View.OnTouchListener
 import android.widget.ProgressBar
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.isVisible
 import androidx.preference.PreferenceManager
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.round
@@ -79,12 +81,25 @@ class MainPlayerGestureListener(
             ) {
                 super.onTouch(v, event)
                 isDelegatingToBottomSheet = false
+                // If Material captured the drag we get CANCEL. A scrolled sibling can
+                // prevent capture, leaving the original video touch target with UP.
+                if (event.actionMasked == MotionEvent.ACTION_UP &&
+                    shouldDelegateDownwardSwipeToBottomSheet(
+                        playerUi.isFullscreen,
+                        isSwipeDownToMiniplayerEnabled(),
+                        event.x - initialTouchX,
+                        event.y - initialTouchY
+                    )
+                ) {
+                    collapseUnclaimedPlayerSwipe(v)
+                }
             }
             v.parent?.requestDisallowInterceptTouchEvent(false)
             return false
         }
 
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            isPendingFullscreenSwipe = false
             initialTouchX = event.x
             initialTouchY = event.y
             singleFingerGestureClassifier.reset()
@@ -418,8 +433,11 @@ class MainPlayerGestureListener(
     override fun onScrollEnd(event: MotionEvent) {
         super.onScrollEnd(event)
         if (isPendingFullscreenSwipe) {
-            playerUi.toggleFullscreenWithOrientation()
             isPendingFullscreenSwipe = false
+            // Android can cancel a swipe to take over navigation to Home.
+            if (shouldCompleteFullscreenSwipe(event.actionMasked, playerUi.isFullscreen, playerSheet(binding.root)?.state)) {
+                playerUi.toggleFullscreenWithOrientation()
+            }
             return
         }
         if (isSwipeSeeking) {
@@ -672,12 +690,32 @@ class MainPlayerGestureListener(
             if (pixelsPerStep <= 0f) {
                 return startSpeed.coerceIn(MIN_PLAYBACK_SPEED, MAX_PLAYBACK_SPEED)
             }
-            val sanitizedStep =
-                PlaybackParameterPreferences.sanitizeAdjustmentStep(adjustmentStep)
-            val rawSpeed = startSpeed +
-                verticalMovement / pixelsPerStep * sanitizedStep
-            return (round(rawSpeed / sanitizedStep) * sanitizedStep)
+            val step = adjustmentStep.takeIf { it in 0.01f..1f }
+                ?: PlaybackParameterPreferences.DEFAULT_ADJUSTMENT_STEP
+            // Keep 1x reachable even when the step does not divide 100 evenly.
+            val stepsFromNormal = (startSpeed - 1f) / step + verticalMovement / pixelsPerStep
+            return (1f + round(stepsFromNormal) * step)
                 .coerceIn(MIN_PLAYBACK_SPEED, MAX_PLAYBACK_SPEED)
+        }
+
+        internal fun shouldCompleteFullscreenSwipe(action: Int, fullscreen: Boolean, sheetState: Int?): Boolean = action == MotionEvent.ACTION_UP && (fullscreen || sheetState == BottomSheetBehavior.STATE_EXPANDED)
+
+        internal fun collapseUnclaimedPlayerSwipe(video: View) {
+            val sheet = playerSheet(video) ?: return
+            if (sheet.isDraggable && sheet.state == BottomSheetBehavior.STATE_EXPANDED) {
+                sheet.state = BottomSheetBehavior.STATE_COLLAPSED
+            }
+        }
+
+        private fun playerSheet(video: View): CustomBottomSheetBehavior? {
+            var current: View? = video
+            while (current != null) {
+                val params = current.layoutParams as? CoordinatorLayout.LayoutParams
+                val sheet = params?.behavior as? CustomBottomSheetBehavior
+                if (sheet != null) return sheet
+                current = current.parent as? View
+            }
+            return null
         }
 
         @JvmStatic

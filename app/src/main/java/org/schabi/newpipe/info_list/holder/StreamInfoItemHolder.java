@@ -11,6 +11,7 @@ import org.schabi.newpipe.extractor.stream.StreamType;
 import org.schabi.newpipe.info_list.InfoItemBuilder;
 import org.schabi.newpipe.local.history.HistoryRecordManager;
 import org.schabi.newpipe.util.Localization;
+import org.schabi.newpipe.util.VideoCardDate;
 
 /*
  * Created by Christian Schabesberger on 01.08.16.
@@ -59,7 +60,8 @@ public class StreamInfoItemHolder extends StreamMiniInfoItemHolder {
         }
         final StreamInfoItem item = (StreamInfoItem) infoItem;
 
-        itemAdditionalDetails.setText(getStreamInfoDetailLine(item));
+        org.schabi.newpipe.util.UpcomingStreamCountdown.bind(
+                itemAdditionalDetails, item, getStreamInfoDetailLine(item));
     }
 
     private String getStreamInfoDetailLine(final StreamInfoItem infoItem) {
@@ -73,16 +75,11 @@ public class StreamInfoItemHolder extends StreamMiniInfoItemHolder {
                         .shortWatchingCount(itemBuilder.getContext(), infoItem.getViewCount());
             } else {
                 viewsAndDate = Localization
-                        .shortViewCount(itemBuilder.getContext(), infoItem.getViewCount());
+                        .videoViews(itemBuilder.getContext(), infoItem.getViewCount(), false);
             }
         }
 
-        final String upcoming = org.schabi.newpipe.util.UpcomingStreamCountdown
-                .label(itemBuilder.getContext(), infoItem);
-        if (upcoming != null) {
-            return upcoming;
-        }
-        final String uploadDate = Localization.relativeTimeOrTextual(itemBuilder.getContext(),
+        final String uploadDate = VideoCardDate.display(itemBuilder.getContext(),
                 infoItem.getUploadDate(),
                 infoItem.getTextualUploadDate());
         if (!TextUtils.isEmpty(uploadDate)) {

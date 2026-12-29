@@ -3,12 +3,15 @@ package org.schabi.newpipe.settings.export
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import java.io.StringWriter
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.schabi.newpipe.database.AppDatabase
 import org.schabi.newpipe.database.stream.model.StreamStateEntity
+import org.schabi.newpipe.database.subscription.NotificationMode
 import org.schabi.newpipe.database.subscription.SubscriptionEntity
 import org.schabi.newpipe.profiles.ProfileManager
 
@@ -17,6 +20,61 @@ class LibreTubeImporterTest {
     private val first = LibreTubeVideo("abcdefghijk", "First")
     private val second = LibreTubeVideo("lmnopqrstuv", "Second")
     private val channel = LibreTubeChannel("UCabcdefghijklmnopqrstuv", "Channel")
+
+    @Test
+    fun notificationsRoundTripOnlyForNewExplicitSubscriptions() {
+        withDatabase { db ->
+            val muted = LibreTubeChannel("UCabcdefghijklmnopqrstuw", "Muted")
+            val data = backup().copy(subscriptions = listOf(channel, muted), ignoredChannels = setOf(muted.id))
+            val categories = setOf(LibreTubeCategory.SUBSCRIPTIONS)
+            LibreTubeImporter(db, profile).import(data, categories, 1700000000000)
+            val output = StringWriter()
+            LibreTubeExporter(db, profile) {}.write(output, includeNotifications = true)
+            val parsed = LibreTubeBackupParser.parse(output.toString())
+            assertEquals(setOf(muted.id), parsed.ignoredChannels)
+            LibreTubeImporter(db, profile).import(parsed.copy(ignoredChannels = emptySet()), categories, 1700000000001)
+            assertEquals(0, db.subscriptionDAO().getSubscriptionDirectForProfile(profile, 0, muted.url)?.notificationMode)
+            assertEquals(1, db.subscriptionDAO().getSubscriptionDirectForProfile(profile, 0, channel.url)?.notificationMode)
+        }
+    }
+
+    @Test
+    fun reimportCanRepairOnlyExplicitChannelFlagsInTheChosenProfile() {
+        withDatabase { db ->
+            val dao = db.subscriptionDAO()
+            val local = SubscriptionEntity(serviceId = 0, url = channel.url, name = "Local", profileId = profile, notificationKeywords = "news")
+            val id = dao.insert(local)
+            val other = dao.insert(local.copy(profileId = "other"))
+            val updates = mutableListOf<Long>()
+            val baselines = mutableListOf<Long>()
+            val importer = LibreTubeImporter(
+                db,
+                profile,
+                recordSubscription = { updates.add(it.uid) },
+                onEnabled = { ids, time ->
+                    assertEquals(1700000000000L, time)
+                    baselines.addAll(ids)
+                }
+            )
+
+            fun restore(data: LibreTubeBackup) = importer.import(data, setOf(LibreTubeCategory.SUBSCRIPTIONS), 1700000000000, updateExistingNotifications = true).updatedNotifications
+
+            val enabled = backup().copy(ignoredChannels = emptySet())
+            assertEquals(0, restore(backup()))
+            assertEquals(0, restore(enabled.copy(subscriptions = emptyList())))
+            assertEquals(1, restore(enabled))
+            assertEquals(local.copy(uid = id, notificationMode = NotificationMode.ENABLED), dao.getSubscription(id))
+            assertEquals(NotificationMode.DISABLED, dao.getSubscription(other).notificationMode)
+            assertEquals(0, restore(enabled))
+            assertEquals(1, restore(enabled.copy(ignoredChannels = setOf(channel.id))))
+            assertEquals(listOf(id, id), updates)
+            assertEquals(listOf(id), baselines)
+            dao.setNotificationSettingsForProfile(profile, id, NotificationMode.KEYWORDS_ONLY, "news")
+            assertEquals(0, restore(enabled))
+            assertEquals(NotificationMode.KEYWORDS_ONLY, dao.getSubscription(id).notificationMode)
+        }
+    }
+
     private fun backup() = LibreTubeBackup(
         listOf(channel),
         listOf(LibreTubeGroup("Science", listOf(channel.id), 0)),
@@ -34,6 +92,47 @@ class LibreTubeImporterTest {
             block(db)
         } finally {
             db.close()
+        }
+    }
+
+    @Test
+    fun exportKeepsMembershipAndPlaylistOrderWithoutExportingSettingsOrHistory() {
+        withDatabase { db ->
+            LibreTubeImporter(db, profile).import(backup(), LibreTubeCategory.entries.toSet(), 1700000000000)
+            val output = StringWriter()
+            LibreTubeExporter(db, profile) {}.write(output)
+            val json = JSONObject(output.toString())
+            assertTrue(json.has("preferences") && json.isNull("preferences"))
+            assertTrue(!json.has("watchHistory") && !json.has("watchPositions"))
+            val restored = LibreTubeBackupParser.parse(output.toString())
+            assertEquals(channel.id, restored.subscriptions.single().id)
+            assertEquals(listOf(channel.id), restored.groups.single().channels)
+            assertEquals(listOf(second.id, first.id, second.id), restored.playlists.single().videos.map { it.id })
+            assertEquals("PLabcdefghijk", restored.bookmarks.single().id)
+            val other = StringWriter()
+            LibreTubeExporter(db, "another-profile") {}.write(other)
+            val empty = LibreTubeBackupParser.parse(other.toString())
+            assertTrue(empty.subscriptions.isEmpty() && empty.groups.isEmpty() && empty.playlists.isEmpty() && empty.bookmarks.isEmpty())
+        }
+    }
+
+    @Test
+    fun historyAndMillisecondPositionsRequireSeparateOptIns() {
+        withDatabase { db ->
+            LibreTubeImporter(db, profile).import(backup(), LibreTubeCategory.entries.toSet(), 1700000000000)
+            fun export(target: String, history: Boolean, positions: Boolean): LibreTubeBackup {
+                val output = StringWriter()
+                LibreTubeExporter(db, target) {}.write(output, history, positions)
+                return LibreTubeBackupParser.parse(output.toString())
+            }
+            val watched = export(profile, true, false)
+            assertEquals(first.id, watched.history.single().id)
+            assertTrue(watched.positions.isEmpty())
+            val progress = export(profile, false, true)
+            assertTrue(progress.history.isEmpty())
+            assertEquals(mapOf(first.id to 12000L), progress.positions)
+            val other = export("another-profile", true, true)
+            assertTrue(other.history.isEmpty() && other.positions.isEmpty())
         }
     }
 

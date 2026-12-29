@@ -10,8 +10,9 @@ internal object FeedQuickFilterControls {
     private fun header(binding: FragmentFeedBinding) = ListControlsHeader.of(binding.listControls)
 
     fun bind(binding: FragmentFeedBinding, state: FeedQuickFilterState, onEnabledChanged: () -> Unit) {
-        binding.listControls.root.isVisible = !binding.refreshProgressContainer.isVisible
-        header(binding).bind(state.enabled, state.collapsed, !binding.refreshProgressContainer.isVisible, { enabled ->
+        ListControlsHeader.placeFeedSortBesideFilters(binding.listControls)
+        binding.listControls.root.isVisible = true
+        header(binding).bind(state.enabled, state.collapsed, true, { enabled ->
             state.enabled = enabled
             update(binding, state)
             onEnabledChanged()
@@ -22,7 +23,7 @@ internal object FeedQuickFilterControls {
     }
 
     fun update(binding: FragmentFeedBinding, state: FeedQuickFilterState) {
-        binding.listControls.root.isVisible = !binding.refreshProgressContainer.isVisible
-        header(binding).update(state.enabled, state.collapsed, !binding.refreshProgressContainer.isVisible)
+        binding.listControls.root.isVisible = true
+        header(binding).update(state.enabled, state.collapsed, true)
     }
 }

@@ -16,7 +16,6 @@ import android.view.MenuItem;
 import android.view.SubMenu;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageButton;
 import android.widget.SeekBar;
 import android.widget.Toast;
 
@@ -32,6 +31,7 @@ import androidx.media3.common.PlaybackParameters;
 import org.schabi.newpipe.MainActivity;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.databinding.ActivityPlayerQueueControlBinding;
+import org.schabi.newpipe.databinding.QueueTransportBinding;
 import org.schabi.newpipe.download.BulkDownloadDialog;
 import org.schabi.newpipe.download.BulkDownloadItem;
 import org.schabi.newpipe.extractor.stream.AudioStream;
@@ -86,6 +86,7 @@ public final class PlayQueueActivity extends AppCompatActivity
     ////////////////////////////////////////////////////////////////////////////
 
     private ActivityPlayerQueueControlBinding queueControlBinding;
+    private QueueTransportBinding transport;
 
     private ItemTouchHelper itemTouchHelper;
     private io.reactivex.rxjava3.disposables.Disposable stationQueuePositionUpdates;
@@ -111,19 +112,31 @@ public final class PlayQueueActivity extends AppCompatActivity
         super.onWindowFocusChanged(hasFocus);
     }
 
+    private final org.schabi.newpipe.local.history.ActivityStatePrivacy activityPrivacy =
+            new org.schabi.newpipe.local.history.ActivityStatePrivacy();
+
+    @SuppressWarnings("deprecation")
     @Override
-    protected void onCreate(final Bundle savedInstanceState) {
+    public Object onRetainCustomNonConfigurationInstance() {
+        return activityPrivacy.retain();
+    }
+
+    @Override
+    protected void onCreate(final Bundle incomingState) {
+        final Bundle savedInstanceState = activityPrivacy.restore(this, incomingState);
         super.onCreate(savedInstanceState);
         ThemeHelper.setTheme(this, ServiceHelper.getSelectedServiceId(this));
         EdgeToEdgeHelper.enable(this);
 
         queueControlBinding = ActivityPlayerQueueControlBinding.inflate(getLayoutInflater());
+        transport = queueControlBinding.playbackControls;
         setContentView(queueControlBinding.getRoot());
         EdgeToEdgeHelper.applySystemBarPadding(queueControlBinding.getRoot());
         visualizerVisible = savedInstanceState != null
                 && savedInstanceState.getBoolean(STATE_VISUALIZER_VISIBLE, false);
 
         setSupportActionBar(queueControlBinding.toolbar);
+        org.schabi.newpipe.player.ui.AppMuteToolbar.install(this);
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
             getSupportActionBar().setTitle(R.string.title_activity_play_queue);
@@ -149,6 +162,7 @@ public final class PlayQueueActivity extends AppCompatActivity
     protected void onSaveInstanceState(@NonNull final Bundle outState) {
         outState.putBoolean(STATE_VISUALIZER_VISIBLE, visualizerVisible);
         super.onSaveInstanceState(outState);
+        activityPrivacy.seal(this, outState);
     }
 
     @Override
@@ -168,6 +182,8 @@ public final class PlayQueueActivity extends AppCompatActivity
     // Allow to setup visibility of menuItems
     @Override
     public boolean onPrepareOptionsMenu(final Menu m) {
+        m.findItem(R.id.action_autoplay_preview).setVisible(
+                org.schabi.newpipe.player.ui.AutoplayPreviewUi.available(player));
         if (player != null) {
             menu.findItem(R.id.action_switch_background)
                     .setVisible(!player.audioPlayerSelected());
@@ -199,6 +215,9 @@ public final class PlayQueueActivity extends AppCompatActivity
         final int itemId = item.getItemId();
         if (itemId == android.R.id.home) {
             finish();
+            return true;
+        } else if (itemId == R.id.action_autoplay_preview) {
+            org.schabi.newpipe.player.ui.AutoplayPreviewUi.show(this, player);
             return true;
         } else if (itemId == R.id.action_settings) {
             NavigationHelper.openSettings(this);
@@ -255,8 +274,7 @@ public final class PlayQueueActivity extends AppCompatActivity
             }
             return true;
         } else if (itemId == R.id.action_switch_background) {
-            this.player.setRecovery();
-            NavigationHelper.playOnBackgroundPlayer(this, player.getPlayQueue(), true);
+            NavigationHelper.switchToBackgroundPlayer(this, player);
             return true;
         }
 
@@ -442,6 +460,7 @@ public final class PlayQueueActivity extends AppCompatActivity
 
     private void buildQueue() {
         queueControlBinding.playQueue.setLayoutManager(new LinearLayoutManager(this));
+        org.schabi.newpipe.views.JumpToTop.attach(queueControlBinding.playQueue);
         queueControlBinding.playQueue.setClickable(true);
         queueControlBinding.playQueue.setLongClickable(true);
         queueControlBinding.playQueue.clearOnScrollListeners();
@@ -463,13 +482,15 @@ public final class PlayQueueActivity extends AppCompatActivity
     }
 
     private void buildControls() {
-        queueControlBinding.controlRepeat.setOnClickListener(this);
-        queueControlBinding.controlBackward.setOnClickListener(this);
-        queueControlBinding.controlFastRewind.setOnClickListener(this);
-        queueControlBinding.controlPlayPause.setOnClickListener(this);
-        queueControlBinding.controlFastForward.setOnClickListener(this);
-        queueControlBinding.controlForward.setOnClickListener(this);
-        queueControlBinding.controlShuffle.setOnClickListener(this);
+        transport.controlRepeat.setOnClickListener(this);
+        transport.controlRepeat.setOnLongClickListener(v ->
+                org.schabi.newpipe.player.ui.RepeatPicker.show(v, player));
+        transport.controlBackward.setOnClickListener(this);
+        transport.controlFastRewind.setOnClickListener(this);
+        transport.controlPlayPause.setOnClickListener(this);
+        transport.controlFastForward.setOnClickListener(this);
+        transport.controlForward.setOnClickListener(this);
+        transport.controlShuffle.setOnClickListener(this);
     }
 
     ////////////////////////////////////////////////////////////////////////////
@@ -567,19 +588,19 @@ public final class PlayQueueActivity extends AppCompatActivity
             return;
         }
 
-        if (view.getId() == queueControlBinding.controlRepeat.getId()) {
+        if (view.getId() == transport.controlRepeat.getId()) {
             player.cycleNextRepeatMode();
-        } else if (view.getId() == queueControlBinding.controlBackward.getId()) {
+        } else if (view.getId() == transport.controlBackward.getId()) {
             player.playPrevious();
-        } else if (view.getId() == queueControlBinding.controlFastRewind.getId()) {
+        } else if (view.getId() == transport.controlFastRewind.getId()) {
             player.fastRewind();
-        } else if (view.getId() == queueControlBinding.controlPlayPause.getId()) {
+        } else if (view.getId() == transport.controlPlayPause.getId()) {
             player.playPause();
-        } else if (view.getId() == queueControlBinding.controlFastForward.getId()) {
+        } else if (view.getId() == transport.controlFastForward.getId()) {
             player.fastForward();
-        } else if (view.getId() == queueControlBinding.controlForward.getId()) {
+        } else if (view.getId() == transport.controlForward.getId()) {
             player.playNext();
-        } else if (view.getId() == queueControlBinding.controlShuffle.getId()) {
+        } else if (view.getId() == transport.controlShuffle.getId()) {
             player.toggleShuffleModeEnabled();
         } else if (view.getId() == queueControlBinding.metadata.getId()) {
             scrollToSelected();
@@ -795,58 +816,11 @@ public final class PlayQueueActivity extends AppCompatActivity
     ////////////////////////////////////////////////////////////////////////////
 
     private void onStateChanged(final int state) {
-        final ImageButton playPauseButton = queueControlBinding.controlPlayPause;
-        switch (state) {
-            case Player.STATE_PAUSED:
-                playPauseButton.setImageResource(R.drawable.ic_play_arrow);
-                playPauseButton.setContentDescription(getString(R.string.play));
-                break;
-            case Player.STATE_PLAYING:
-                playPauseButton.setImageResource(R.drawable.ic_pause);
-                playPauseButton.setContentDescription(getString(R.string.pause));
-                break;
-            case Player.STATE_COMPLETED:
-                playPauseButton.setImageResource(R.drawable.ic_replay);
-                playPauseButton.setContentDescription(getString(R.string.replay));
-                break;
-            default:
-                break;
-        }
-
-        switch (state) {
-            case Player.STATE_PAUSED:
-            case Player.STATE_PLAYING:
-            case Player.STATE_COMPLETED:
-                queueControlBinding.controlPlayPause.setClickable(true);
-                queueControlBinding.controlPlayPause.setVisibility(View.VISIBLE);
-                queueControlBinding.controlProgressBar.setVisibility(View.GONE);
-                break;
-            default:
-                queueControlBinding.controlPlayPause.setClickable(false);
-                queueControlBinding.controlPlayPause.setVisibility(View.INVISIBLE);
-                queueControlBinding.controlProgressBar.setVisibility(View.VISIBLE);
-                break;
-        }
+        QueueTransport.updatePlayback(transport, state);
     }
 
     private void onPlayModeChanged(final int repeatMode, final boolean shuffled) {
-        switch (repeatMode) {
-            case androidx.media3.common.Player.REPEAT_MODE_OFF:
-                queueControlBinding.controlRepeat.setImageResource(
-                        androidx.media3.ui.R.drawable.exo_legacy_controls_repeat_off);
-                break;
-            case androidx.media3.common.Player.REPEAT_MODE_ONE:
-                queueControlBinding.controlRepeat.setImageResource(
-                        androidx.media3.ui.R.drawable.exo_legacy_controls_repeat_one);
-                break;
-            case androidx.media3.common.Player.REPEAT_MODE_ALL:
-                queueControlBinding.controlRepeat.setImageResource(
-                        androidx.media3.ui.R.drawable.exo_legacy_controls_repeat_all);
-                break;
-        }
-
-        final int shuffleAlpha = shuffled ? 255 : 77;
-        queueControlBinding.controlShuffle.setImageAlpha(shuffleAlpha);
+        QueueTransport.updateModes(transport, repeatMode, shuffled);
     }
 
     private void onPlaybackParameterChanged(@Nullable final PlaybackParameters parameters) {
@@ -862,7 +836,12 @@ public final class PlayQueueActivity extends AppCompatActivity
 
             //Change the mute-button item in ActionBar
             //1) Text change:
-            item.setTitle(player.isMuted() ? R.string.unmute : R.string.mute);
+            if (player.getHasChannelMuteIdentity()) {
+                item.setTitle(player.isMuted() ? R.string.channel_playback_unmute
+                        : R.string.channel_playback_mute);
+            } else {
+                item.setTitle(player.isMuted() ? R.string.unmute : R.string.mute);
+            }
 
             //2) Icon change accordingly to current App Theme
             // using rootView.getContext() because getApplicationContext() didn't work
