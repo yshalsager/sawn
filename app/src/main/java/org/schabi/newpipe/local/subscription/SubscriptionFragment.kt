@@ -779,7 +779,7 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>(), ContextualS
     private fun updateChannelPlaceholder() {
         val filtered = ContextualSearchHelper.isActive(contextualSearchQuery) ||
             selectedServiceId !in setOf(SubscriptionServiceFilter.ALL_SERVICES, SubscriptionServiceFilter.FOLLOW_SELECTED)
-        islamicContent.setBrowsing(!filtered)
+        islamicContent.setBrowsing(!filtered && !attentionOnly)
         subscriptionsSection.setPlaceholder(
             if (attentionOnly && !ContextualSearchHelper.isActive(contextualSearchQuery)) {
                 SearchNoResultsPlaceholderItem(attention = true)

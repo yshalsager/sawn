@@ -11,7 +11,7 @@ internal object DescriptionDate {
     @JvmStatic
     fun bind(view: TextView, info: StreamInfo?) {
         val structured = info?.uploadDate?.offsetDateTime()
-        val date = choose(structured?.let { Localization.formatDate(it) }, info?.textualUploadDate)
+        val date = choose(structured?.let { Localization.formatDate(view.context, it) }, info?.textualUploadDate)
         val type = info?.streamType
         val label = when {
             info?.isUpcoming == true -> R.string.description_scheduled_date

@@ -12,12 +12,12 @@ import org.schabi.newpipe.support.CommunityReviews
 
 /** The README badges use the same two public aggregates. Keep only numbers on device. */
 internal object AboutStatistics {
-    const val DOWNLOADS_PAGE = "https://wizestream.org/downloads.html"
+    const val DOWNLOADS_PAGE = "https://github.com/yshalsager/sawn/releases"
     private const val REVIEWS_PAGE = "https://wizestream.org/reviews/"
     private const val CACHE = "github_public_repository"
 
     enum class Source(val url: String) {
-        STARS("https://api.github.com/repos/wizdom13/WizeStream"),
+        STARS("https://api.github.com/repos/yshalsager/sawn"),
         DOWNLOADS("https://wizestream.org/badges/summary.php"),
         REVIEWS("${REVIEWS_PAGE}api.php?action=summary")
     }
@@ -25,7 +25,7 @@ internal object AboutStatistics {
     data class Result(val count: Long, val average: Double? = null)
 
     fun cached(context: Context, source: Source): Result? {
-        if (source == Source.REVIEWS && CommunityReviews.destination(context) != REVIEWS_PAGE) return null
+        if (source == Source.DOWNLOADS || source == Source.REVIEWS && CommunityReviews.destination(context) != REVIEWS_PAGE) return null
         val cache = context.getSharedPreferences(CACHE, Context.MODE_PRIVATE)
         val count = cache.getLong(source.name, -1L)
         if (count < 0) return null
@@ -40,7 +40,7 @@ internal object AboutStatistics {
         now: Long = System.currentTimeMillis(),
         fetch: (String) -> String = { DownloaderImpl.getInstance().get(it).responseBody() }
     ): Result? {
-        if (source == Source.REVIEWS && CommunityReviews.destination(context) != REVIEWS_PAGE) return null
+        if (source == Source.DOWNLOADS || source == Source.REVIEWS && CommunityReviews.destination(context) != REVIEWS_PAGE) return null
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         if (!prefs.getBoolean(context.getString(R.string.update_check_consent_key), false) ||
             !prefs.getBoolean(context.getString(R.string.update_app_key), true) || IncognitoMode.isEnabled(prefs)

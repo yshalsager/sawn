@@ -56,7 +56,7 @@ class PlayAlongsideOtherAppsTest {
 
     private fun attach(): AudioReactor {
         audio.attachAudioSession(0)
-        val reactor = AudioReactor(context, engine, audio.volume::setFocusMultiplier)
+        val reactor = AudioReactor(context, engine, audio.volume::setFocusMultiplier, player::requestPlayWhenReady)
         `when`(player.audioReactor).thenReturn(reactor)
         return reactor
     }
@@ -75,7 +75,7 @@ class PlayAlongsideOtherAppsTest {
         previous.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
         assertEquals(0.2f, audio.volume.effectiveVolume(false, 1f, 1f), 0f)
         previous.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
-        verify(engine).play()
+        verify(player).requestPlayWhenReady(true)
 
         alongside(true)
         assertSame(previous, manager.lastAbandonedAudioFocusListener)
@@ -89,10 +89,10 @@ class PlayAlongsideOtherAppsTest {
         val current = manager.lastAudioFocusRequest.listener
         assertNotSame(previous, current)
         previous.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
-        verify(engine, never()).pause()
-        verify(engine).play()
+        verify(player, never()).requestPlayWhenReady(false)
+        verify(player).requestPlayWhenReady(true)
         current.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
-        verify(engine).pause()
+        verify(player).requestPlayWhenReady(false)
     }
 
     @Test
@@ -134,7 +134,7 @@ class PlayAlongsideOtherAppsTest {
         assertNull(manager.lastAudioFocusRequest)
         AppPlaybackMute.toggle(prefs)
         assertEquals(AudioManager.AUDIOFOCUS_GAIN, manager.lastAudioFocusRequest.durationHint)
-        verify(engine, never()).play()
+        verify(player, never()).requestPlayWhenReady(true)
     }
 
     @Test
