@@ -5,7 +5,7 @@ One change per line; prefix Arabic notes with `ar: `. Add new releases at the to
 ## 1.71.0-sawn.1 (`107100001`) — 2026-12-29
 
 Based on WizeStream 1.71.0.
-Faqieh is now offered in the first-run «قرآن ودروس» card.
+Faqieh is now offered in the first-run “Quran & lessons” card.
 Choose which Home tab opens first, pin settings per profile, and search within your Home feed.
 Customize the player buttons and subtitle appearance. Repeat the current item a set number of times, or let audio play alongside other apps.
 See local start times and countdowns for upcoming streams. Filter comments to see only the creator’s, and tap timestamps on SoundCloud comments to jump to that point.
